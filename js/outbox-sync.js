@@ -170,7 +170,8 @@ export function planSync(posts, brands, find, picks = {}) {
     // The editor's thumbnail becomes the chosen cover right away.
     if (thumb) Object.assign(patch.posting, { thumb: { ...p.thumb, status: "done", doneAt: new Date().toISOString(), file: thumb }, cover: thumb });
     // A piece from Creator meets its folder for the first time.
-    if (linking) Object.assign(patch.posting, { local: { key: post.key }, type: p.type || post.type, time: p.time || post.time || "" });
+    // A folder of slides makes it a carousel, whatever it was planned as.
+    if (linking) Object.assign(patch.posting, { local: { key: post.key }, type: post.type === "carousel" ? "carousel" : p.type || post.type, time: p.time || post.time || "" });
     if (linking && post.type && !c.format) patch.format = FORMAT_OF[post.type];
     // A new cut waits for a fresh look; a booked slot is let go until then.
     if (fresh.length) {

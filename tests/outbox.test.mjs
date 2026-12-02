@@ -84,6 +84,12 @@ test("a folder named with a code joins that piece from Creator, or starts its tr
   assert.equal(trial.create[0].data.trial, "C");
   assert.equal(trial.create[0].data.posting.trialReel, true);
 
+  // Planned as a Reel, made as a carousel: the slides decide; a video keeps the piece's own kind.
+  const planned = (type) => ({ byKey: () => null, byCode: () => ({ ...piece, format: "Reels", posting: { ...piece.posting, type } }) });
+  const car = { ...post, type: "carousel", versions: [{ file: "slides", kind: "set", slides: ["01.jpg", "02.jpg"] }] };
+  assert.equal(planSync([car], brands, planned("reels")).update[0].patch.posting.type, "carousel");
+  assert.equal(planSync([post], brands, planned("story")).update[0].patch.posting.type, "story");
+
   const taken = { ...piece, posting: { ...piece.posting, local: { key: "Kopi Pagi/other" } } };
   const second = planSync([post], brands, { byKey: () => null, byCode: () => taken });
   assert.equal(second.create.length + second.update.length, 0, "a code already tied to another folder is left alone");

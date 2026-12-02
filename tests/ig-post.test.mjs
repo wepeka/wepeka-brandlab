@@ -39,6 +39,23 @@ test("a job only takes this owner's copies and never a posted piece", () => {
   assert.throws(() => newJob(piece({ type: "carousel" }), { uid: "u1", paths: [`${pre}1.jpg`], kind: "set", at: 1 }), /slides/);
 });
 
+test("several slides go up as a carousel even when the piece still says Reels", () => {
+  const pre = prefixOf("u1", "c1");
+  const slides = [`${pre}a-01-01.jpg`, `${pre}a-02-02.jpg`, `${pre}a-03-03.jpg`];
+  for (const type of ["reels", "foto", "carousel", ""]) {
+    const job = newJob(piece({ type, trialReel: true }), { uid: "u1", paths: slides, kind: "set", at: 100, now: 50 });
+    assert.equal(job.type, "carousel", `piece type "${type}"`);
+    assert.equal(job.trial, false);
+    assert.equal(containerParams(job, { urls: slides, caption: "Cap" }).children.length, 3, "every slide, not only the cover");
+  }
+  const fb = facebookJob(piece({ ig: { state: "published" } }, { status: "published" }), { uid: "u1", paths: slides, kind: "set", now: 9 });
+  assert.equal(facebookPlan(fb, { urls: slides, caption: "Cap" }).photos.length, 3, "the Page too");
+  // Anything else keeps its own kind.
+  assert.equal(newJob(piece(), { uid: "u1", paths: [`${pre}v.mp4`], kind: "video", at: 1 }).type, "reels");
+  assert.equal(newJob(piece({ type: "foto" }), { uid: "u1", paths: [`${pre}1.jpg`], kind: "image", at: 1 }).type, "foto");
+  assert.equal(newJob(piece({ type: "story" }), { uid: "u1", paths: slides, kind: "set", at: 1 }).type, "story");
+});
+
 test("reels carry caption, cover and the trial setting; carousels are items then one parent", () => {
   const reel = containerParams({ type: "reels", paths: ["x/v.mp4"], trial: true }, { urls: ["https://v"], coverUrl: "https://c", caption: "Hai" }).single;
   assert.equal(reel.media_type, "REELS");

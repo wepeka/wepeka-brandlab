@@ -99,8 +99,11 @@ export function newJob(c, { uid, by = "", paths, cover, kind, at, facebook = fal
   if (cover && !okPath(cover)) throw fail(400, "paths");
   const p = c.posting || {};
   if (p.ig?.state === "published" || c.status === "published") throw fail(409, "posted");
-  const type = ["reels", "carousel", "foto", "story"].includes(p.type) ? p.type : "reels";
   const k = ["video", "set", "image"].includes(kind) ? kind : "video";
+  const picked = ["reels", "carousel", "foto", "story"].includes(p.type) ? p.type : "reels";
+  // The cut decides: several slides are a carousel even when the piece still
+  // says Reels (QKC-80/81, 2026-12-02: only the first photo went up).
+  const type = k === "set" && paths.length > 1 && picked !== "story" ? "carousel" : picked;
   if (type === "carousel" && (k !== "set" || paths.length < 2)) throw fail(400, "slides");
   if (!(at > 0)) throw fail(400, "at");
   return {
