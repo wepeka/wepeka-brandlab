@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import {
   verifySvix, forwardTarget, skipReason, composeForward, pickAttachments, receivedAt, parseAddress, FORWARD_SENDER,
 } from "../api/_inboundForward.js";
-import { handleDelivery, readRaw } from "../api/inbound-email.js";
+import { handleDelivery, readRaw, secretShape } from "../api/inbound-email.js";
 import { OWNER_EMAIL } from "../api/_ownerNotify.js";
 
 const SECRET = "whsec_" + Buffer.from("rahasia-tes-webhook-0123456789ab").toString("base64");
@@ -221,5 +221,21 @@ describe("reading the body the way Vercel hands it over", () => {
     assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator], body: sent }), { raw: sent, via: "string" });
     assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator], body: Buffer.from(sent) }), { raw: sent, via: "buffer" });
     assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator] }), { raw: "", via: "empty" });
+  });
+});
+
+describe("a refused delivery says what shape the secret has, never the secret", () => {
+  test("a real-looking secret vs. pasted dots vs. an API key", () => {
+    assert.deepEqual(secretShape(SECRET), { whsec: true, base64: true, bytes: 32, chars: SECRET.length });
+    assert.equal(secretShape("••••••••••••").base64, false);
+    assert.equal(secretShape("re_abc123").whsec, false);
+  });
+  test("the 401 body carries the shape and which signature headers came", async () => {
+    const [raw, h] = delivery();
+    const out = await handleDelivery(raw, h, { env: { ...ENV, RESEND_INBOUND_SECRET: "••••" }, nowSec: NOW, fetchImpl: async () => { throw new Error("no fetch"); } });
+    assert.equal(out.status, 401);
+    assert.equal(out.body.secret.whsec, false);
+    assert.equal(out.body.headers, "svix-id,svix-timestamp,svix-signature");
+    assert.equal(JSON.stringify(out.body).includes("••••"), false);
   });
 });

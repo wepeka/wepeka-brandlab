@@ -44,12 +44,22 @@ async function download(url, fetchImpl) {
   }
 }
 
+// What a refused delivery says about the secret without giving any of it
+// away: a Resend signing secret is "whsec_" + base64 of 24–32 bytes. A value
+// pasted while the dashboard still showed •••• has neither.
+export function secretShape(secret) {
+  const s = String(secret || "").trim();
+  const key = s.replace(/^whsec_/, "");
+  return { whsec: s.startsWith("whsec_"), base64: /^[A-Za-z0-9+/]+={0,2}$/.test(key), bytes: Buffer.from(key, "base64").length, chars: s.length };
+}
+const signatureHeaders = (h) => ["svix-id", "svix-timestamp", "svix-signature", "webhook-id", "webhook-signature"].filter((n) => h?.[n]).join(",") || "none";
+
 // The whole job for one webhook delivery, without req/res, so the tests can
 // run it with a fake fetch. → { status, body }.
 export async function handleDelivery(raw, headers, { env = process.env, fetchImpl = globalThis.fetch, nowSec } = {}) {
   const secret = String(env.RESEND_INBOUND_SECRET || "").trim();
   if (!secret) return { status: 503, body: { ok: false, error: "not-configured" } };
-  if (!verifySvix(raw, headers, secret, nowSec)) return { status: 401, body: { ok: false, error: "bad-signature" } };
+  if (!verifySvix(raw, headers, secret, nowSec)) return { status: 401, body: { ok: false, error: "bad-signature", secret: secretShape(secret), headers: signatureHeaders(headers) } };
 
   let event;
   try { event = JSON.parse(raw); } catch { return { status: 400, body: { ok: false, error: "bad-json" } }; }
@@ -113,6 +123,6 @@ export default async function handler(req, res) {
   // How the body was read, so a bad signature can be told apart from a
   // wrong secret in Resend's delivery log (no secret in it).
   if (out.status === 401) out.body = { ...out.body, via, length: raw.length };
-  if (out.status >= 400) console.warn("inbound-email", out.status, out.body?.error, via, raw.length);
+  if (out.status >= 400) console.warn("inbound-email", out.status, JSON.stringify(out.body));
   return res.status(out.status).json(out.body);
 }
