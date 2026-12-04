@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import {
   verifySvix, forwardTarget, skipReason, composeForward, pickAttachments, receivedAt, parseAddress, FORWARD_SENDER,
 } from "../api/_inboundForward.js";
-import { handleDelivery } from "../api/inbound-email.js";
+import { handleDelivery, readRaw } from "../api/inbound-email.js";
 import { OWNER_EMAIL } from "../api/_ownerNotify.js";
 
 const SECRET = "whsec_" + Buffer.from("rahasia-tes-webhook-0123456789ab").toString("base64");
@@ -200,5 +200,26 @@ describe("the webhook", () => {
     assert.equal((await handleDelivery(...delivery(), { env: ENV, fetchImpl: fakeResend({ getStatus: 404 }).fetchImpl, nowSec: NOW })).status, 200);
     assert.equal((await handleDelivery(...delivery(), { env: ENV, fetchImpl: fakeResend({ getStatus: 500 }).fetchImpl, nowSec: NOW })).status, 502);
     assert.equal((await handleDelivery(...delivery(), { env: ENV, fetchImpl: fakeResend({ sendStatus: 429 }).fetchImpl, nowSec: NOW })).status, 502);
+  });
+});
+
+describe("reading the body the way Vercel hands it over", () => {
+  // Compact JSON as Svix sends it, with a non-ASCII subject and a slash.
+  const sent = JSON.stringify({ type: "email.received", created_at: "2026-12-04T03:23:14.000Z", data: { email_id: EMAIL.id, from: "a@b.co", to: ["winson@wepeka.com"], subject: "dor 🎉 é / tes", attachments: [] } });
+  const empty = { async *[Symbol.asyncIterator]() {} };
+  test("stream already read, req.body parsed: the signed text is rebuilt and still verifies", async () => {
+    const { raw, via } = await readRaw({ ...empty, [Symbol.asyncIterator]: empty[Symbol.asyncIterator], body: JSON.parse(sent) });
+    assert.equal(via, "parsed");
+    assert.equal(raw, sent);
+    assert.equal(verifySvix(raw, sign(sent), SECRET, NOW), true);
+  });
+  test("an unread stream is used as is", async () => {
+    const req = { async *[Symbol.asyncIterator]() { yield Buffer.from(sent.slice(0, 10)); yield Buffer.from(sent.slice(10)); } };
+    assert.deepEqual(await readRaw(req), { raw: sent, via: "stream" });
+  });
+  test("string or Buffer bodies too; nothing at all is empty", async () => {
+    assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator], body: sent }), { raw: sent, via: "string" });
+    assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator], body: Buffer.from(sent) }), { raw: sent, via: "buffer" });
+    assert.deepEqual(await readRaw({ [Symbol.asyncIterator]: empty[Symbol.asyncIterator] }), { raw: "", via: "empty" });
   });
 });

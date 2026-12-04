@@ -13,13 +13,19 @@ export const config = { api: { bodyParser: false } };
 
 const API = "https://api.resend.com";
 
-async function readRaw(req) {
+// On Vercel the runtime has usually read the stream already and req.body is
+// the parsed JSON (the `config` above is a Next.js switch; api/instagram/
+// webhook.js meets the same). Svix sends compact JSON, which JSON.stringify
+// spells the same way, so the signed text can be rebuilt from the object.
+export async function readRaw(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-  if (chunks.length) return Buffer.concat(chunks).toString("utf8");
+  if (chunks.length) return { raw: Buffer.concat(chunks).toString("utf8"), via: "stream" };
   const body = req.body;
-  if (Buffer.isBuffer(body)) return body.toString("utf8");
-  return typeof body === "string" ? body : "";
+  if (Buffer.isBuffer(body)) return { raw: body.toString("utf8"), via: "buffer" };
+  if (typeof body === "string") return { raw: body, via: "string" };
+  if (body && typeof body === "object") return { raw: JSON.stringify(body), via: "parsed" };
+  return { raw: "", via: "empty" };
 }
 
 async function getJson(url, key, fetchImpl) {
@@ -102,8 +108,11 @@ export async function handleDelivery(raw, headers, { env = process.env, fetchImp
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
-  const raw = await readRaw(req);
+  const { raw, via } = await readRaw(req);
   const out = await handleDelivery(raw, req.headers);
-  if (out.status >= 400) console.warn("inbound-email", out.status, out.body?.error);
+  // How the body was read, so a bad signature can be told apart from a
+  // wrong secret in Resend's delivery log (no secret in it).
+  if (out.status === 401) out.body = { ...out.body, via, length: raw.length };
+  if (out.status >= 400) console.warn("inbound-email", out.status, out.body?.error, via, raw.length);
   return res.status(out.status).json(out.body);
 }
