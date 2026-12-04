@@ -11,7 +11,9 @@
 //                          the webhook answers 503 and forwards nothing.
 //   INBOUND_FORWARD_TO     where the copies go; OWNER_EMAIL while unset,
 //                          "off" = forward nothing.
-//   RESEND_API_KEY         already there (api/_email.js).
+//   RESEND_INBOUND_KEY     a Full access Resend key: reading received mail
+//                          is refused to the app's Sending access key.
+//   RESEND_API_KEY         already there (api/_email.js); fallback only.
 import crypto from "node:crypto";
 import { OWNER_EMAIL } from "./_ownerNotify.js";
 

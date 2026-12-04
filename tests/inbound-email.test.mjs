@@ -239,3 +239,15 @@ describe("a refused delivery says what shape the secret has, never the secret", 
     assert.equal(JSON.stringify(out.body).includes("••••"), false);
   });
 });
+
+describe("which Resend key reads the mail", () => {
+  test("RESEND_INBOUND_KEY (Full access) wins over the app's Sending-only key", async () => {
+    const r = fakeResend();
+    await handleDelivery(...delivery(), { env: { ...ENV, RESEND_INBOUND_KEY: "re_full" }, fetchImpl: r.fetchImpl, nowSec: NOW });
+    assert.ok(r.calls.filter((c) => c.url.startsWith("https://api.resend.com/")).every((c) => c.opts.headers.Authorization === "Bearer re_full"));
+  });
+  test("a refused read says which key was used", async () => {
+    const out = await handleDelivery(...delivery(), { env: ENV, fetchImpl: fakeResend({ getStatus: 401 }).fetchImpl, nowSec: NOW });
+    assert.deepEqual([out.status, out.body.error, out.body.key], [502, "get-email-401", "main"]);
+  });
+});

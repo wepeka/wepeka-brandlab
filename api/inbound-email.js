@@ -69,14 +69,17 @@ export async function handleDelivery(raw, headers, { env = process.env, fetchImp
 
   const to = forwardTarget(env);
   if (!to) return { status: 200, body: { ok: true, off: true } };
-  const key = String(env.RESEND_API_KEY || "").trim();
+  // Reading received mail needs a Full access key; the app's own
+  // RESEND_API_KEY is Sending access only (Resend answers 401). So this
+  // endpoint uses RESEND_INBOUND_KEY, and the main key only as a fallback.
+  const key = String(env.RESEND_INBOUND_KEY || env.RESEND_API_KEY || "").trim();
   if (!key) return { status: 503, body: { ok: false, error: "no-api-key" } };
 
   try {
     // cid keeps inline pictures as files Gmail can show (it blocks data: URIs).
     const got = await getJson(`${API}/emails/receiving/${emailId}?html_format=cid`, key, fetchImpl);
     if (got.status === 404) return { status: 200, body: { ok: true, gone: true } };
-    if (!got.ok || !got.data) return { status: 502, body: { ok: false, error: `get-email-${got.status}` } };
+    if (!got.ok || !got.data) return { status: 502, body: { ok: false, error: `get-email-${got.status}`, key: env.RESEND_INBOUND_KEY ? "inbound" : "main" } };
     const email = got.data;
 
     const skip = skipReason(email);
