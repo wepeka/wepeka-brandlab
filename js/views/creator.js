@@ -2144,7 +2144,7 @@ function scriptFieldHTML(c) {
         </div>
         ${videoStyleHTML(c)}
         ${pov ? "" : hookTemplateButtonHTML()}
-        ${cards ? `<div id="script-cards"></div>` : `<textarea class="textarea" id="f-script-plain" style="min-height:220px;" placeholder="${escapeHtml(t(pov ? "cr.f.scriptPhPov" : "cr.f.scriptPh"))}">\n${escapeHtml(shown.text)}</textarea>`}
+        ${cards ? `<div id="script-cards"></div>` : `<textarea class="textarea" id="f-script-plain" data-content-id="${escapeHtml(c.id)}" style="min-height:220px;" placeholder="${escapeHtml(t(pov ? "cr.f.scriptPhPov" : "cr.f.scriptPh"))}">\n${escapeHtml(shown.text)}</textarea>`}
         <textarea id="f-script" hidden>\n${escapeHtml(c.script || "")}</textarea>
         ${cards ? "" : `<p class="text-faint script-len-note" id="script-len-note" ${(c.script || "").trim() ? "" : "hidden"}>${icon("clock", { size: 11 })}<span>${t("cr.ai.lengthBadge", scriptLengthVars(c.script))}</span></p>
         ${shown.directed ? `<p class="text-faint script-plain-more">${t(shown.silent ? "cr.plain.moreShortPov" : "cr.plain.moreShort")} <button type="button" data-script-mode="cards">${t("cr.plain.moreOpen")}</button></p>` : ""}`}

@@ -87,3 +87,17 @@ describe("writing the Script together (js/collab/textmerge.js)", () => {
     assert.equal(moveCaret("abc def", "abc def!!", 2), 2);
   });
 });
+
+describe("the shared Script follows the piece on screen, not the address (js/collab/live.js)", () => {
+  test("the box's own piece, whatever the address says", async () => {
+    const { scriptContentId } = await import("../js/collab/live.js");
+    const box = (id) => ({ dataset: id ? { contentId: id } : {} });
+    // Opened as …/content/creator/ads-02, then Ads 03 picked from the list:
+    // the box on screen is Ads 03's, so its words go to Ads 03's copy.
+    globalThis.location = { hash: "#/brand/b1/content/creator/ads-02" };
+    assert.equal(scriptContentId(box("ads-03")), "ads-03");
+    // A box that doesn't say whose it is joins no shared copy at all.
+    assert.equal(scriptContentId(box(null)), null);
+    assert.equal(scriptContentId(null), null);
+  });
+});

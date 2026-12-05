@@ -513,11 +513,16 @@ function paintStamp() {
 }
 
 // ---------- the Script, written together ----------
-function scriptContentId() {
-  return /\/content\/creator\/([^/?]+)/.exec(pageOf())?.[1] || null;
+// The piece a Script box belongs to, as Creator stamps it on the box. Never
+// the page address: picking another piece in Creator's list keeps the
+// address of the piece opened first, and a box bound by the address wrote
+// one piece's words into another's shared copy, which then came back into
+// that piece's script the next time it was opened (12-05).
+export function scriptContentId(box) {
+  return box?.dataset?.contentId || null;
 }
 function bindScript(box) {
-  const cid = scriptContentId();
+  const cid = scriptContentId(box);
   if (!live || !cid) return;
   const l = live;
   if (l.script?.cid === cid && l.script.box === box) return;

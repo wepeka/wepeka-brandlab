@@ -29,6 +29,19 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-05-script-milik-sendiri",
+    kind: "fix",
+    title: "Script tidak lagi tertimpa script konten lain",
+    body: "Di brand yang dikerjakan bareng tim, script satu konten bisa masuk ke konten lain kalau Create dibuka dari Kalender atau Antrean lalu kamu pindah konten lewat daftar. Sekarang kotak Script selalu tersambung ke konten yang sedang kamu buka.",
+    steps: [
+      "Buka **Create**, lalu pilih konten dari daftar di kiri.",
+      "Tulis di kotak **Script**, lalu pindah ke konten lain. Script tiap konten tetap miliknya sendiri.",
+    ],
+    images: [{ src: "/assets/announcements/2026-12-05/script-milik-sendiri.jpg", caption: "Kotak Script di Create: isinya hanya milik konten yang sedang dibuka." }],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Create",
+  },
+  {
     id: "2026-11-24-antrean-video",
     kind: "feature",
     title: "Antrean Video sekarang bisa dipakai semua akun",
