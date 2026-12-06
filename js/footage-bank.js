@@ -12,7 +12,7 @@
 // top: the video pieces that are already at Syuting or Edit and still have no
 // footage, so nothing waits unnoticed. The Galeri tiles carry the clip count too.
 import { listContent, getBrand, getContent, localISODate } from "./store.js";
-import { isWepekaDesk, clientsOf, folderKeyOf, usesOutbox, outboxInfo, openPosting, copyFootageToMac } from "./posting.js";
+import { isWepekaDesk, clientsOf, folderKeyOf, macFootage, outboxInfo, openPosting, copyFootageToMac } from "./posting.js";
 import { macName, macProgress, macStateOf, onMacProgress, footageDriveURL } from "./footage-mac.js";
 import { outboxClipFile, FOOTAGE_DIR } from "./outbox.js";
 import { videoCode, codedPiece } from "./video-codes.js";
@@ -129,7 +129,7 @@ function gridHTML(c, shown) {
 // Where the piece's clips are: being copied, all on the Mac, or (some) only
 // in the client's Drive — then "Salin ke Mac" with what it will take.
 function macLine(c) {
-  if (!usesOutbox()) return "";
+  if (!macFootage()) return "";
   const id = escapeHtml(c.id);
   const p = outboxInfo().connected ? macStateOf(c, folderKeyOf(c)) : null;
   if (p?.name) return `<span class="fb-mac is-busy" data-fb-mac="${id}">${icon("download", { size: 13 })}${t("pq.ft.macCopying", { done: p.done, total: p.total })}</span>`;
@@ -201,7 +201,7 @@ export function bankHTML(brandId, ui, { whenLabel }) {
   const waiting = waitingForFootage(contents);
   const sum = footageTotals(pieces);
   const o = outboxInfo();
-  const mac = !usesOutbox() ? "" : o.connected
+  const mac = !macFootage() ? "" : o.connected
     ? `<span class="fb-sum-src">${icon("cloud", { size: 13 })}${t("pq.ft.srcMac", { name: escapeHtml(o.name) })}</span>`
     : `<span class="fb-sum-src is-off">${icon("cloud", { size: 13 })}${t("pq.ft.srcDrive")}</span>`;
   return `<div class="fb">
@@ -289,7 +289,7 @@ async function stillFor(c, f) {
   if (MEM.has(f.id) && MEM.get(f.id)) return MEM.get(f.id);
   const kept = await idb("readonly", (s) => s.get(f.id));
   if (kept) { MEM.set(f.id, kept); return kept; }
-  if (!usesOutbox() || !outboxInfo().connected) return null;
+  if (!macFootage() || !outboxInfo().connected) return null;
   const file = await outboxClipFile(folderKeyOf(c), macName(f.name));
   // Still being copied (or not yet): the size isn't the clip's yet.
   if (!file || (f.size && file.size !== f.size)) { MEM.set(f.id, null); return null; }
@@ -452,7 +452,7 @@ function openClip(contentId, start) {
     let src = "";
     let own = false;
     try {
-      const file = usesOutbox() && outboxInfo().connected ? await outboxClipFile(key, macName(f.name)) : null;
+      const file = macFootage() && outboxInfo().connected ? await outboxClipFile(key, macName(f.name)) : null;
       if (file && (!f.size || file.size === f.size)) {
         src = URL.createObjectURL(file);
         own = true;

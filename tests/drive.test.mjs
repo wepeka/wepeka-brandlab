@@ -126,6 +126,9 @@ test("who may connect Drive: Wepeka, a Klien, or any account still working in Br
   assert.equal(ok({ uid: "u1", account: { status: "readonly", plan: "pro" } }), false, "turned off");
   assert.equal(ok({ uid: "u1", account: null }), false, "no account");
   assert.equal(ok({ uid: "u1", account: null, membership: { brands: { q: { klien: true, ownerId: "iSwfTtIQm6VkYoHFbI6wl7BzBF53" } } } }), true, "a client Wepeka invited");
+  assert.equal(ok({ uid: "u1", account: null, membership: { brands: { q: { role: "editor", ownerId: "iSwfTtIQm6VkYoHFbI6wl7BzBF53" } } } }), true, "an editor on one of Wepeka's brands (2026-12-06)");
+  assert.equal(ok({ uid: "u1", account: null, membership: { brands: { q: { role: "editor", ownerId: "someone" } } } }), false, "an editor on somebody else's brand");
+  assert.equal(ok({ uid: "u1", account: null, membership: { brands: { q: { role: "editor", disabled: true, ownerId: "iSwfTtIQm6VkYoHFbI6wl7BzBF53" } } } }), false, "a seat that was let go");
   // Their own cuts still play, and they can leave, whatever the plan.
   assert.equal(driveAllowed({ action: "token", uid: "u1", account: null, isAdminUid, isReadOnlyAccount }), true);
   assert.equal(driveAllowed({ action: "disconnect", uid: "u1", account: null, isAdminUid, isReadOnlyAccount }), true);

@@ -16,7 +16,7 @@
 import { auth } from "./firebase.js";
 import { getBrand, getContent, brandRole, isClientMember } from "./store.js";
 import { isAdmin, currentUid } from "./account.js";
-import { clientsOf, clientDriveLine, connectOwnDrive, usesOutbox, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
+import { clientsOf, clientDriveLine, connectOwnDrive, macFootage, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
 import { macStateOf, onMacProgress } from "./footage-mac.js";
 import { FOOTAGE_DIR } from "./outbox.js";
 import { videoCode } from "./video-codes.js";
@@ -207,7 +207,7 @@ function rowHTML(item, i) {
 }
 
 function macLineHTML(c) {
-  if (!usesOutbox()) return "";
+  if (!macFootage()) return "";
   const o = outboxInfo();
   const p = o.connected ? macStateOf(c, folderKeyOf(c)) : null;
   if (o.connected && !p) return `<p class="ft-mac">${icon("folder", { size: 14 })}<span>${t("ft.mac.checking")}</span></p>`;
@@ -293,7 +293,7 @@ export function wireFootage(root, getPiece) {
   const box = qs("[data-ft]", root);
   if (!box || box.dataset.wired) return;
   box.dataset.wired = "1";
-  if (usesOutbox() && !outboxInfo().checked) ensureOutbox().then(() => paint(box.dataset.ft));
+  if (macFootage() && !outboxInfo().checked) ensureOutbox().then(() => paint(box.dataset.ft));
   const take = (list) => {
     const files = [...(list || [])].filter((f) => f.size > 0);
     if (files.length) addClips(getPiece(), files);

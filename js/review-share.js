@@ -84,3 +84,5 @@ export const clientDecide = ({ contentId, versionId, verdict, note }) => call("d
 // A short-lived key to read the cuts from the client's Drive, for a team
 // member who isn't the one who connected it (an editor).
 export const clientViewKey = (brandId) => call("view-key", { brandId });
+// Wepeka's account watching the cuts its editor copied to their own Drive.
+export const editorViewKey = (brandId, of) => call("view-key", { brandId, of });

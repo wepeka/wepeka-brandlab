@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postingState, formatIssues, driveFolderPath, driveFileName, cleanName, readsFromMac, phoneCopyWanted, coverThumbWanted } from "../js/posting.js";
+import { postingState, formatIssues, driveFolderPath, driveFileName, cleanName, readsFromMac, phoneCopyWanted, coverThumbWanted, workerOf } from "../js/posting.js";
 
 const v = (id, status, extra = {}) => ({ id, n: 0, status, w: 540, h: 960, dur: 10, size: 1e6, type: "video/mp4", ...extra });
 
@@ -282,4 +282,10 @@ test("the picked cover becomes the piece's thumbnail (for the phone), never over
   assert.equal(coverThumbWanted(piece({ cover: "" })), null);
   assert.equal(coverThumbWanted(piece({ cover: "cover-2.jpg" }, { status: "published" })), null, "already posted");
   assert.equal(coverThumbWanted({ status: "editing", posting: { cover: "cover-2.jpg", covers: ["cover-2.jpg"], versions: [], notes: [] } }), null, "not a Mac-folder piece");
+});
+
+test("a piece's video work stays with the laptop that has its folder (2026-12-06)", () => {
+  assert.equal(workerOf({ brandId: "x", posting: { local: { key: "K/KP-1", by: "u-steffi" } } }), "u-steffi");
+  assert.equal(workerOf({ brandId: "x", posting: { local: { key: "K/KP-1" } } }), null, "a folder from before = Wepeka's Mac");
+  assert.equal(workerOf({ brandId: "x", posting: {} }), null, "no folder, no editor on the brand = Wepeka");
 });

@@ -167,10 +167,13 @@ export async function finishConnect({ code, state, error, redirect, db, env = pr
 // Brandlab (trial running, or paid) — or Wepeka's own account, or a client
 // Wepeka invited ("Klien"). A token or disconnecting stays open to whoever
 // connected: a lapsed account still plays its own cuts and can leave.
+// An editor on one of Wepeka's brands too (2026-12-06): the one named on a
+// brand keeps their cuts in their own Drive for Wepeka to watch.
 export function driveAllowed({ action, uid, account, membership, isAdminUid = () => false, isReadOnlyAccount = () => true }) {
   if (isAdminUid(uid)) return true;
   if (action !== "start") return true;
   if (clientBrandIds(membership, isAdminUid).length) return true;
+  if (Object.values(membership?.brands || {}).some((m) => m?.role === "editor" && !m.disabled && isAdminUid(m.ownerId))) return true;
   return !!account && account.status === "active" && !isReadOnlyAccount(account);
 }
 

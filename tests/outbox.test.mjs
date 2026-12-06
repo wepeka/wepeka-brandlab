@@ -180,3 +180,14 @@ test("Ask editor to make thumbnail: queued with its frame, closed by a new thumb
   const both = { ...existing, posting: { ...existing.posting, editor: { status: "requested", requestedAt: "2026-11-02T10:00:00.000Z", version: "v1.mp4", message: "", noteIds: [] } } };
   assert.deepEqual(editorQueue([{ c: both, brand: "Kopi Pagi", code: "KP-1" }]).requests.map((r) => r.kind), ["thumbnail", "revisi"]);
 });
+
+test("an editor's laptop marks the folders it links as its own (posting.local.by, 2026-12-06)", () => {
+  const brands = [{ id: "a", name: "Kopi Pagi" }];
+  const post = { key: "Kopi Pagi/KP-3 2026-12-07 Promo", brand: "Kopi Pagi", title: "Promo", date: "2026-12-07", time: "", caption: "", type: "reels", covers: [], versions: [{ file: "v1.mp4", kind: "video" }] };
+  assert.deepEqual(planSync([post], brands, () => null, {}, "u-steffi").create[0].data.posting.local, { key: post.key, by: "u-steffi" });
+  assert.deepEqual(planSync([post], brands, () => null).create[0].data.posting.local, { key: post.key }, "Wepeka's Mac as before");
+  // A piece from Creator meets its folder on the editor's laptop.
+  const piece = { id: "c1", brandId: "a", videoNo: 3, posting: { versions: [], notes: [] } };
+  const up = planSync([{ ...post, code: "KP-3" }], brands, { byKey: () => null, byCode: () => piece }, {}, "u-steffi").update[0];
+  assert.deepEqual(up.patch.posting.local, { key: post.key, by: "u-steffi" });
+});

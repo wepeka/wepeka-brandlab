@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySend, applyDecision, applyClean, applyKeepFinal, driveNames, finalName, checkUploads, clientOn, clientDriveOf, clientFolderPatch } from "../api/_review.js";
+import { applySend, applyDecision, applyClean, applyKeepFinal, driveNames, finalName, checkUploads, clientOn, clientDriveOf, deskDriveOf, clientFolderPatch } from "../api/_review.js";
 import { pieceFolder, checkFiles, deleteFiles, driveName, ROOT_FOLDER } from "../api/_clientDrive.js";
 
 test("the client's Drive folder is saved without leaving a posting that has no versions or notes", () => {
@@ -141,4 +141,16 @@ test("folders in the client's Drive: made once, found again, made again if the c
   await assert.rejects(checkFiles("bad", ["video0000001"], three.folderId, d.fetchImpl), /drive-off/);
   assert.deepEqual(await deleteFiles("tok", ["video0000001", "gonealready1"], d.fetchImpl), [], "already gone is fine");
   assert.ok(!d.files.has("video0000001"));
+});
+
+test("view-key { of }: only Wepeka's account reads the Drive of the editor named on its brand (2026-12-06)", async () => {
+  const { isAdminUid } = await import("../api/_aiQuota.js");
+  const W = "iSwfTtIQm6VkYoHFbI6wl7BzBF53";
+  const brand = { id: "b1", ownerId: W, editor: { uid: "u-ed", name: "Steffi" }, members: { "u-ed": { role: "editor" }, "u-kl": { role: "viewer", klien: true } } };
+  assert.equal(deskDriveOf(brand, "u-ed", W, isAdminUid), "u-ed");
+  assert.throws(() => deskDriveOf(brand, "u-ed", "u-kl", isAdminUid), /private/, "a client never");
+  assert.throws(() => deskDriveOf(brand, "u-ed", "u-ed", isAdminUid), /private/, "the editor reads their own with their own token");
+  assert.throws(() => deskDriveOf(brand, "u-kl", W, isAdminUid), /not-editor/, "only the editor named on the brand");
+  assert.throws(() => deskDriveOf({ ...brand, members: { "u-ed": { role: "editor", disabled: true } } }, "u-ed", W, isAdminUid), /not-editor/, "not after they left");
+  assert.throws(() => deskDriveOf({ ...brand, ownerId: "u-other" }, "u-ed", "u-other", isAdminUid), /private/, "Wepeka's brands only");
 });

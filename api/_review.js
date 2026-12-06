@@ -198,6 +198,21 @@ export function sendableCut(c, versionId, { teamFirst }) {
 
 // Whose Drive receives a brand's cuts: the client who connected theirs,
 // while they're still a client there.
+// The editor named on one of Wepeka's brands (brand.editor, owner
+// 2026-12-06: "kalau Winson megang English … send to editor ya masuknya ke
+// cloud-nya Winson") works from a folder on their own laptop, and Brandlab
+// copies their newest cuts into their own Drive (js/posting.js
+// copyCutsForPhone). Wepeka's account — the brand's owner — watches those
+// through a key to that Drive. Nobody else gets one: the key reaches every
+// file Brandlab made there (scope drive.file).
+export function deskDriveOf(brand, of, uid, isAdminUid) {
+  if (!brand || !isAdminUid(brand.ownerId) || uid !== brand.ownerId) throw fail(403, "private");
+  const ed = brand.editor?.uid;
+  const m = ed ? brand.members?.[ed] : null;
+  if (!of || of !== ed || !m || m.disabled) throw fail(403, "not-editor");
+  return ed;
+}
+
 export function clientDriveOf(brand) {
   const cd = brand?.clientDrive;
   const m = cd?.uid ? brand.members?.[cd.uid] : null;

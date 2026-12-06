@@ -13,6 +13,16 @@ import { scanOutbox, outboxState, writeRootFile } from "./outbox.js";
 import { ensureCodes, videoCode, parseCode, trialFields } from "./video-codes.js";
 
 export const FORMAT_OF = { reels: "Reels", carousel: "Carousel", foto: "Static Post", story: "Story" };
+// Which pieces this laptop works on (js/posting.js, 2026-12-06): Wepeka's
+// Mac, or the editor named on a brand. here(c) = its folder and its Claude
+// are on this laptop; brands() = the brands whose new folders it may take;
+// by = who links a folder from here (posting.local.by).
+const DESK = { here: () => true, brands: null, by: () => "" };
+export function setDesk({ here, brands, by } = {}) {
+  if (here) DESK.here = here;
+  if (brands) DESK.brands = brands;
+  if (by) DESK.by = by;
+}
 const norm = (s) => String(s || "").toLowerCase().replace(/^@/, "").replace(/[^a-z0-9]/g, "");
 const MAP_KEY = "posting:brandMap";
 
@@ -100,7 +110,7 @@ const askedEditor = (c) => c.posting?.editor?.status === "requested" || c.postin
 let lastQueue = "";
 export async function writeEditorQueue() {
   if (!outboxState().connected) return;
-  const data = editorQueue(listBrands().flatMap((b) => listContent(b.id).filter(askedEditor).map((c) => ({ c, brand: b.name, code: videoCode(c) }))));
+  const data = editorQueue(listBrands().flatMap((b) => listContent(b.id).filter((c) => askedEditor(c) && DESK.here(c)).map((c) => ({ c, brand: b.name, code: videoCode(c) }))));
   const sig = JSON.stringify(data);
   if (sig === lastQueue) return;
   lastQueue = sig;
@@ -114,7 +124,8 @@ export async function writeEditorQueue() {
 
 // The pure part: what to create and what to update for these posts.
 // find = { byKey(folder key), byCode("KP-12") } — or one function for byKey.
-export function planSync(posts, brands, find, picks = {}) {
+export function planSync(posts, brands, find, picks = {}, by = "") {
+  const local = (key) => (by ? { key, by } : { key });
   const { byKey, byCode = () => null } = typeof find === "function" ? { byKey: find } : find;
   const create = [], update = [], unmatched = [];
   for (const post of posts) {
@@ -131,7 +142,7 @@ export function planSync(posts, brands, find, picks = {}) {
         if (parent && !parent.trialOf) {
           create.push({ brandId: parent.brandId, data: {
             ...trialFields(parent, want.letter), status: "editing", caption: post.caption || parent.caption || "",
-            posting: { local: { key: post.key }, type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || parent.posting?.time || "", trialReel: true, versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
+            posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || parent.posting?.time || "", trialReel: true, versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
           } });
           continue;
         }
@@ -143,7 +154,7 @@ export function planSync(posts, brands, find, picks = {}) {
       create.push({ brandId: brand.id, data: {
         title: post.title, scheduleDate: post.date, status: "editing", platform: "Instagram", format: FORMAT_OF[post.type],
         caption: post.caption,
-        posting: { local: { key: post.key }, type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || "19:00", versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
+        posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || "19:00", versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
       } });
       continue;
     }
@@ -171,7 +182,7 @@ export function planSync(posts, brands, find, picks = {}) {
     if (thumb) Object.assign(patch.posting, { thumb: { ...p.thumb, status: "done", doneAt: new Date().toISOString(), file: thumb }, cover: thumb });
     // A piece from Creator meets its folder for the first time.
     // A folder of slides makes it a carousel, whatever it was planned as.
-    if (linking) Object.assign(patch.posting, { local: { key: post.key }, type: post.type === "carousel" ? "carousel" : p.type || post.type, time: p.time || post.time || "" });
+    if (linking) Object.assign(patch.posting, { local: local(post.key), type: post.type === "carousel" ? "carousel" : p.type || post.type, time: p.time || post.time || "" });
     if (linking && post.type && !c.format) patch.format = FORMAT_OF[post.type];
     // A new cut waits for a fresh look; a booked slot is let go until then.
     if (fresh.length) {
@@ -189,15 +200,16 @@ export function syncOutbox() {
   if (running) return running;
   running = (async () => {
     const posts = await scanOutbox();
-    ensureCodes();
-    const brands = listBrands();
+    const brands = DESK.brands ? DESK.brands() : listBrands();
+    const mine = new Set(brands.map((b) => b.id));
+    ensureCodes((b) => mine.has(b.id));
     const pieces = brands.flatMap((b) => listContent(b.id));
     const byKey = new Map(pieces.filter((c) => c.posting?.local?.key).map((c) => [c.posting.local.key, c]));
     const byCode = new Map(pieces.filter((c) => c.videoNo).map((c) => [videoCode(c), c]));
-    const plan = planSync(posts, brands, { byKey: (key) => byKey.get(key), byCode: (code) => byCode.get(code) }, readPicks());
+    const plan = planSync(posts, brands, { byKey: (key) => byKey.get(key), byCode: (code) => byCode.get(code) }, readPicks(), DESK.by());
     plan.create.forEach(({ brandId, data }) => createContent(brandId, data));
     plan.update.forEach(({ id, patch }) => updateContent(id, patch));
-    if (plan.create.length) ensureCodes();
+    if (plan.create.length) ensureCodes((b) => mine.has(b.id));
     await writeEditorQueue();
     return { created: plan.create.length, added: plan.update.reduce((n, u) => n + u.added, 0), unmatched: plan.unmatched, posts: posts.length };
   })().finally(() => { running = null; });

@@ -29,11 +29,11 @@ import { isAdmin, currentUid } from "./account.js";
 import { can } from "./permissions.js";
 import { driveStatus, connectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
 import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileURL, outboxThumb, writeDecisions, addToOutbox, writeRootFile } from "./outbox.js";
-import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue } from "./outbox-sync.js";
+import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
 import { ensureCodes, videoCode, codedPiece, trialFields, nextTrialLetter, brandCodePrefix } from "./video-codes.js";
 import { outboxFile } from "./outbox.js";
 import { syncFootageToMac, macName, wantsMac, wishMac, freshLook } from "./footage-mac.js";
-import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey } from "./review-share.js";
+import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey, editorViewKey } from "./review-share.js";
 import { postToInstagram, shareToFacebook, cancelInstagramPost } from "./ig-post.js";
 import { icon } from "./icons.js";
 import { qs, qsa, toast, escapeHtml, openMenu, closeMenu, resizeImageFile } from "./dom.js";
@@ -48,6 +48,59 @@ const brandOfC = (x) => (typeof x === "string" ? getBrand(x) : x?.brandId ? getB
 // trial cuts. Everything below that is only for it asks this.
 export const isWepekaDesk = () => isAdmin(currentUid());
 
+// The editor of a brand (owner, 2026-12-06: "kalau Winson megang English …
+// kalau aku send to editor ya masuknya ke cloud-nya Winson", "intinya aku
+// mau mereka kerja persis kaya aku sekarang"): on one of Wepeka's brands,
+// brand.editor = { uid, name, at } names a Kerja Tim editor who does its
+// videos from their own laptop the way Wepeka's Mac does — the folder,
+// their own Claude, Send to editor, thumbnails — and Brandlab copies their
+// newest cuts into their own Drive for Wepeka to watch. Not set (or that
+// person left the team) = Wepeka's own desk, as before.
+export function brandEditorOf(x) {
+  const b = brandOfC(x);
+  const e = b?.editor;
+  const m = e?.uid ? b.members?.[e.uid] : null;
+  return m && !m.disabled && !m.klien && isAdmin(b.ownerId) ? e : null;
+}
+// This account is the one named on that brand, on an active seat.
+export function isBrandEditor(x) {
+  const b = brandOfC(x);
+  return !!b && !isWepekaDesk() && brandEditorOf(b)?.uid === currentUid() && brandRole(b) === "editor";
+}
+// The desk on this brand: all of it for Wepeka's account; the folder side
+// (every cut, Send to editor, thumbnail) for the editor named on it.
+export const deskOn = (x) => isWepekaDesk() || isBrandEditor(x);
+// Works at a desk anywhere: Wepeka's account, or a brand's editor.
+export const hasDesk = () => isWepekaDesk() || listBrands().some(isBrandEditor);
+// Whose folder and whose Claude a piece's video work is: a piece that has
+// its folder stays where it was made (posting.local.by — none = Wepeka's
+// Mac, every folder before 2026-12-06), so an old video's revision still
+// goes to the project files; a piece without one goes to its brand's
+// editor, else to Wepeka.
+export function workerOf(c) {
+  const p = c?.posting || {};
+  if (p.local?.key) return p.local.by || null;
+  return brandEditorOf(c)?.uid || null;
+}
+export const editsHere = (c) => { const w = workerOf(c); return w ? w === currentUid() : isWepekaDesk(); };
+// Who does it, in words: the editor's name, else Wepeka.
+export function workerName(c) {
+  const w = workerOf(c);
+  if (!w) return "Wepeka";
+  const b = brandOfC(c);
+  const m = b?.members?.[w];
+  return (b?.editor?.uid === w && b.editor.name) || m?.name || m?.email || t("post.editor.someone");
+}
+// Whether a folder cut plays on this account: on the laptop that made it, or
+// for Wepeka from the copy in that editor's Drive (deskDriveKey). An editor
+// can't read Wepeka's Drive copies (drive.file is per Google account), so a
+// cut from Wepeka's Mac stays a line on their screen.
+export const watchesCut = (c, v) => !v?.local || editsHere(c) || (isWepekaDesk() && !!(v.drive?.id || v.driveFiles?.length));
+export const elsewhereText = (c) => t(isWepekaDesk() ? "post.local.elsewhere" : "post.local.elsewhereOnly", { name: workerName(c) });
+// The folder side (js/outbox-sync.js): this laptop's pieces, the brands
+// whose new folders it takes, and who links them.
+setDesk({ here: editsHere, brands: () => listBrands().filter(deskOn), by: () => currentUid() || "" });
+
 // Video & posting for every Brandlab account (owner, 2026-11-16: "aktivasi
 // ke semua orang user brandlab biasa"): the Antrean Video and each piece's
 // video page on the brands this account OWNS — cuts kept in its own Google
@@ -58,7 +111,7 @@ export const isWepekaDesk = () => isAdmin(currentUid());
 export function canUsePosting(x) {
   if (isWepekaDesk()) return true;
   const b = brandOfC(x);
-  return !!b && !isAdmin(b.ownerId) && brandRole(b) === "owner";
+  return !!b && (isBrandEditor(b) || (!isAdmin(b.ownerId) && brandRole(b) === "owner"));
 }
 
 // The brand's client (owner, 2026-11-09: "aku mau quatro buka lewat
@@ -75,7 +128,7 @@ export function canUsePosting(x) {
 // role client juga"): only the cuts the team approved and sent to them.
 export function isClientView(x) {
   const b = brandOfC(x);
-  if (!b || isWepekaDesk()) return false;
+  if (!b || isWepekaDesk() || isBrandEditor(b)) return false;
   return isAdmin(b.ownerId) ? isClientMember(b) || brandRole(b) === "editor" : isClientMember(b);
 }
 export const canSeePosting = (x) => canUsePosting(x) || isClientView(x);
@@ -92,7 +145,7 @@ const tc = (key, vars = {}) => t(key, { team: clientTeam(), ...vars });
 export const ensureVideoCodes = () => ensureCodes((b) => canUsePosting(b));
 // Creator's Edit step: the editing-app tips stay above the video for
 // everyone but Wepeka's account until the piece has its first cut.
-export const editTipsToo = (c) => !isWepekaDesk() && !isClientView(c) && !postingOf(c).versions.length;
+export const editTipsToo = (c) => !deskOn(c) && !isClientView(c) && !postingOf(c).versions.length;
 // The client who only reads ("Klien"): no "Sudah syuting / Sudah edit"
 // buttons; an editor and a "Klien (bisa edit)" keep them.
 export const isClientOnly = (x) => isClientView(x) && !canEditBrand(brandOfC(x));
@@ -102,16 +155,14 @@ export const isClientOnly = (x) => isClientView(x) && !canEditBrand(brandOfC(x))
 // second Klien) with a short-lived key from the server (api/review view-key).
 // null = their own Drive.
 const ownsClientDrive = (b) => isClientMember(b) && (!b.clientDrive?.uid || b.clientDrive.uid === currentUid());
-const VIEW_KEYS = new Map(); // brandId → { get, drop }
-function clientDriveKey(x) {
-  const b = brandOfC(x);
-  if (!b || !isClientView(b) || ownsClientDrive(b)) return null;
-  if (!VIEW_KEYS.has(b.id)) {
+const VIEW_KEYS = new Map(); // brandId (or brandId|editor) → { get, drop }
+function keyFrom(id, ask) {
+  if (!VIEW_KEYS.has(id)) {
     let tok = null, asking = null;
-    VIEW_KEYS.set(b.id, {
+    VIEW_KEYS.set(id, {
       get() {
         if (tok && tok.exp > Date.now() + 60_000) return Promise.resolve(tok.value);
-        asking ||= clientViewKey(b.id)
+        asking ||= ask()
           .then((r) => { tok = { value: r.accessToken, exp: Date.now() + (r.expiresIn || 3600) * 1000 }; return tok.value; })
           .finally(() => { asking = null; });
         return asking;
@@ -119,7 +170,20 @@ function clientDriveKey(x) {
       drop() { tok = null; },
     });
   }
-  return VIEW_KEYS.get(b.id);
+  return VIEW_KEYS.get(id);
+}
+function clientDriveKey(x) {
+  const b = brandOfC(x);
+  if (!b || !isClientView(b) || ownsClientDrive(b)) return null;
+  return keyFrom(b.id, () => clientViewKey(b.id));
+}
+// Wepeka's account watching a piece its brand's editor works on: their cuts'
+// copies sit in that editor's own Drive (copyCutsForPhone, api/review
+// view-key { of }). null = the account's own Drive.
+export function deskDriveKey(c) {
+  const w = workerOf(c);
+  if (!c || !w || w === currentUid() || !isWepekaDesk()) return null;
+  return keyFrom(`${c.brandId}|${w}`, () => editorViewKey(c.brandId, w));
 }
 // A cut, its still or a slide, from the client's Drive, for whoever is watching.
 export const clientVideoURL = (x, fileId, opts = {}) => driveVideoURL(fileId, { ...opts, key: clientDriveKey(x) });
@@ -159,7 +223,12 @@ const autoPost = (c) => (isWepekaDesk() && !!postingOf(c).local?.key) || (!isWep
 // in by themselves (js/outbox-sync.js), and every decision is written back
 // to the folder for Claude to read. Drive stays the way for everyone else
 // once Video & posting opens up.
-export const usesOutbox = () => isWepekaDesk() && outboxSupported();
+// The editor named on a brand works the same way on that brand (deskOn).
+// x: a brand or a piece; none = anywhere this account works at a desk.
+export const usesOutbox = (x) => outboxSupported() && (isWepekaDesk() || (x == null ? hasDesk() : isBrandEditor(x)));
+// The client crew's raw clips into the folder ("Salin ke Mac") stay
+// Wepeka's own: the key to the client's Drive is its alone (api/review).
+export const macFootage = () => isWepekaDesk() && usesOutbox();
 const OUT = { checked: false, connected: false, needsPermission: false, name: "" };
 let outboxCheck = null;
 export function ensureOutbox(force = false) {
@@ -219,7 +288,7 @@ const written = new Map(); // contentId → what brandlab.json last said
 export function writeBack(contentId) {
   const c = getContent(contentId);
   const key = c?.posting?.local?.key;
-  if (!key || !OUT.connected) return;
+  if (!key || !OUT.connected || !editsHere(c)) return;
   const { updatedAt, ...data } = decisionsFor(c);
   written.set(contentId, JSON.stringify(data));
   writeDecisions(key, { ...data, updatedAt }).catch((e) => { written.delete(contentId); console.warn("[posting] brandlab.json not written", e); });
@@ -227,7 +296,7 @@ export function writeBack(contentId) {
 function writeBackChanged() {
   for (const b of listBrands()) {
     for (const c of listContent(b.id)) {
-      if (!c.posting?.local?.key) continue;
+      if (!c.posting?.local?.key || !editsHere(c)) continue;
       const { updatedAt, ...data } = decisionsFor(c);
       // As it was when this tab started — except a request for the editor
       // sent from the phone, which the folder may not have yet.
@@ -258,7 +327,7 @@ export function folderKeyOf(c) {
 export function videoIndex() {
   const items = [];
   for (const b of listBrands()) {
-    for (const c of listContent(b.id).filter((x) => x.videoNo && codedPiece(x))) {
+    for (const c of listContent(b.id).filter((x) => x.videoNo && codedPiece(x) && editsHere(x))) {
       const p = postingOf(c);
       const parent = c.trialOf ? getContent(c.trialOf) : null;
       items.push({
@@ -292,7 +361,7 @@ let indexWatch = null;
 function writeIndexSoon() {
   clearTimeout(indexTimer);
   indexTimer = setTimeout(() => {
-    if (!OUT.connected || !isWepekaDesk()) return;
+    if (!OUT.connected || !hasDesk()) return;
     writeBackChanged();
     writeEditorQueue();
     copyFootageSoon();
@@ -341,7 +410,7 @@ function copyFootageSoon() {
   }).catch((e) => console.warn("[posting] footage to Mac", e));
 }
 function watchIndex() {
-  if (!OUT.connected || !isWepekaDesk()) return;
+  if (!OUT.connected || !hasDesk()) return;
   writeIndexSoon();
   if (!indexWatch) indexWatch = onStoreChange(writeIndexSoon);
 }
@@ -560,11 +629,22 @@ export function clientSendMark(c) {
 // it from permintaan-editor.json and brandlab.json (js/outbox-sync.js).
 // Only his account ever sees any of it — checked here again, on its own.
 const EDITOR_COLOR = { pending: "#FF2E93", delivered: "#3B9BFF" };
+// Where the request goes: this laptop's folder, or another editor's laptop
+// (brandEditorOf / posting.local.by), which picks it up while its Antrean
+// is open in Chrome there.
+function workerHintHTML(c) {
+  if (editsHere(c)) return OUT.connected ? "" : `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.editor.phoneHint")}</p>`;
+  return `<p class="pst-hint">${icon("users", { size: 13 })}${t("post.editor.who", { name: escapeHtml(workerName(c)) })}</p>`;
+}
+function sentLine(c, key) {
+  if (!editsHere(c)) return t("post.editor.sentTo", { name: workerName(c) });
+  return t(OUT.connected ? key : "post.editor.phoneHint");
+}
 
 // The chip for the drawer and the gallery tile, in place of the state:
 // waiting at the editor, then "Revisi N masuk" until that cut is decided.
 export function editorChip(c) {
-  if (!isWepekaDesk()) return null;
+  if (!c || !deskOn(c)) return null;
   const p = postingOf(c);
   const ed = p.editor;
   if (ed?.status === "requested") return { key: "pending", label: t("post.editor.pending"), color: EDITOR_COLOR.pending, icon: "clock" };
@@ -581,7 +661,7 @@ const openNotesOf = (p, v) => (p.notes || []).filter((n) => n.versionId === v.id
 // open notes ticked), or — once sent — where it stands and "Batalkan".
 // Only for cuts in the Mac folder, which is where Claude delivers.
 export function editorBlockHTML(c, ui = {}) {
-  if (!isWepekaDesk() || !c) return "";
+  if (!c || !deskOn(c)) return "";
   const p = postingOf(c);
   const last = latestOf(p);
   if (!p.local?.key || !last?.local || postingState(c) === "published") return "";
@@ -589,11 +669,11 @@ export function editorBlockHTML(c, ui = {}) {
     return `<div class="pst-editor">
         <span class="pst-badge" style="--pst:${EDITOR_COLOR.pending}">${icon("clock", { size: 11 })}${t("post.editor.pending")}</span>
         <button type="button" class="pst-link" id="pst-ed-undo">${t("post.editor.cancel")}</button>
-        ${OUT.connected ? "" : `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.editor.phoneHint")}</p>`}
+        ${workerHintHTML(c)}
       </div>`;
   }
   const send = (key, id) => `<button type="button" class="cl-cta pst-cta" id="${id}"><span>${t(key)}</span><span class="cl-cta-dot pst-dot-editor">${icon("send", { size: 16 })}</span></button>`;
-  if (!ui.editorOpen) return `<div class="pst-editor">${send("post.editor.send", "pst-ed-open")}</div>`;
+  if (!ui.editorOpen) return `<div class="pst-editor">${send("post.editor.send", "pst-ed-open")}${editsHere(c) ? "" : workerHintHTML(c)}</div>`;
   const draft = ui.edDraft || { msg: "", off: [] };
   const open = openNotesOf(p, last);
   return `<div class="pst-editor-form">
@@ -610,21 +690,23 @@ export function editorBlockHTML(c, ui = {}) {
 // drawer's repaint) and listed for Claude at once when the folder is here;
 // from the phone, the Mac lists it on its next look at the folder.
 function sendToEditor(contentId, { message, noteIds }) {
-  const p = postingOf(getContent(contentId));
+  const c = getContent(contentId);
+  const p = postingOf(c);
   const last = latestOf(p);
-  if (!isWepekaDesk() || !p.local?.key || !last?.local) return false;
+  if (!deskOn(c) || !p.local?.key || !last?.local) return false;
   const editor = { status: "requested", requestedAt: new Date().toISOString(), version: editorVersionOf(last), message, noteIds };
   // Asking for a new cut is asking for changes: an unchecked cut stops waiting in "Perlu dicek".
   const versions = p.versions.map((x) => (x.id === last.id && x.status === "pending" ? { ...x, status: "revision" } : x));
   updateContent(contentId, { posting: { ...p, versions, editor } });
   writeEditorQueue();
-  toast(t(OUT.connected ? "post.editor.sent" : "post.editor.phoneHint"));
+  toast(sentLine(c, "post.editor.sent"));
   return true;
 }
 
 function cancelEditor(contentId) {
-  const p = postingOf(getContent(contentId));
-  if (!isWepekaDesk() || p.editor?.status !== "requested") return;
+  const c = getContent(contentId);
+  const p = postingOf(c);
+  if (!deskOn(c) || p.editor?.status !== "requested") return;
   updateContent(contentId, { posting: { ...p, editor: { ...p.editor, status: "cancelled", cancelledAt: new Date().toISOString() } } });
   writeEditorQueue();
   toast(t("post.editor.cancelled"));
@@ -634,7 +716,7 @@ function cancelEditor(contentId) {
 // the same queue as Send to editor, answered by a thumbnail-N.jpg in the
 // folder, which becomes the chosen cover (js/outbox-sync.js planSync).
 export function thumbBlockHTML(c, ui = {}) {
-  if (!isWepekaDesk() || !c) return "";
+  if (!c || !deskOn(c)) return "";
   const p = postingOf(c);
   const last = latestOf(p);
   if (!p.local?.key || last?.kind !== "video" || postingState(c) === "published") return "";
@@ -642,7 +724,7 @@ export function thumbBlockHTML(c, ui = {}) {
     return `<div class="pst-editor is-thumb">
         <span class="pst-badge" style="--pst:${EDITOR_COLOR.pending}">${icon("clock", { size: 11 })}${t("post.thumb.pending")}</span>
         <button type="button" class="pst-link" id="pst-th-undo">${t("post.editor.cancel")}</button>
-        ${OUT.connected ? "" : `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.editor.phoneHint")}</p>`}
+        ${workerHintHTML(c)}
       </div>`;
   }
   if (!ui.thumbOpen) return `<button type="button" class="btn btn-secondary btn-sm pst-th-ask" id="pst-th-open">${icon("image", { size: 14 })}${t("post.thumb.ask")}</button>`;
@@ -656,21 +738,23 @@ export function thumbBlockHTML(c, ui = {}) {
 }
 
 function askThumbnail(contentId, { message, at, vid }) {
-  const p = postingOf(getContent(contentId));
+  const c = getContent(contentId);
+  const p = postingOf(c);
   const last = latestOf(p);
-  if (!isWepekaDesk() || !p.local?.key || !last?.local) return false;
+  if (!deskOn(c) || !p.local?.key || !last?.local) return false;
   // The frame is from the cut on screen; without one, the newest.
   const from = p.versions.find((x) => x.id === vid && x.local && x.kind === "video") || last;
   const thumb = { status: "requested", requestedAt: new Date().toISOString(), version: editorVersionOf(from), at, message, had: [...(p.covers || [])] };
   updateContent(contentId, { posting: { ...p, thumb } });
   writeEditorQueue();
-  toast(t(OUT.connected ? "post.thumb.sent" : "post.editor.phoneHint"));
+  toast(sentLine(c, "post.thumb.sent"));
   return true;
 }
 
 function cancelThumbnail(contentId) {
-  const p = postingOf(getContent(contentId));
-  if (!isWepekaDesk() || p.thumb?.status !== "requested") return;
+  const c = getContent(contentId);
+  const p = postingOf(c);
+  if (!deskOn(c) || p.thumb?.status !== "requested") return;
   updateContent(contentId, { posting: { ...p, thumb: { ...p.thumb, status: "cancelled", cancelledAt: new Date().toISOString() } } });
   writeEditorQueue();
   toast(t("post.thumb.cancelled"));
@@ -717,7 +801,7 @@ export function editStepVideoHTML(c) {
   const code = videoCode(fresh);
   const last = latestOf(p);
   const line = client ? (last ? t("post.edit.cuts", { n: p.versions.length, label: escapeHtml(versionLabel(last)) }) : t("post.cl.emptyTitle")) : key === "none"
-    ? t(isWepekaDesk() ? "post.edit.none" : "post.edit.noneOwn", { code: escapeHtml(code || "") })
+    ? t(deskOn(fresh) ? "post.edit.none" : "post.edit.noneOwn", { code: escapeHtml(code || "") })
     : [t("post.edit.cuts", { n: p.versions.length, label: escapeHtml(versionLabel(last)) }), last?.changeNote ? escapeHtml(last.changeNote) : ""].filter(Boolean).join(" · ");
   return `<div class="pst-edit" style="--pst:${STATE_COLOR[key]}">
       <span class="pst-edit-img" data-pst-edit-thumb="${escapeHtml(fresh.id)}">${icon(key === "none" ? "upload" : "play", { size: 20 })}</span>
@@ -746,7 +830,7 @@ export function wireEditStepVideo(root, { onChange } = {}) {
     const last = latestOf(postingOf(c));
     if (key && last?.local && OUT.connected) {
       outboxThumb(key, last, c.posting.cover).then(show).catch(() => {});
-    } else if (usesOutbox() && key && !OUT.checked) {
+    } else if (usesOutbox(c) && key && !OUT.checked) {
       ensureOutbox().then(() => { if (OUT.connected && el.isConnected) wireEditStepVideo(root, { onChange }); });
     } else if (drivePosterOf(c)) {
       // Everyone else: the still saved next to the cut in their own Drive.
@@ -776,7 +860,7 @@ let lastSync = 0;
 export function wirePosting(root, { brandId, onChange } = {}) {
   if (!canUsePosting(brandId)) return;
   ensureVideoCodes();
-  if (usesOutbox() && Date.now() - lastSync > 30_000) {
+  if (usesOutbox(brandId) && Date.now() - lastSync > 30_000) {
     lastSync = Date.now();
     ensureOutbox().then((o) => { if (o.connected) syncOutbox().then(() => copyCutsForPhone()).catch(() => {}); });
   }
@@ -977,7 +1061,7 @@ async function addVersion(contentId, file, onChange) {
   if (UPLOADS.has(contentId)) { toast(t("post.toast.busy"), "error"); return null; }
   const c = getContent(contentId);
   if (!c) return null;
-  if (usesOutbox()) {
+  if (usesOutbox(c)) {
     if (!(await ensureOutbox()).connected) { toast(t("post.local.needFolder"), "error"); return null; }
     return addLocalVersion(contentId, file, onChange);
   }
@@ -1023,8 +1107,8 @@ export function uploadForDate({ brandId, dateISO, file, onChange }) {
   const go = async (f) => {
     const problem = fileProblem(f);
     if (problem) { toast(problem, "error"); return; }
-    if (usesOutbox() ? !(await ensureOutbox()).connected : !(await checkDrive()).connected) {
-      if (usesOutbox()) toast(t("post.local.needFolder"), "error");
+    if (usesOutbox(brandId) ? !(await ensureOutbox()).connected : !(await checkDrive()).connected) {
+      if (usesOutbox(brandId)) toast(t("post.local.needFolder"), "error");
       else askConnect("");
       return;
     }
@@ -1153,7 +1237,7 @@ function mountPosting(root, { contentId, part = "video", onChange } = {}) {
     paint(root, contentId, ui, repaint);
   });
   paint(root, contentId, ui, repaint);
-  if (usesOutbox()) { if (!OUT.checked) ensureOutbox().then(() => { if (root.isConnected) paint(root, contentId, ui, repaint); }); }
+  if (usesOutbox(getContent(contentId))) { if (!OUT.checked) ensureOutbox().then(() => { if (root.isConnected) paint(root, contentId, ui, repaint); }); }
   else if (!DRIVE.checked) checkDrive().then(() => { if (root.isConnected) paint(root, contentId, ui, repaint); });
 }
 
@@ -1180,8 +1264,10 @@ function paint(root, contentId, ui, repaint) {
   if (!prev) ui.compare = false;
   const handle = igHandleOf(brand);
   const up = UPLOADS.get(contentId);
-  const local = usesOutbox();
-  const needSource = !up && (local ? OUT.checked && !OUT.connected : DRIVE.checked && !DRIVE.connected);
+  // A cut made on another laptop needs no folder here to be looked at, and
+  // one that can't play here (watchesCut) needs no source at all.
+  const local = usesOutbox(c) && (!v || editsHere(c));
+  const needSource = !up && !(v && !watchesCut(c, v)) && (local ? OUT.checked && !OUT.connected : DRIVE.checked && !DRIVE.connected);
   const isVideo = !!v && (!v.local || v.kind === "video");
   if (!isVideo) ui.compare = false;
   const code = videoCode(c);
@@ -1239,7 +1325,7 @@ function paint(root, contentId, ui, repaint) {
       ${extrasHTML(p, v, c, ui)}
       ${v.drive ? whereHTML(brand, c, v) : v.local ? localWhereHTML(p, v) : ""}
     </section>` : ""}
-    ${v && (isWepekaDesk() || clientsOf(brand).length) ? clientHTML(c, p, v, key) : ""}
+    ${v && (isWepekaDesk() || (!isBrandEditor(brand) && clientsOf(brand).length)) ? clientHTML(c, p, v, key) : ""}
     </div>
     </div>
   `;
@@ -1376,7 +1462,7 @@ function ownFiles(c, v) {
   const base = videoCode(c) || String(c.title || "video").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40);
   const tag = v.status === "approved" ? "FINAL" : versionLabel(v);
   let files = [];
-  if (readsFromMac(v)) {
+  if (readsFromMac(v, OUT.connected, c)) {
     files = (v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file]).filter(Boolean).map((f) => ({ local: f, from: f }));
   } else if (v.driveFiles?.length) {
     files = v.driveFiles.map((f) => ({ id: f.id, from: f.name || "" }));
@@ -1390,7 +1476,7 @@ function ownFiles(c, v) {
 // Drive instead (copyCutsForPhone).
 export function canDownloadCut(c, v) {
   if (!c || !v) return false;
-  if (readsFromMac(v)) return !!(postingOf(c).local?.key && OUT.connected && ownFiles(c, v).length);
+  if (readsFromMac(v, OUT.connected, c)) return !!(postingOf(c).local?.key && OUT.connected && ownFiles(c, v).length);
   return !!(v.drive?.id || v.driveFiles?.length);
 }
 
@@ -1402,7 +1488,9 @@ export function canDownloadCut(c, v) {
 // day · title" folders every other brand uses — and wherever the Mac folder
 // isn't open, the player, "Simpan / bagikan video" and Instagram posting read
 // that copy. On the Mac nothing changes: the folder stays the source.
-export const readsFromMac = (v, connected = OUT.connected) => !!v?.local && (connected || !(v.drive?.id || v.driveFiles?.length));
+// c: the piece — a cut made on another editor's laptop is never in this
+// folder, so it plays from its Drive copy (or says where it is).
+export const readsFromMac = (v, connected = OUT.connected, c = null) => !!v?.local && ((connected && (!c || editsHere(c))) || !(v.drive?.id || v.driveFiles?.length));
 const PHONE_FROM = Date.parse("2026-11-25T00:00:00Z"); // older cuts stay Mac-only: no backlog of uploads
 const PHONE = { running: false, pct: new Map(), failed: new Set() }; // pct: versionId → 0..1
 export const phoneCopyPct = (versionId) => PHONE.pct.get(versionId);
@@ -1434,7 +1522,7 @@ export function coverThumbWanted(c) {
 async function coversToThumbs() {
   for (const b of listBrands()) {
     for (const c of listContent(b.id)) {
-      const cover = coverThumbWanted(c);
+      const cover = editsHere(c) ? coverThumbWanted(c) : null;
       if (!cover || PHONE.failed.has(`cover:${c.id}:${cover}`)) continue;
       try {
         const url = await thumbDataURL(await outboxFile(postingOf(c).local.key, cover));
@@ -1447,8 +1535,10 @@ async function coversToThumbs() {
     }
   }
 }
+// The editor named on a brand gets the same copies in their own Drive, so
+// Wepeka watches their cuts (deskDriveKey); each says whose Drive (by).
 export async function copyCutsForPhone() {
-  if (PHONE.running || !isWepekaDesk() || !OUT.connected) return;
+  if (PHONE.running || !hasDesk() || !OUT.connected) return;
   PHONE.running = true;
   try {
     await coversToThumbs();
@@ -1457,6 +1547,7 @@ export async function copyCutsForPhone() {
       let job = null;
       for (const b of listBrands()) {
         for (const c of listContent(b.id)) {
+          if (!editsHere(c)) continue;
           const v = phoneCopyWanted(c).find((x) => !PHONE.failed.has(x.id));
           if (v) { job = { contentId: c.id, versionId: v.id }; break; }
         }
@@ -1488,7 +1579,7 @@ async function copyOneForPhone({ contentId, versionId }) {
       if (file.size > MAX_BYTES) throw new Error("too big");
       const ext = extOf(v.local.file);
       const up = await uploadToDrive(file, { name: driveFileName(v, ext), folderId, onProgress: say });
-      patch = { drive: { id: up.id, link: up.webViewLink || "", folderId, ext, copy: true } };
+      patch = { drive: { id: up.id, link: up.webViewLink || "", folderId, ext, copy: true, ...(isWepekaDesk() ? {} : { by: currentUid() }) } };
     } else {
       // A photo, or a carousel's slides in their order: "Revisi 2 · 01.jpg" …
       const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
@@ -1502,7 +1593,7 @@ async function copyOneForPhone({ contentId, versionId }) {
         out.push({ id: up.id, name });
         done += files[i].size;
       }
-      patch = { driveFiles: out, driveCopy: true };
+      patch = { driveFiles: out, driveCopy: true, ...(isWepekaDesk() ? {} : { driveBy: currentUid() }) };
     }
     // Read again: the piece may have changed while the copy went up.
     const fp = postingOf(getContent(contentId));
@@ -1554,7 +1645,7 @@ export async function downloadCut(c, v, btn) {
         href = URL.createObjectURL(await outboxFile(key, f.local));
         made.push(href);
       } else {
-        href = await driveVideoURL(f.id);
+        href = await driveVideoURL(f.id, { key: deskDriveKey(c) });
       }
       saveFile(href, f.name);
       if (files.length > 1) await new Promise((r) => setTimeout(r, 450));
@@ -1628,7 +1719,7 @@ export async function prepareUploadShare(c, onProgress = () => {}) {
     let blob;
     if (f.local) blob = await outboxFile(key, f.local);
     else {
-      const href = cut.client ? await clientVideoURL(c, f.id, { onProgress: part }) : await driveVideoURL(f.id, { onProgress: part });
+      const href = cut.client ? await clientVideoURL(c, f.id, { onProgress: part }) : await driveVideoURL(f.id, { key: deskDriveKey(c), onProgress: part });
       blob = await (await fetch(href)).blob();
     }
     const type = blob.type || (cut.v.kind === "video" || !cut.v.kind ? "video/mp4" : "image/jpeg");
@@ -1975,7 +2066,7 @@ function localPlayerHTML(v, tag, c) {
 }
 // On the Mac: whether this cut can be opened on the phone yet.
 function phoneLineHTML(v) {
-  if (!isWepekaDesk()) return "";
+  if (!hasDesk()) return "";
   const pct = phoneCopyPct(v.id);
   if (pct !== undefined) return `<span class="pst-phone" data-phone="${escapeHtml(v.id)}">${t("post.phone.copying", { pct: Math.round(pct * 100) })}</span>`;
   return v.drive?.id || v.driveFiles?.length ? `<span class="pst-phone is-on">${icon("check", { size: 12 })}${t("post.phone.ready")}</span>` : "";
@@ -1984,7 +2075,10 @@ function phoneLineHTML(v) {
 // A Drive video is fetched into the tab first (js/drive.js driveVideoURL);
 // the player says so while it loads.
 function playerHTML(v, tag, c) {
-  if (readsFromMac(v)) return localPlayerHTML(v, tag, c);
+  if (c && !watchesCut(c, v)) {
+    return `<div class="pst-player" data-pv="${escapeHtml(v.id)}"><span class="pst-loading">${icon("info", { size: 16 })}<span>${escapeHtml(elsewhereText(c))}</span></span></div>`;
+  }
+  if (readsFromMac(v, OUT.connected, c)) return localPlayerHTML(v, tag, c);
   if (v.driveFiles && v.kind !== "video") {
     return `<div class="pst-player is-slides"><div class="pst-slides">${v.driveFiles.map((f) => `<img data-drive-img="${escapeHtml(f.id)}" alt="">`).join("")}</div>${slideNavHTML(v.driveFiles.length)}</div>`;
   }
@@ -2188,7 +2282,7 @@ async function sendCut(contentId, versionId, repaint) {
       // The cut read back from the owner's own Drive (the same copy the player uses).
       files = [];
       for (const f of ownFiles(c, v)) {
-        const blob = await (await fetch(await driveVideoURL(f.id))).blob();
+        const blob = await (await fetch(await driveVideoURL(f.id, { key: deskDriveKey(c) }))).blob();
         files.push(new File([blob], f.name, { type: blob.type || "video/mp4" }));
       }
       if (v.kind !== "set" && v.drive?.poster) poster = await driveImageURL(v.drive.poster).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null);
@@ -2334,7 +2428,7 @@ function postHTML(c, p, key, handle, posting = null) {
 async function cutFiles(c, v) {
   const cp = postingOf(c);
   const isReel = (cp.type || "reels") === "reels" && (v.kind || "video") === "video";
-  if (readsFromMac(v)) {
+  if (readsFromMac(v, OUT.connected, c)) {
     const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
     const files = await Promise.all(names.map((n) => outboxFile(cp.local.key, n)));
     const cover = isReel && /\.jpe?g$/i.test(cp.cover || "") ? await outboxFile(cp.local.key, cp.cover).catch(() => null) : null;
@@ -2342,7 +2436,7 @@ async function cutFiles(c, v) {
   }
   const files = [];
   for (const f of ownFiles(c, v)) {
-    const blob = await (await fetch(await driveVideoURL(f.id))).blob();
+    const blob = await (await fetch(await driveVideoURL(f.id, { key: deskDriveKey(c) }))).blob();
     files.push(new File([blob], f.name, { type: blob.type || "" }));
   }
   let cover = null;
@@ -2419,7 +2513,7 @@ function wire(root, contentId, ui, repaint) {
     vids.forEach((x) => x.addEventListener("click", () => play.click(), { signal }));
   }
   // The client's cuts: through whoever's Drive holds them (clientDriveKey).
-  const driveKey = ui.client ? clientDriveKey(getContent(contentId)) : null;
+  const driveKey = ui.client ? clientDriveKey(getContent(contentId)) : deskDriveKey(getContent(contentId));
   qsa(".pst-player[data-drive]:not([data-ready])", root).forEach((box) => {
     const video = qs("video", box), loading = qs(".pst-loading", box), pct = qs(".pst-loading b", box);
     driveVideoURL(box.dataset.drive, { key: driveKey, onProgress: (f) => { if (pct) pct.textContent = `${Math.round(f * 100)}%`; } })

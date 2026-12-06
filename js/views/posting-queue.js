@@ -12,13 +12,13 @@
 //   Review  — the waiting cuts full screen, one after another, like Reels.
 // Every account on its own brands since 2026-11-16 (canUsePosting); the Mac
 // folder, clients and footage stay Wepeka's own (isWepekaDesk).
-import { listBrands, listContent, getBrand, getContent, onChange, localISODate, organicViews, isClientMember } from "../store.js";
+import { listBrands, listContent, getBrand, getContent, updateBrand, onChange, localISODate, organicViews, isClientMember } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from "../dom.js";
 import { t, getLang } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
 import { weekStart, addDays } from "../goal-roadmap.js";
-import { canUsePosting, canSeePosting, isWepekaDesk, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
+import { canUsePosting, canSeePosting, isWepekaDesk, isBrandEditor, brandEditorOf, editsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
 import { videoCode, codedPiece } from "../video-codes.js";
@@ -158,8 +158,8 @@ function listHTML(items, ui) {
   return `${chips}<div class="pq-gal">${rows(shown)}</div>`;
 }
 
-function sourceHTML() {
-  if (!usesOutbox()) return "";
+function sourceHTML(brandId) {
+  if (!usesOutbox(brandId)) return "";
   const o = outboxInfo();
   if (!o.checked) return "";
   if (o.connected) return `<span class="pq-source">${icon("folder", { size: 14 })}<span>${t("pq.source.on", { name: escapeHtml(o.name) })}</span><button type="button" class="pq-icon-btn" id="pq-sync" title="${escapeHtml(t("pq.source.sync"))}" aria-label="${escapeHtml(t("pq.source.sync"))}">${icon("refresh", { size: 14 })}</button></span>`;
@@ -261,6 +261,39 @@ function openClientMenu(btn, brandId) {
   });
 }
 
+// Who does this brand's videos (owner, 2026-12-06): Wepeka's own desk, or an
+// editor from its Kerja Tim, who works from their own laptop and Claude
+// (js/posting.js brandEditorOf). Send to editor on this brand goes there.
+const teamEditors = (b) => Object.entries(b?.members || {})
+  .filter(([, m]) => m && m.role === "editor" && !m.klien && !m.disabled)
+  .map(([uid, m]) => ({ uid, name: m.name || m.email || uid }));
+function editorBtnHTML(brandId) {
+  const b = getBrand(brandId);
+  if (!b || !isAdmin(b.ownerId) || !teamEditors(b).length && !b.editor) return "";
+  const ed = brandEditorOf(b);
+  return `<button type="button" class="btn btn-secondary pq-editor-btn" id="pq-editor" aria-haspopup="true">${icon("edit", { size: 15 })}<span>${t("pq.editor.btn", { name: escapeHtml(ed ? ed.name : "Wepeka") })}</span></button>`;
+}
+function openEditorMenu(btn, brandId) {
+  const r = btn.getBoundingClientRect();
+  const menu = openMenu(btn, { className: "pq-client-menu", top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 340)) });
+  if (!menu) return;
+  const b = getBrand(brandId);
+  const cur = brandEditorOf(b)?.uid || "";
+  const opts = [{ uid: "", name: t("pq.editor.wepeka") }, ...teamEditors(b)];
+  menu.innerHTML = `<div class="pq-client-pop">
+      <b>${t("pq.editor.head")}</b>
+      <p>${t("pq.editor.what")}</p>
+      <div class="pq-editor-list">${opts.map((o) => `<button type="button" class="menu-item ${o.uid === cur ? "is-on" : ""}" data-editor="${escapeHtml(o.uid)}">${icon(o.uid === cur ? "check" : "users", { size: 14 })}<span>${escapeHtml(o.name)}</span></button>`).join("")}</div>
+    </div>`;
+  qsa("[data-editor]", menu).forEach((el) => el.addEventListener("click", () => {
+    closeMenu();
+    const pick = opts.find((o) => o.uid === el.dataset.editor);
+    if (!pick || pick.uid === cur) return;
+    updateBrand(brandId, { editor: pick.uid ? { uid: pick.uid, name: pick.name, at: new Date().toISOString() } : null });
+    toast(t("pq.editor.set", { brand: b?.name || "", name: pick.uid ? pick.name : "Wepeka" }));
+  }));
+}
+
 // The client's header: their Google Drive, where the videos land. An editor
 // (or a second Klien) reads the client's: whose it is, or that it isn't
 // connected yet — only the client connects it.
@@ -351,10 +384,10 @@ export function render(root, { brandId }) {
         <div class="calx-head">
           <div class="calx-head-title">
             <span class="calx-head-art cl-pic" style="--cat:#FF5F57;--cat2:#FF2E93">${createArtSVG("video")}</span>
-            <div class="calx-head-text"><h1>${t("pq.title")}</h1><p class="calx-head-what">${t(client ? "pq.cl.lead" : isWepekaDesk() ? "pq.lead" : "pq.leadOwn", { team: clientTeam(brandId) })}</p></div>
+            <div class="calx-head-text"><h1>${t("pq.title")}</h1><p class="calx-head-what">${t(client ? "pq.cl.lead" : isWepekaDesk() || isBrandEditor(brandId) ? "pq.lead" : "pq.leadOwn", { team: clientTeam(brandId) })}</p></div>
           </div>
           <div class="pq-actions">
-            ${client ? clientDriveHTML(brandId) : !isWepekaDesk() ? `${ownDriveHTML()}` : `${sourceHTML()}
+            ${client ? clientDriveHTML(brandId) : isBrandEditor(brandId) ? `${sourceHTML(brandId)}${ownDriveHTML()}` : !isWepekaDesk() ? `${ownDriveHTML()}` : `${sourceHTML(brandId)}${editorBtnHTML(brandId)}
             <button type="button" class="btn btn-secondary pq-client-btn" id="pq-client" aria-haspopup="true">${icon("users", { size: 15 })}<span>${t("pq.client.btn")}</span><i class="pq-client-dot is-${clientDriveLine(getBrand(brandId)).tone}"></i></button>`}${client ? "" : `
             <button type="button" class="cl-cta" id="pq-review" ${reviewN ? "" : "disabled"}><span>${reviewN ? t("pq.review", { n: reviewN }) : t("pq.reviewNone")}</span><span class="cl-cta-dot pq-dot">${icon("play", { size: 16 })}</span></button>`}
           </div>
@@ -441,13 +474,14 @@ export function render(root, { brandId }) {
     qs("#pq-link", root)?.addEventListener("click", async () => { await linkOutbox(); await sync(); });
     // The brand's client (Kerja Tim "Klien", 2026-11-09).
     qs("#pq-client", root)?.addEventListener("click", (e) => openClientMenu(e.currentTarget, brandId));
+    qs("#pq-editor", root)?.addEventListener("click", (e) => openEditorMenu(e.currentTarget, brandId));
     qs("#pq-drive", root)?.addEventListener("click", () => connectOwnDrive());
     qs("#pq-sync", root)?.addEventListener("click", () => sync(true));
     qsa("select[data-folder]", root).forEach((sel) => sel.addEventListener("change", () => { if (sel.value) { pickBrand(sel.dataset.folder, sel.value); sync(); } }));
   };
 
   const sync = async () => {
-    if (!usesOutbox()) return;
+    if (!usesOutbox(brandId)) return;
     const o = await ensureOutbox();
     if (o.connected) {
       try { ui.unmatched = (await syncOutbox()).unmatched; copyCutsForPhone().catch(() => {}); } catch (e) { console.warn("[antrean] sync", e); }
@@ -510,7 +544,8 @@ function openReview(queue, onClose) {
       <div class="pq-rv-sent" id="pq-rv-sent"></div>
       <div class="pq-rv-note" id="pq-rv-note" hidden><input class="input" id="pq-rv-text" placeholder="${escapeHtml(t("post.note.ph"))}"><button type="button" class="btn btn-primary btn-sm" id="pq-rv-send">${t("pq.sendNote")}</button></div>
       <div class="pq-rv-actions" id="pq-rv-actions"></div>`;
-    if (key && outboxInfo().connected) {
+    if (!watchesCut(c, v)) qs(".pq-rv-stage", el)?.insertAdjacentHTML("beforeend", `<p class="pq-rv-away">${escapeHtml(elsewhereText(c))}</p>`);
+    else if (key && outboxInfo().connected && editsHere(c)) {
       if (isVideo) outboxFileURL(key, v.local.file).then((u) => { const m = media(); if (m) { m.src = u; m.play().catch(() => {}); } });
       qsa("img[data-f]", el).forEach((img) => outboxFileURL(key, img.dataset.f).then((u) => { img.src = u; }));
     } else if (v.url) media()?.play().catch(() => {});
@@ -519,12 +554,12 @@ function openReview(queue, onClose) {
       const stage = qs(".pq-rv-stage", el);
       stage?.classList.add("is-loading");
       const at = i;
-      driveVideoURL(v.drive.id).then((u) => { const m = media(); if (m && at === i && el.isConnected) { m.src = u; m.play().catch(() => {}); } })
+      driveVideoURL(v.drive.id, { key: deskDriveKey(c) }).then((u) => { const m = media(); if (m && at === i && el.isConnected) { m.src = u; m.play().catch(() => {}); } })
         .catch(() => toast(t("post.loadFailed"), "error"))
         .finally(() => stage?.classList.remove("is-loading"));
     } else if (!isVideo && v.driveFiles?.length) {
       // A Mac-folder photo or carousel away from the Mac: its slides' Drive copy, in order.
-      qsa("img[data-f]", el).forEach((img, k) => { const f = v.driveFiles[k]; if (f) driveImageURL(f.id).then((u) => { img.src = u; }).catch(() => {}); });
+      qsa("img[data-f]", el).forEach((img, k) => { const f = v.driveFiles[k]; if (f) driveImageURL(f.id, { key: deskDriveKey(c) }).then((u) => { img.src = u; }).catch(() => {}); });
     }
     const strip = qs(".pq-rv-slides", el);
     strip?.addEventListener("scroll", () => { const n = qs(".pq-rv-slide-n", el); if (n) n.textContent = `${Math.round(strip.scrollLeft / strip.clientWidth) + 1}/${files.length}`; }, { passive: true });

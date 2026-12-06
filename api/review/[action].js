@@ -8,7 +8,7 @@
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
-import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, clientFolderPatch, sendableCut, fail } from "../_review.js";
+import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, clientFolderPatch, sendableCut, fail } from "../_review.js";
 import { isReadOnlyAccount } from "../_aiQuota.js";
 import { driveConfigured, refreshAccess } from "../_drive.js";
 import { pieceFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
@@ -92,6 +92,19 @@ async function forClient(req, db, uid) {
 async function forViewer(req, db, uid) {
   const brand = await readDoc(db, `brands/${String(req.body?.brandId || "")}`);
   if (!brand) throw fail(404, "brand");
+  // { of: uid }: the editor's own Drive, where their cuts are copied.
+  if (req.body?.of) {
+    const of = deskDriveOf(brand, String(req.body.of), uid, isAdminUid);
+    if (!driveConfigured()) throw fail(503, "setup");
+    const conn = await readDoc(db, `driveConnections/${of}`);
+    if (!conn?.refresh) throw fail(409, "drive-off");
+    try {
+      const { accessToken, expiresIn } = await refreshAccess(conn.refresh);
+      return { accessToken, expiresIn };
+    } catch (e) {
+      throw fail(e.code === "reconnect" ? 409 : 502, e.code === "reconnect" ? "drive-off" : "google");
+    }
+  }
   if (uid !== brand.ownerId) clientOn(brand, uid, isAdminUid);
   else if (!isAdminUid(uid)) throw fail(403, "private");
   const { accessToken, expiresIn } = await driveAccess(db, brand);
