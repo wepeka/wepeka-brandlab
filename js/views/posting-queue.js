@@ -11,14 +11,15 @@
 //   Feed    — the Instagram profile grid, to see the feed before it posts.
 //   Review  — the waiting cuts full screen, one after another, like Reels.
 // Every account on its own brands since 2026-11-16 (canUsePosting); the Mac
-// folder, clients and footage stay Wepeka's own (isWepekaDesk).
+// folder, clients and footage stay Wepeka's own (isWepekaDesk) and its
+// "Tim Wepeka" members' (teamOn, 2026-12-06).
 import { listBrands, listContent, getBrand, getContent, updateBrand, onChange, localISODate, organicViews, isClientMember } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from "../dom.js";
 import { t, getLang } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
 import { weekStart, addDays } from "../goal-roadmap.js";
-import { canUsePosting, canSeePosting, isWepekaDesk, isBrandEditor, brandEditorOf, editsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
+import { canUsePosting, canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, editsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
 import { videoCode, codedPiece } from "../video-codes.js";
@@ -140,7 +141,7 @@ function listHTML(items, ui) {
   // over all time it stays under its own chip, or every old post would fill it.
   const inAll = (x) => ui.period !== "all" || x.state !== "published";
   // "Dicek klien" where the brand has a Klien (any owner's since 2026-11-24).
-  const hasClient = isWepekaDesk() || items.some((x) => clientsOf(x.brand).length);
+  const hasClient = isWepekaDesk() || items.some((x) => teamOn(x.brand) || clientsOf(x.brand).length);
   const list = ui.client ? CLIENT_FILTERS : hasClient ? FILTERS : FILTERS.filter((f) => f !== "client");
   const counts = Object.fromEntries(list.map((f) => [f, f === "all" ? items.filter(inAll).length : items.filter((x) => filterOf(x.state) === f).length]));
   const chips = `<div class="pq-filters" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${list.map((f) => `<button type="button" class="pq-filter ${ui.status === f ? "is-on" : ""}" data-status="${f}" aria-pressed="${ui.status === f}" style="--pst:${f === "all" ? "var(--text)" : stateColor(f)}">${f === "all" ? "" : "<i></i>"}${t(ui.client && f !== "all" ? `post.cst.${f}` : `pq.f.${f}`)}<b>${counts[f]}</b></button>`).join("")}</div>`;
@@ -377,14 +378,14 @@ export function render(root, { brandId }) {
     const reviewN = client ? 0 : pieces({ brandId: "all", period: "all" }).filter((x) => x.state === "review").length;
     const brands = listBrands();
     // Footage (the shoot's raw clips) only where a client's crew shoots.
-    const views = client ? ["list", "upload"] : isWepekaDesk() && showsFootage(brandId) ? ["list", "upload", "footage", "feed"] : ["list", "upload", "feed"];
+    const views = client ? ["list", "upload"] : showsFootage(brandId) ? ["list", "upload", "footage", "feed"] : ["list", "upload", "feed"];
     if (!views.includes(ui.view)) ui.view = "list";
     root.innerHTML = `
       <div class="pq">
         <div class="calx-head">
           <div class="calx-head-title">
             <span class="calx-head-art cl-pic" style="--cat:#FF5F57;--cat2:#FF2E93">${createArtSVG("video")}</span>
-            <div class="calx-head-text"><h1>${t("pq.title")}</h1><p class="calx-head-what">${t(client ? "pq.cl.lead" : isWepekaDesk() || isBrandEditor(brandId) ? "pq.lead" : "pq.leadOwn", { team: clientTeam(brandId) })}</p></div>
+            <div class="calx-head-text"><h1>${t("pq.title")}</h1><p class="calx-head-what">${t(client ? "pq.cl.lead" : teamOn(brandId) || isBrandEditor(brandId) ? "pq.lead" : "pq.leadOwn", { team: clientTeam(brandId) })}</p></div>
           </div>
           <div class="pq-actions">
             ${client ? clientDriveHTML(brandId) : isBrandEditor(brandId) ? `${sourceHTML(brandId)}${ownDriveHTML()}` : !isWepekaDesk() ? `${ownDriveHTML()}` : `${sourceHTML(brandId)}${editorBtnHTML(brandId)}
@@ -554,12 +555,12 @@ function openReview(queue, onClose) {
       const stage = qs(".pq-rv-stage", el);
       stage?.classList.add("is-loading");
       const at = i;
-      driveVideoURL(v.drive.id, { key: deskDriveKey(c) }).then((u) => { const m = media(); if (m && at === i && el.isConnected) { m.src = u; m.play().catch(() => {}); } })
+      driveVideoURL(v.drive.id, { key: deskDriveKey(c, v) }).then((u) => { const m = media(); if (m && at === i && el.isConnected) { m.src = u; m.play().catch(() => {}); } })
         .catch(() => toast(t("post.loadFailed"), "error"))
         .finally(() => stage?.classList.remove("is-loading"));
     } else if (!isVideo && v.driveFiles?.length) {
       // A Mac-folder photo or carousel away from the Mac: its slides' Drive copy, in order.
-      qsa("img[data-f]", el).forEach((img, k) => { const f = v.driveFiles[k]; if (f) driveImageURL(f.id, { key: deskDriveKey(c) }).then((u) => { img.src = u; }).catch(() => {}); });
+      qsa("img[data-f]", el).forEach((img, k) => { const f = v.driveFiles[k]; if (f) driveImageURL(f.id, { key: deskDriveKey(c, v) }).then((u) => { img.src = u; }).catch(() => {}); });
     }
     const strip = qs(".pq-rv-slides", el);
     strip?.addEventListener("scroll", () => { const n = qs(".pq-rv-slide-n", el); if (n) n.textContent = `${Math.round(strip.scrollLeft / strip.clientWidth) + 1}/${files.length}`; }, { passive: true });

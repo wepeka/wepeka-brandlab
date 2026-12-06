@@ -24,7 +24,7 @@ import { brandDnaDone, visualBasicsDone, identityDone } from "../brand-progress.
 import { appByKey, APPS } from "../apps.js";
 import { appIconSVG } from "../app-icons.js";
 import { getTracker } from "../sales-tracker.js";
-import { getCachedAccount, isLifetime, isAdmin, currentUid } from "../account.js";
+import { lifetimeTools } from "../account.js";
 import { openConsultantPanel } from "../consultant-panel.js";
 import { readFlag, writeFlag, clearFlag } from "../seen-flags.js";
 import { t } from "../i18n.js";
@@ -569,10 +569,9 @@ const notesOf = (s, ctx) => t(NOTES_LT.has(s.key) ? lk(ctx, `dk.${s.key}.notes`)
 export function render(root, { brandId, slide = 1 }) {
   const brand = getBrand(brandId);
   if (!brand) { root.innerHTML = ""; return null; }
-  const acc = getCachedAccount();
   const ctx = {
     brandId, brand, progress: progressOf(brandId, brand), identity: identityDone(brand),
-    lifetime: isLifetime(acc) || isAdmin(currentUid()),
+    lifetime: lifetimeTools(brandId),
   };
   let index = Math.min(Math.max(1, slide), SLIDES.length) - 1;
   let notesOn = readFlag(NOTES_FLAG, "on");

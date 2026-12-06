@@ -25,7 +25,7 @@ import { guideVideoButtonHTML } from "../guide-videos.js";
 import { renderRemindersPanel } from "../reminders.js";
 import { renderTeamPanel, openInviteModal } from "./team-panel.js";
 import { renderMetaPanel } from "../meta-connect.js";
-import { canUseInstagramApi } from "../account.js";
+import { canUseOwnMeta } from "../account.js";
 
 // One list for both modes. `pro` panels only show in Pro; the AI panel
 // only exists for the Wepeka admin account (it edits the shared key —
@@ -55,7 +55,7 @@ const PANELS = [
 function visiblePanels() {
   const pro = getMode() === "advanced";
   const admin = isAdmin(currentUid());
-  return PANELS.filter((p) => (!p.pro || pro) && (!p.admin || admin) && (!p.meta || canUseInstagramApi()));
+  return PANELS.filter((p) => (!p.pro || pro) && (!p.admin || admin) && (!p.meta || canUseOwnMeta()));
 }
 
 export function render(root, { panel } = {}) {

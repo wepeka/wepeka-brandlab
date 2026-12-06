@@ -66,8 +66,10 @@ function teamPeople(brands) {
   const people = new Map();
   for (const b of brands) {
     for (const [uid, m] of Object.entries(b.members || {})) {
-      if (!people.has(uid)) people.set(uid, { uid, name: m.name || m.email || uid, email: m.email || "", brands: [], paused: false });
+      if (!people.has(uid)) people.set(uid, { uid, name: m.name || m.email || uid, email: m.email || "", brands: [], paused: false, tim: false, klien: true });
       people.get(uid).brands.push({ brand: b, role: roleOf(m), off: !!m.disabled });
+      if (m.tim) people.get(uid).tim = true;
+      if (!m.klien) people.get(uid).klien = false;
       if (m.seatPaused) people.get(uid).paused = true;
     }
   }
@@ -174,6 +176,8 @@ export async function renderTeamPanel(content, { planName = (a) => a?.plan || ""
   }
 
   const now = Date.now();
+  // "Tim Wepeka": Wepeka's account marks its own team (api/team.js setTim).
+  const timHere = isAdmin(storeUid());
   const ownerName = account?.displayName || brands.find((b) => b.ownerName)?.ownerName || auth.currentUser?.displayName || (auth.currentUser?.email || "").split("@")[0] || t("team.role.owner");
   content.innerHTML = `
     ${ownPlan ? `
@@ -204,7 +208,9 @@ export async function renderTeamPanel(content, { planName = (a) => a?.plan || ""
                 ${rolePickerHTML({ value: role, attrs: `data-role-brand="${escapeHtml(brand.id)}" data-role-member="${escapeHtml(p.uid)}"` })}
               </label>`).join("")}
           </div>
+          ${timHere && !p.klien ? `<label class="checkbox-chip" style="padding:6px 10px;gap:6px;white-space:nowrap;" title="${escapeHtml(t("team.tim.hint"))}"><input type="checkbox" data-tim="${escapeHtml(p.uid)}" data-name="${escapeHtml(p.name)}" ${p.tim ? "checked" : ""} />${t("team.tim.label")}</label>` : ""}
           <button class="btn btn-secondary btn-sm" data-remove="${escapeHtml(p.uid)}" data-name="${escapeHtml(p.name)}">${t("team.remove")}</button>
+          ${timHere && p.tim ? `<p class="text-faint" style="flex-basis:100%;font-size:12.5px;margin:6px 0 0;">${t("team.tim.hint")}</p>` : ""}
         </div>`).join("") : `<p class="text-muted" style="font-size:13px;margin:10px 0 0;">${t("team.noMembers")}</p>`}
     </div>
     ${pending.length ? `
@@ -235,7 +241,7 @@ export async function renderTeamPanel(content, { planName = (a) => a?.plan || ""
       ${[...owners.values()].map((o) => `
         <div class="list-editor-row" style="flex-wrap:wrap;">
           ${personDot(o.ownerName)}
-          <span class="row-label">${escapeHtml(t("team.sharedBy", { name: o.ownerName || "—" }))}<br><span class="text-faint" style="font-weight:500;">${o.brands.map((b) => `${escapeHtml(b.name)} ${getBrand(b.brandId)?.members?.[storeUid()]?.seatPaused ? `· ${t("team.pausedShort")}` : roleChipHTML(roleOf(getBrand(b.brandId)?.members?.[storeUid()]) || b.role)}`).join(" · ")}</span></span>
+          <span class="row-label">${escapeHtml(t("team.sharedBy", { name: o.ownerName || "—" }))}<br><span class="text-faint" style="font-weight:500;">${o.brands.map((b) => `${escapeHtml(b.name)} ${getBrand(b.brandId)?.members?.[storeUid()]?.seatPaused ? `· ${t("team.pausedShort")}` : roleChipHTML(roleOf(getBrand(b.brandId)?.members?.[storeUid()]) || b.role)}${getBrand(b.brandId)?.members?.[storeUid()]?.tim ? ` · ${t("team.tim.mine")}` : ""}`).join(" · ")}</span></span>
           <button class="btn btn-secondary btn-sm" data-leave="${escapeHtml(o.ownerId)}">${t("team.leave")}</button>
         </div>`).join("")}
     </div>` : ""}
@@ -268,6 +274,22 @@ export async function renderTeamPanel(content, { planName = (a) => a?.plan || ""
       rerender(false);
     }
   } }));
+  qsa("[data-tim]", content).forEach((box) => box.addEventListener("change", async () => {
+    const on = box.checked;
+    const name = box.dataset.name;
+    if (on && !(await confirmDialog({ title: t("team.tim.onTitle", { name: escapeHtml(name) }), message: t("team.tim.onBody", { name: escapeHtml(name) }), confirmLabel: t("team.tim.onOk") }))) {
+      box.checked = false;
+      return;
+    }
+    box.disabled = true;
+    try {
+      await teamApi("tim", { memberUid: box.dataset.tim, on });
+      toast(t(on ? "team.tim.on" : "team.tim.off", { name }));
+    } catch (e) {
+      toast(teamError(e), "error");
+    }
+    rerender(false);
+  }));
   qsa("[data-remove]", content).forEach((btn) => btn.addEventListener("click", async () => {
     const name = btn.dataset.name;
     const ok = await confirmDialog({ title: t("team.remove.title", { name: escapeHtml(name) }), message: t("team.remove.message", { name: escapeHtml(name) }), confirmLabel: t("team.remove"), danger: true });

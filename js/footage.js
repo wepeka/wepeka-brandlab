@@ -207,7 +207,7 @@ function rowHTML(item, i) {
 }
 
 function macLineHTML(c) {
-  if (!macFootage()) return "";
+  if (!macFootage(c)) return "";
   const o = outboxInfo();
   const p = o.connected ? macStateOf(c, folderKeyOf(c)) : null;
   if (o.connected && !p) return `<p class="ft-mac">${icon("folder", { size: 14 })}<span>${t("ft.mac.checking")}</span></p>`;

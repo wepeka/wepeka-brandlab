@@ -31,7 +31,7 @@ import { suggestSalesActions, hasAiKey, AiApiError } from "../ai.js";
 import { pulseTextFor } from "../brand-pulse.js";
 import { staleBecause, mayAutoRefresh, refreshStamp } from "../ai-autorefresh.js";
 import { buildXlsx, downloadBlob } from "../xlsx-lite.js";
-import { getCachedAccount, isLifetime } from "../account.js";
+import { lifetimeTools } from "../account.js";
 import { backLinkHTML } from "../back-link.js";
 import { consumeNavContext } from "../nav-context.js";
 import { icon } from "../icons.js";
@@ -190,7 +190,7 @@ async function autoRefreshAdvice(brandId, state, refresh) {
   const brand = getBrand(brandId);
   const advice = getTracker(brand).lastAdvice;
   const ai = getSettings().ai || {};
-  if (!isLifetime(getCachedAccount()) || !mayAutoRefresh(advice, ai)) return;
+  if (!lifetimeTools(brandId) || !mayAutoRefresh(advice, ai)) return;
   const campaigns = listCampaigns(brandId);
   const content = listContent(brandId);
   const signal = staleBecause(advice, { brand, content, campaigns, settings: getSettings() });
@@ -501,7 +501,7 @@ function trendHTML(tracker, unit, state, collapsed) {
 // DNA, what it sells, the channels that actually bring buyers) plus three
 // moves for this week. It offers; the owner decides.
 function adviceHTML(tracker, state, collapsed) {
-  const lifetime = isLifetime(getCachedAccount());
+  const lifetime = lifetimeTools();
   const a = tracker.lastAdvice;
   if (collapsed.has("advice")) return widgetCollapsedHTML("advice", "sparkle", t("sales.advice.title2"), a ? t("sales.advice.summary", { count: (a.actions || []).length }) : t("sales.advice.summaryEmpty"));
   return widgetCardHTML("advice", "sparkle", `${t("sales.advice.title2")}${lifetime ? "" : ` <span class="lifetime-tag">${icon("lock", { size: 11 })}${t("app.lifetimeOnly")}</span>`}`, `

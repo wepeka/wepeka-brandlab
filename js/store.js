@@ -11,7 +11,7 @@ import { t, getLang } from "./i18n.js";
 import CAMPAIGN_DICT from "./i18n/campaigns.js";
 import { db as fdb, auth, loadFirestore } from "./firebase.js";
 import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBlobs, dehydrateBlobs, hydrateBlobs, blobValues, mapBlobSlots } from "./brand-assets.js";
-import { brandLimitOf } from "./account.js";
+import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
 
@@ -550,6 +550,20 @@ export function isClientMember(brandOrId) {
   const me = b && !isOwnBrand(b) ? b.members?.[ownerUid] : null;
   return !!me?.klien && !me.disabled;
 }
+// "Tim Wepeka" (Kerja Tim, owner 2026-12-06: "aku mau tampilan di brandlab
+// timku … bisa persis fiturnya kaya brandlabku"): on one of Wepeka's
+// brands, Wepeka's account marked this person as its own team
+// (members.{uid}.tim, written by api/team.js only), so they work the brand
+// the way that account does — the whole Antrean Video, Klien, footage,
+// trials, posting, the Instagram numbers. Their own laptop stays theirs:
+// Send to editor still goes to the brand's editor (js/posting.js deskOn).
+export function isTimOn(brandOrId) {
+  const b = typeof brandOrId === "string" ? getBrand(brandOrId) : brandOrId;
+  if (!b || isOwnBrand(b) || !isAdmin(b.ownerId)) return false;
+  const me = b.members?.[ownerUid];
+  return !!me?.tim && !me.disabled && !me.seatPaused && !me.klien;
+}
+setTimCheck((brandId) => (brandId ? isTimOn(brandId) : listBrands().some(isTimOn)));
 // This account is an editor here, paused because the team is over its seats.
 export function isSeatPaused(brandOrId) {
   const b = typeof brandOrId === "string" ? getBrand(brandOrId) : brandOrId;

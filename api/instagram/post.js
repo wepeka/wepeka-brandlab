@@ -10,6 +10,7 @@
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
 import { can } from "../_permissions.js";
+import { timOn } from "../_review.js";
 import { accountCanWrite } from "../brands/recount.js";
 import { uploadPaths, newJob, facebookJob, scheduledIg, accountFor, facebookFor, fail } from "../_igPost.js";
 import { runJob, LIVE } from "../_igPostRun.js";
@@ -28,7 +29,8 @@ export async function pieceFor(db, uid, contentId) {
   if (!brand || brand.deletedAt || brand.ownerId !== c.ownerId) throw fail(404, "content");
   // Wepeka's own desk keeps posting its pieces as before; anyone else needs
   // Posting on the brand and the brand's Meta connection.
-  const desk = isAdminUid(uid) && c.ownerId === uid;
+  // Its team (Tim Wepeka, 2026-12-06) posts Wepeka's pieces the same way.
+  const desk = (isAdminUid(uid) && c.ownerId === uid) || timOn(brand, uid, isAdminUid);
   if (!desk && !can(brand, uid, "publish", "publish")) throw fail(403, "private");
   if (!desk) {
     const acc = (await db.collection("accounts").doc(brand.ownerId).get()).data?.();

@@ -22,6 +22,8 @@
 //   POST {action:"perms", brandId, memberUid, p}    owner: the member's own boxes per module (js/permissions.js)
 //   POST {action:"access", brandId, memberUid, enabled}  owner: a member's access to one brand on/off
 //        (off = can't open it, stays on the list and keeps their seat, chats and work)
+//   POST {action:"tim", memberUid, on}              Wepeka's account: "Tim Wepeka" on/off for a person on
+//                                                    every one of its brands they're on (on = Admin too)
 //   POST {action:"remove", memberUid, brandIds?}    owner (all their brands when brandIds is left out)
 //   POST {action:"leave", brandIds?}                a member leaves (all of that owner's… every shared brand when left out)
 //   POST {action:"sync"}                            owner: rebuild the memberships index from the brands
@@ -324,7 +326,10 @@ async function acceptInvite(d, caller, id) {
     const targets = inv.brandIds.map((bid) => brands.find((b) => b.id === bid)).filter((b) => b && isActiveBrand(b));
     if (!targets.length) fail("not-found", 404);
     const name = String(user.displayName || inv.email.split("@")[0]).slice(0, 80);
-    const memberEntry = { ...memberRoleOf(inv.role), name, email: inv.email, addedAt: now };
+    // Already "Tim Wepeka" on another of Wepeka's brands: the same here.
+    const tim = isAdminUid(inv.ownerId) && !isClientRole(inv.role) && brands.some((b) => b.members?.[caller.uid]?.tim);
+    const role = tim ? "admin" : inv.role;
+    const memberEntry = { ...memberRoleOf(role), ...(tim ? { tim: true } : {}), name, email: inv.email, addedAt: now };
     const membershipBrands = {};
     for (const b of targets) {
       const ref = d.db.doc(`brands/${b.id}`);
@@ -337,7 +342,7 @@ async function acceptInvite(d, caller, id) {
       for (const [k, v] of Object.entries(scrub?.brandPatch || {})) updates.push(k, v);
       tx.update(ref, ...updates);
       // Invited again after their access was turned off: back on.
-      membershipBrands[b.id] = { ownerId: inv.ownerId, ...memberRoleOf(inv.role), ...(isClientRole(inv.role) ? {} : { klien: FieldValue.delete() }), brandName: String(b.name || "").slice(0, 80), ownerName: inv.ownerName, disabled: FieldValue.delete() };
+      membershipBrands[b.id] = { ownerId: inv.ownerId, ...memberRoleOf(role), ...(isClientRole(role) ? {} : { klien: FieldValue.delete() }), brandName: String(b.name || "").slice(0, 80), ownerName: inv.ownerName, disabled: FieldValue.delete() };
     }
     tx.set(d.db.doc(`memberships/${caller.uid}`), { ownerIds: FieldValue.arrayUnion(inv.ownerId), brands: membershipBrands }, { merge: true });
     tx.update(d.db.doc(`invites/${id}`), { status: "accepted", acceptedBy: caller.uid, acceptedAt: now });
@@ -563,6 +568,38 @@ export async function setAccess(d, caller, body) {
   return { enabled };
 }
 
+// "Tim Wepeka" (owner, 2026-12-06: "aku mau tampilan di brandlab timku
+// yang nafeeqy dan steffy nanti bisa persis fiturnya kaya brandlabku"):
+// Wepeka's account marks someone on its team as its own. On every one of
+// its brands they're on (never as a Klien) members.{uid}.tim — the app,
+// api/review and api/instagram then let them work the brand as Wepeka's
+// account does — and the Admin role, so nothing in the brand is closed to
+// them. Off: the mark goes; their role stays as it is.
+export async function setTim(d, caller, body) {
+  const memberUid = body?.memberUid;
+  if (!idOk(memberUid) || typeof body?.on !== "boolean") fail("bad-request", 400);
+  if (!isAdminUid(caller.uid)) fail("not-owner", 403);
+  if (memberUid === caller.uid) fail("self", 400);
+  const on = body.on;
+  const admin = memberRoleOf("admin");
+  const at = (k) => new FieldPath("members", memberUid, k);
+  const brandIds = await d.db.runTransaction(async (tx) => {
+    const brands = docs(await tx.get(ownerBrandsQuery(d.db, caller.uid))).filter((b) => b.members?.[memberUid] && !b.members[memberUid].klien);
+    if (!brands.length) fail("not-found", 404);
+    const entries = {};
+    for (const b of brands) {
+      const updates = [at("tim"), on ? true : FieldValue.delete()];
+      if (on) updates.push(at("role"), admin.role, at("preset"), admin.preset, at("p"), admin.p, at("custom"), FieldValue.delete());
+      tx.update(d.db.doc(`brands/${b.id}`), ...updates);
+      if (on) entries[b.id] = { role: admin.role, preset: admin.preset };
+    }
+    if (on) tx.set(d.db.doc(`memberships/${memberUid}`), { brands: entries }, { merge: true });
+    return brands.map((b) => b.id);
+  });
+  await mirrorTeams(d, brandIds);
+  return { brandIds, on };
+}
+
 // Takes `memberUid` off `ownerId`'s brands (all of them, or `brandIds`),
 // fixes the index, then deletes what was theirs alone in those brands:
 // their chat threads and their people/ doc.
@@ -643,7 +680,7 @@ export async function sync(d, caller) {
 }
 
 // ---------- HTTP ----------
-const SIGNED_IN = { invite, rotate, revoke, accept, claim, role: changeRole, perms: setPerms, access: setAccess, remove, leave, sync };
+const SIGNED_IN = { invite, rotate, revoke, accept, claim, role: changeRole, perms: setPerms, access: setAccess, tim: setTim, remove, leave, sync };
 
 export async function runAction(d, action, caller, body) {
   if (action === "preview") return preview(d, body);

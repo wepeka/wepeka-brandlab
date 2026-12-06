@@ -8,7 +8,7 @@
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
-import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, clientFolderPatch, sendableCut, fail } from "../_review.js";
+import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, timOn, clientFolderPatch, sendableCut, fail } from "../_review.js";
 import { isReadOnlyAccount } from "../_aiQuota.js";
 import { driveConfigured, refreshAccess } from "../_drive.js";
 import { pieceFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
@@ -124,7 +124,9 @@ async function forFootage(action, req, db, uid) {
   const brand = await readDoc(db, `brands/${c.brandId}`);
   if (!brand || c.ownerId !== brand.ownerId) throw fail(404, "content");
   if (action === "footage-key") {
-    if (!isAdminUid(uid) || uid !== brand.ownerId) throw fail(403, "private");
+    // Wepeka's Mac, its team, or the brand's editor's laptop: the one that edits it.
+    const editor = brand.editor?.uid === uid && !!brand.members?.[uid] && !brand.members[uid].disabled && !brand.members[uid].seatPaused;
+    if (!isAdminUid(brand.ownerId) || !(uid === brand.ownerId || timOn(brand, uid, isAdminUid) || editor)) throw fail(403, "private");
     const { accessToken, expiresIn } = await driveAccess(db, brand);
     return { accessToken, expiresIn, folderId: c.footage?.folderId || "" };
   }
@@ -168,12 +170,17 @@ async function forFootage(action, req, db, uid) {
 async function forOwner(action, req, db, uid) {
   const b = req.body || {};
   const contentId = String(b.contentId || "");
-  const c = ownPiece(await readDoc(db, `content/${contentId}`), uid);
-  const brand = await readDoc(db, `brands/${c.brandId}`);
+  const piece = await readDoc(db, `content/${contentId}`);
+  if (!piece) throw fail(404, "content");
+  const brand = await readDoc(db, `brands/${piece.brandId}`);
   if (!brand) throw fail(404, "brand");
+  // Wepeka's team (Tim Wepeka) acts on Wepeka's pieces as Wepeka's desk.
+  const team = timOn(brand, uid, isAdminUid);
+  const owner = team ? brand.ownerId : uid;
+  const c = ownPiece(piece, owner);
   // Every owner since 2026-11-24 (Wepeka's desk before): an account still
   // working in Brandlab, and only cuts the team approved.
-  const desk = isAdminUid(uid);
+  const desk = isAdminUid(uid) || team;
   if (!desk) {
     const acc = await readDoc(db, `accounts/${uid}`);
     if (!acc || acc.status !== "active" || isReadOnlyAccount(acc)) throw fail(403, "inactive");
@@ -203,13 +210,13 @@ async function forOwner(action, req, db, uid) {
     if (!ids.length || ids.length > 20) throw fail(400, "files");
     const files = await checkFiles(accessToken, ids, folderId);
     const poster = b.poster ? (await checkFiles(accessToken, [String(b.poster)], folderId))[0].id : "";
-    const out = await changePiece(db, contentId, (cur) => applySend(ownPiece(cur, uid), { versionId: String(b.versionId || ""), drive: files, poster, kind: b.kind, code: b.code }));
+    const out = await changePiece(db, contentId, (cur) => applySend(ownPiece(cur, owner), { versionId: String(b.versionId || ""), drive: files, poster, kind: b.kind, code: b.code }));
     await tidy(db, brand, out);
     return { ok: true };
   }
   if (action === "clean" || action === "keep") {
     // clean: the post is up. keep: Wepeka approved a cut in Brandlab.
-    const out = await changePiece(db, contentId, (cur) => (action === "clean" ? applyClean : applyKeepFinal)(ownPiece(cur, uid)));
+    const out = await changePiece(db, contentId, (cur) => (action === "clean" ? applyClean : applyKeepFinal)(ownPiece(cur, owner)));
     await tidy(db, brand, out);
     return { ok: true };
   }

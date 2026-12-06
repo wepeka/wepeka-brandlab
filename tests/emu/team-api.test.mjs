@@ -515,3 +515,58 @@ describe("role, remove, leave", () => {
     await expectError(runAction(d(), "rotate", as("rina"), { inviteId: hashToken("x") }), "not-found");
   });
 });
+
+// "Tim Wepeka" (owner, 2026-12-06): Wepeka's account marks its own team.
+describe("Tim Wepeka", () => {
+  const WPK = ADMIN_UIDS[0];
+  async function seedWepekaTeam() {
+    await wipe();
+    await user(WPK, "wepeka@test.local");
+    await user("nave", "nave@test.local");
+    await user("kl", "kl@test.local");
+    await user("owen", "owen@test.local");
+    await db.doc(`accounts/${WPK}`).set({ uid: WPK, plan: "lifetime", status: "active", brandLimit: 50, displayName: "Wepeka" });
+    await db.doc("accounts/owen").set({ uid: "owen", plan: "pro", status: "active", brandLimit: 3, subscriptionExpiresAt: clock + 30 * DAY, displayName: "Owen" });
+    for (const [id, name] of [["e1", "English House"], ["q1", "Quatro"], ["n1", "Baru"]]) await db.doc(`brands/${id}`).set({ id, ownerId: WPK, name, archived: false, createdAt: 1 });
+    await db.doc("brands/o1").set({ id: "o1", ownerId: "owen", name: "Kopi Pagi", archived: false, createdAt: 1 });
+    const { link } = await runAction(d(), "invite", as(WPK), { brandIds: ["e1", "q1"], email: "nave@test.local", role: "smm" });
+    await runAction(d(), "accept", as("nave"), { token: tokenOf(link) });
+    const k = await runAction(d(), "invite", as(WPK), { brandIds: ["q1"], email: "kl@test.local", role: "klien" });
+    await runAction(d(), "accept", as("kl"), { token: tokenOf(k.link) });
+  }
+  test("on: the mark and the Admin role on every brand they're on; off: the mark goes, the role stays", async () => {
+    await seedWepekaTeam();
+    const out = await runAction(d(), "tim", as(WPK), { memberUid: "nave", on: true });
+    assert.deepEqual(out.brandIds.sort(), ["e1", "q1"]);
+    for (const id of ["e1", "q1"]) {
+      const m = (await db.doc(`brands/${id}`).get()).data().members.nave;
+      assert.equal(m.tim, true);
+      assert.equal(m.preset, "admin");
+      assert.equal(m.role, "editor");
+      assert.ok(m.p.sales.includes("edit"), "nothing in the brand closed to them");
+    }
+    assert.equal((await db.doc("memberships/nave").get()).data().brands.e1.preset, "admin");
+    await runAction(d(), "tim", as(WPK), { memberUid: "nave", on: false });
+    const off = (await db.doc("brands/e1").get()).data().members.nave;
+    assert.equal(off.tim, undefined);
+    assert.equal(off.preset, "admin", "the role stays");
+  });
+  test("invited to one more of Wepeka's brands: Tim Wepeka there too, as Admin", async () => {
+    await seedWepekaTeam();
+    await runAction(d(), "tim", as(WPK), { memberUid: "nave", on: true });
+    const { link } = await runAction(d(), "invite", as(WPK), { brandIds: ["n1"], email: "nave@test.local", role: "viewer" });
+    await runAction(d(), "accept", as("nave"), { token: tokenOf(link) });
+    const m = (await db.doc("brands/n1").get()).data().members.nave;
+    assert.equal(m.tim, true);
+    assert.equal(m.preset, "admin");
+  });
+  test("only Wepeka's account; never a client; nobody marks themselves", async () => {
+    await seedWepekaTeam();
+    await expectError(runAction(d(), "tim", as("owen"), { memberUid: "nave", on: true }), "not-owner");
+    await expectError(runAction(d(), "tim", as("nave"), { memberUid: "nave", on: true }), "not-owner");
+    await expectError(runAction(d(), "tim", as(WPK), { memberUid: "kl", on: true }), "not-found");
+    await expectError(runAction(d(), "tim", as(WPK), { memberUid: WPK, on: true }), "self");
+    await expectError(runAction(d(), "tim", as(WPK), { memberUid: "nave", on: "yes" }), "bad-request");
+    assert.equal((await db.doc("brands/q1").get()).data().members.kl.tim, undefined);
+  });
+});

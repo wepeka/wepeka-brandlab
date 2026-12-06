@@ -23,7 +23,7 @@ import { setPageGuide } from "../section-guide.js";
 import { runSpotlightTour, isTourActive } from "../tour.js";
 import { VALUE_PROP_DNA_FIELDS, guidelineSectionDone, BOOK_PROGRESS_SECTIONS, brandBookProgress, visualBasicsDone, identityDone } from "../brand-progress.js";
 import { getMode } from "../mode.js";
-import { getCachedAccount, currentUid, isAdmin, isLifetime, LIFETIME_PLANS } from "../account.js";
+import { getCachedAccount, currentUid, isLifetime, LIFETIME_PLANS, isWepekaTeam } from "../account.js";
 import { payPlan } from "./pricing.js";
 import { ensurePdfLibs } from "../pdf-libs.js";
 import { brandDocFits, guardBrandDocSize } from "../brand-doc-size.js";
@@ -2201,7 +2201,8 @@ function bookStyleOf(a) {
 // own every style as part of the bundle (the webhook writes them too; this
 // covers accounts granted by hand from the admin).
 function ownsBookStyle(style) {
-  if (style.free || isAdmin(currentUid())) return true;
+  // Wepeka's team owns them too (account.js isWepekaTeam).
+  if (style.free || isWepekaTeam()) return true;
   const account = getCachedAccount();
   if (LIFETIME_PLANS.includes(account?.plan)) return true;
   return (account?.bookStyles || []).includes(style.key);

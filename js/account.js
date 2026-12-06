@@ -39,10 +39,26 @@ export function isAdmin(uid) {
 // META_FOR_EVERYONE = true here and META_OPEN=1 on the server
 // (api/instagram/[action].js).
 export const META_FOR_EVERYONE = false;
-export function canUseInstagramApi() {
+// This account's own Meta login (Pengaturan → Akun Meta): the rule above.
+export function canUseOwnMeta() {
   const acc = getCachedAccount();
   return META_FOR_EVERYONE || isAdmin(currentUid()) || acc?.metaBeta === true || acc?.instagramBeta === true;
 }
+// The Instagram numbers, import and feed: also Wepeka's team (below), who
+// read the brands Wepeka connected.
+export const canUseInstagramApi = () => canUseOwnMeta() || timCheck(null);
+
+// "Tim Wepeka" (Kerja Tim, owner 2026-12-06: "aku mau tampilan di brandlab
+// timku … bisa persis fiturnya kaya brandlabku"): someone Wepeka's account
+// marked as its own team works Wepeka's brands the way that account does.
+// js/store.js answers which brands (isTimOn); it's a hook so this module
+// stays off the store's import graph (the login screen loads it).
+let timCheck = () => false;
+export function setTimCheck(fn) {
+  timCheck = typeof fn === "function" ? fn : () => false;
+}
+// Wepeka's account, or its team on that brand (no brand: on any of them).
+export const isWepekaTeam = (brandId = null) => isAdmin(currentUid()) || !!timCheck(brandId);
 
 // Nothing is created here anymore (Fase 2: accounts/{uid} is made server-
 // side), and the extra read it used to do is gone too — subscribeAccount's
@@ -170,6 +186,10 @@ export const LIFETIME_PLANS = ["founder", "founder-ultimate", "lifetime"];
 export function isLifetime(account) {
   return LIFETIME_PLANS.includes(account?.plan) || isAdmin(account?.uid);
 }
+// The pay-once tools on a brand (Copy Studio's kin: the Sales advice, every
+// Brand Book style, the deck's wording): this account's own plan, or
+// Wepeka's team working Wepeka's brands (isWepekaTeam, below).
+export const lifetimeTools = (brandId = null) => isLifetime(getCachedAccount()) || isWepekaTeam(brandId);
 
 // "free" only exists on accounts created before the trial flow.
 export function hasPaidPlan(account) {

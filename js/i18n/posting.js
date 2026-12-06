@@ -95,6 +95,7 @@ export default {
   "post.ig.captionPh": { en: "Write the caption…", id: "Tulis caption…" },
   "post.ig.cta": { en: "Schedule on Instagram", id: "Jadwalkan ke Instagram" },
   "post.ig.needApproval": { en: "Approve a video first, then you can schedule it.", id: "Setujui salah satu video dulu, baru bisa dijadwalkan." },
+  "post.ig.needCopy": { en: "This video isn't in Google Drive yet. Wait until the editor's laptop has copied it, then try again.", id: "Video ini belum masuk Google Drive. Tunggu laptop editornya selesai menyalin, lalu coba lagi." },
   "post.ig.past": { en: "Pick a time that hasn't passed yet.", id: "Pilih waktu yang belum lewat." },
   "post.ig.scheduledTitle": { en: "Goes live {when}", id: "Tayang otomatis {when}" },
   "post.ig.scheduledBody": { en: "Nothing to do at that time — Brandlab posts it, even with the laptop closed. If Instagram refuses it, the piece turns red in Antrean.", id: "Kamu nggak perlu buka apa pun saat jamnya tiba — Brandlab yang posting, laptop tertutup pun jalan. Kalau Instagram menolak, kontennya jadi merah di Antrean." },

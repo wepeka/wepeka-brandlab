@@ -205,12 +205,26 @@ export function sendableCut(c, versionId, { teamFirst }) {
 // copyCutsForPhone). Wepeka's account — the brand's owner — watches those
 // through a key to that Drive. Nobody else gets one: the key reaches every
 // file Brandlab made there (scope drive.file).
+// "Tim Wepeka" (owner, 2026-12-06: "aku mau tampilan di brandlab timku …
+// bisa persis fiturnya kaya brandlabku"): on one of Wepeka's brands, a
+// member Wepeka's account marked as its own team (members.{uid}.tim,
+// api/team.js) works it as that account does.
+export function timOn(brand, uid, isAdminUid) {
+  const m = brand?.members?.[uid];
+  return !!brand && !!uid && isAdminUid(brand.ownerId) && !!m?.tim && !m.disabled && !m.seatPaused && !m.klien;
+}
+// Since 2026-12-06 Wepeka's team watches the same way: Wepeka's own Drive
+// (its Mac's copies, its phone's uploads) and the Drive of whoever works
+// the brand's videos (its editor, another team member).
 export function deskDriveOf(brand, of, uid, isAdminUid) {
-  if (!brand || !isAdminUid(brand.ownerId) || uid !== brand.ownerId) throw fail(403, "private");
-  const ed = brand.editor?.uid;
-  const m = ed ? brand.members?.[ed] : null;
-  if (!of || of !== ed || !m || m.disabled) throw fail(403, "not-editor");
-  return ed;
+  if (!brand || !isAdminUid(brand.ownerId)) throw fail(403, "private");
+  if (uid !== brand.ownerId && !timOn(brand, uid, isAdminUid)) throw fail(403, "private");
+  if (!of || of === uid) throw fail(403, "not-editor");
+  if (of === brand.ownerId) return of;
+  const m = brand.members?.[of];
+  const works = !!m && !m.disabled && !m.klien && (brand.editor?.uid === of || timOn(brand, of, isAdminUid));
+  if (!works) throw fail(403, "not-editor");
+  return of;
 }
 
 export function clientDriveOf(brand) {
