@@ -109,3 +109,44 @@ test("server: Tim Wepeka reads Wepeka's Drive and the editor's; nobody else does
   assert.throws(() => deskDriveOf(brand, W, "u-ed", isAdminUid), /private/);
   assert.throws(() => deskDriveOf(brand, W, "u-kl", isAdminUid), /private/);
 });
+
+// Owner, 2026-12-07 ("kenapa dia nggak bisa revisi editan?"): "Upload revisi"
+// by the brand's editor (also Tim Wepeka) keeps the piece theirs.
+test("a cut added by hand: into this laptop's folder only for its own pieces, and the folder says whose", async () => {
+  __docs.set("brands/b-cs", {
+    id: "b-cs", ownerId: W, name: "Cahaya Sentosa", createdAt: 1, memberIds: ["u-nave"], ownerName: "Wepeka",
+    editor: { uid: "u-nave", name: "Nave" },
+    members: { "u-nave": { role: "editor", preset: "admin", tim: true, name: "Nave" } },
+  });
+  await store.initStore("u-nave");
+  await flush();
+  const was = auth.currentUser;
+  const hadPicker = globalThis.window?.showDirectoryPicker;
+  globalThis.window ||= globalThis;
+  window.showDirectoryPicker = async () => null;
+  try {
+    auth.currentUser = { uid: "u-nave" };
+    assert.equal(P.deskOn("b-cs"), true, "the brand's editor works it from this laptop");
+    // A new piece: no folder yet → this laptop's folder, marked as Nave's.
+    const fresh = { id: "n1", brandId: "b-cs", posting: { notes: [], versions: [] } };
+    assert.equal(P.handCutToFolder(fresh), true);
+    assert.deepEqual(P.handFolderOf(fresh, "Cahaya Sentosa/CS-30 2026-12-20 Judul"), { key: "Cahaya Sentosa/CS-30 2026-12-20 Judul", by: "u-nave" });
+    assert.equal(P.workerOf({ ...fresh, posting: { ...fresh.posting, local: P.handFolderOf(fresh, "Cahaya Sentosa/CS-30") } }), "u-nave", "still Nave's after the upload");
+    // Their own folder piece: the same folder, unchanged.
+    const mine = { id: "n2", brandId: "b-cs", posting: { local: { key: "Cahaya Sentosa/CS-31", by: "u-nave" }, notes: [], versions: [] } };
+    assert.equal(P.handCutToFolder(mine), true);
+    assert.deepEqual(P.handFolderOf(mine, "Cahaya Sentosa/CS-31"), { key: "Cahaya Sentosa/CS-31", by: "u-nave" });
+    // A piece whose folder is on Wepeka's Mac: not into this laptop's folder
+    // (it would never reach the Mac) — the revision goes to Nave's Drive.
+    const mac = { id: "n3", brandId: "b-cs", posting: { local: { key: "Cahaya Sentosa/CS-21" }, notes: [], versions: [] } };
+    assert.equal(P.handCutToFolder(mac), false);
+    // Wepeka's account: its own pieces into the Mac folder, no owner mark.
+    auth.currentUser = { uid: W };
+    assert.equal(P.handCutToFolder(mac), true);
+    assert.deepEqual(P.handFolderOf(mac, "Cahaya Sentosa/CS-21"), { key: "Cahaya Sentosa/CS-21" });
+    assert.equal(P.handCutToFolder(mine), false, "Nave's piece stays on Nave's laptop");
+  } finally {
+    auth.currentUser = was;
+    if (hadPicker) window.showDirectoryPicker = hadPicker; else delete window.showDirectoryPicker;
+  }
+});

@@ -1027,10 +1027,25 @@ const fileProblem = (f) => (!isVideoFile(f) ? t("post.toast.notVideo") : f.size 
 
 // A video dropped into Brandlab on the owner's account is copied into the
 // Outbox folder, next to Claude's cuts, so the folder stays the one place.
+// Owner, 2026-12-07 ("kenapa dia nggak bisa revisi editan?"): a cut added
+// by hand lands where the piece is worked on. Into this laptop's folder only
+// when the piece is this laptop's (editsHere): a piece whose folder is on
+// another laptop (Wepeka's Mac, another editor's) gets the cut in this
+// account's own Drive instead, which the rest of the team watches.
+export const handCutToFolder = (c) => usesOutbox(c) && editsHere(c);
+// The folder a hand-added cut links the piece to: the one it already has, or
+// a new one that says whose laptop it is (none = Wepeka's Mac, as before).
+export function handFolderOf(c, key) {
+  const p = postingOf(c);
+  if (p.local?.key === key) return p.local;
+  return isWepekaDesk() ? { key } : { key, by: currentUid() };
+}
+
 async function addLocalVersion(contentId, file, onChange) {
   const c = getContent(contentId);
   const p = postingOf(c);
   const key = folderKeyOf(c);
+  const local = handFolderOf(c, key);
   const [brandFolder, folder] = key.split("/");
   const name = `v${p.versions.length + 1}.${extOf(file.name)}`;
   const label = versionLabel({ n: p.versions.length });
@@ -1044,7 +1059,7 @@ async function addLocalVersion(contentId, file, onChange) {
     const fp = postingOf(fresh);
     const v = { id: versionIdOf(name), n: fp.versions.length, status: "pending", at: Date.now(), by: "you", kind: "video", local: { file: name }, ...meta, name: file.name, size: file.size, type: file.type };
     const status = ["idea", "draft", "production", "scheduled"].includes(fresh.status) ? "editing" : fresh.status;
-    updateContent(contentId, { status, posting: { ...fp, local: { key }, type: fp.type || "reels", versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig } });
+    updateContent(contentId, { status, posting: { ...fp, local, type: fp.type || "reels", versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig } });
     toast(t("post.toast.uploaded", { label }));
     return v;
   } catch (e) {
@@ -1082,7 +1097,7 @@ async function addVersion(contentId, file, onChange) {
   if (UPLOADS.has(contentId)) { toast(t("post.toast.busy"), "error"); return null; }
   const c = getContent(contentId);
   if (!c) return null;
-  if (usesOutbox(c)) {
+  if (handCutToFolder(c)) {
     if (!(await ensureOutbox()).connected) { toast(t("post.local.needFolder"), "error"); return null; }
     return addLocalVersion(contentId, file, onChange);
   }
@@ -1291,7 +1306,7 @@ function paint(root, contentId, ui, repaint) {
   const up = UPLOADS.get(contentId);
   // A cut made on another laptop needs no folder here to be looked at, and
   // one that can't play here (watchesCut) needs no source at all.
-  const local = usesOutbox(c) && (!v || editsHere(c));
+  const local = handCutToFolder(c);
   // A copy in someone else's Drive (Wepeka's, for its team) plays with a key
   // from the server: no Drive of one's own needed to watch it.
   const viaKey = !!(v && !local && deskDriveKey(c, v));
