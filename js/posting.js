@@ -276,7 +276,7 @@ export function decisionsFor(c) {
   const p = postingOf(c);
   const fileOf = (id) => p.versions.find((v) => v.id === id)?.local?.file || "";
   return {
-    about: "Ditulis oleh Brandlab: keputusan Winson untuk post ini. Baca sebelum membuat versi berikutnya.",
+    about: "Ditulis oleh Brandlab: keputusan tim dan catatan klien untuk post ini. Baca sebelum membuat versi berikutnya.",
     code: videoCode(c),
     trialOf: c.trialOf ? videoCode(getContent(c.trialOf)) : "",
     trialReel: !!p.trialReel,
@@ -372,7 +372,7 @@ export function videoIndex() {
   }
   items.sort((a, b) => `${a.date || "9999"}${a.time}${a.code}`.localeCompare(`${b.date || "9999"}${b.time}${b.code}`));
   return {
-    about: "Ditulis oleh Brandlab. Semua konten Instagram dari Creator dengan kodenya. Winson menyebut kode (mis. KP-12): cari di sini, lalu taruh hasil edit di 'folder' (buat kalau belum ada). Huruf di belakang (KP-12B) = video trial. 'footage' = video mentah hasil syuting tim klien (bahan editnya), disimpan di Google Drive klien. Baru disalin ke '<folder>/footage/' kalau diminta: tombol 'Salin ke Mac' di Antrean Video > Footage (per video). Kalau folder footage belum ada/belum lengkap, minta Winson tekan tombol itu (atau tekan sendiri lewat Chrome), tunggu sampai 'Semua N di Mac'.",
+    about: "Ditulis oleh Brandlab. Semua konten Instagram dari Creator dengan kodenya. Pengguna menyebut kode (mis. KP-12): cari di sini, lalu taruh hasil edit di 'folder' (buat kalau belum ada). Huruf di belakang (KP-12B) = video trial. 'footage' = video mentah hasil syuting tim klien (bahan editnya), disimpan di Google Drive klien. Baru disalin ke '<folder>/footage/' kalau diminta: tombol 'Salin ke laptop' di Antrean Video > Footage (per video), di laptop yang memegang folder ini. Kalau folder footage belum ada/belum lengkap, minta pengguna menekan tombol itu di Brandlab (atau tekan sendiri lewat Chrome), tunggu sampai 'Semua N di laptop'.",
     items,
   };
 }
