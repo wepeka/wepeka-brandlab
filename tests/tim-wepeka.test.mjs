@@ -60,14 +60,18 @@ test("a Tim Wepeka member: every cut on Wepeka's brands, not the client's view; 
     const mac = { id: "c1", brandId: "b-eh", posting: { local: { key: "EH/EH-1" }, notes: [], finalId: "a",
       versions: [{ id: "a", n: 0, status: "approved", kind: "video", local: { file: "v1.mp4" }, drive: { id: "d1" } }, { id: "b", n: 1, status: "pending", kind: "video", local: { file: "v2.mp4" } }] } };
     const [a, b] = mac.posting.versions;
-    assert.equal(P.workerOf(mac), null, "Wepeka's Mac");
+    // Not out yet, on a brand with its editor: Steffi's now (2026-12-07), its
+    // old cuts still on the Mac.
+    assert.equal(P.workerOf(mac), "u-steffi", "the brand's editor takes it over");
+    assert.equal(P.holderOf(mac, a), null, "its old cuts: still on Wepeka's Mac");
+    assert.equal(P.workerOf({ ...mac, status: "published" }), null, "out already: stays with the Mac");
     assert.equal(P.watchesCut(mac, a), true, "from its Drive copy");
     assert.equal(P.watchesCut(mac, b), false, "not copied yet: says where it is");
     assert.equal(P.driveHolderOf(mac, a), W, "the copy sits in Wepeka's Drive");
     assert.ok(P.deskDriveKey(mac, a), "a key to Wepeka's Drive (api/review view-key { of })");
-    // Send to editor and the thumbnail go to the Mac's queue from here too.
+    // Send to editor and the thumbnail go to the brand's editor.
     assert.match(P.editorBlockHTML(mac), /pst-ed-open/);
-    assert.match(P.editorBlockHTML(mac), /Wepeka/, "says where it goes");
+    assert.match(P.editorBlockHTML(mac), /Steffi/, "says where it goes");
     // A piece cut on Steffi's laptop, copied to Steffi's Drive.
     const st = { id: "c2", brandId: "b-eh", posting: { local: { key: "EH/EH-2", by: "u-steffi" }, notes: [],
       versions: [{ id: "a", n: 0, status: "pending", kind: "video", local: { file: "v1.mp4" }, drive: { id: "d2", by: "u-steffi" } }] } };
@@ -136,17 +140,70 @@ test("a cut added by hand: into this laptop's folder only for its own pieces, an
     const mine = { id: "n2", brandId: "b-cs", posting: { local: { key: "Cahaya Sentosa/CS-31", by: "u-nave" }, notes: [], versions: [] } };
     assert.equal(P.handCutToFolder(mine), true);
     assert.deepEqual(P.handFolderOf(mine, "Cahaya Sentosa/CS-31"), { key: "Cahaya Sentosa/CS-31", by: "u-nave" });
-    // A piece whose folder is on Wepeka's Mac: not into this laptop's folder
-    // (it would never reach the Mac) — the revision goes to Nave's Drive.
+    // A piece whose folder began on Wepeka's Mac, not out yet: Nave's brand,
+    // so Nave's laptop now (2026-12-07) — the same folder name, made here.
     const mac = { id: "n3", brandId: "b-cs", posting: { local: { key: "Cahaya Sentosa/CS-21" }, notes: [], versions: [] } };
-    assert.equal(P.handCutToFolder(mac), false);
-    // Wepeka's account: its own pieces into the Mac folder, no owner mark.
-    auth.currentUser = { uid: W };
     assert.equal(P.handCutToFolder(mac), true);
     assert.deepEqual(P.handFolderOf(mac, "Cahaya Sentosa/CS-21"), { key: "Cahaya Sentosa/CS-21" });
+    // Wepeka's account: a piece already out stays in the Mac folder; the rest is Nave's.
+    auth.currentUser = { uid: W };
+    assert.equal(P.handCutToFolder(mac), false, "Nave's brand: his laptop");
+    const out = { ...mac, id: "n4", status: "published" };
+    assert.equal(P.handCutToFolder(out), true);
+    assert.deepEqual(P.handFolderOf(out, "Cahaya Sentosa/CS-21"), { key: "Cahaya Sentosa/CS-21" });
     assert.equal(P.handCutToFolder(mine), false, "Nave's piece stays on Nave's laptop");
   } finally {
     auth.currentUser = was;
     if (hadPicker) window.showDirectoryPicker = hadPicker; else delete window.showDirectoryPicker;
+  }
+});
+
+// Owner, 2026-12-07: "editorku bisa lihat preview videonya di Brandlab, habis
+// edit dari Claude-nya otomatis lempar ke Brandlab mereka, terus dia klik
+// kirim ke klien". A piece begun on Wepeka's Mac, on a brand whose editor is
+// Steffi: her Claude's next cut lands from her folder, plays on her laptop,
+// goes to the client from there; the Mac's cuts play from their Drive copy.
+test("a Mac piece handed to the brand's editor: her Claude's cut comes in, plays, and goes to the client", async () => {
+  const { planSync } = await import("../js/outbox-sync.js");
+  __docs.set("brands/b-q", {
+    id: "b-q", ownerId: W, name: "Quatro Kids Club", createdAt: 1, memberIds: ["u-steffi"], ownerName: "Wepeka",
+    editor: { uid: "u-steffi", name: "Steffi" },
+    members: { "u-steffi": { role: "editor", preset: "admin", tim: true, name: "Steffi" } },
+  });
+  await store.initStore("u-steffi");
+  await flush();
+  const was = auth.currentUser;
+  try {
+    auth.currentUser = { uid: "u-steffi" };
+    const key = "Quatro Kids Club/QKC-78 2026-12-04 Bukan Cuma Main 17";
+    const c = { id: "q78", brandId: "b-q", status: "editing", videoNo: 78, posting: { local: { key }, notes: [],
+      versions: [
+        { id: "v1", n: 0, status: "revision", kind: "video", local: { file: "v1.mp4" }, drive: { id: "d1", copy: true } },
+        { id: "v2", n: 1, status: "pending", kind: "video", local: { file: "v2.mp4", by: W }, drive: { id: "d2", copy: true } },
+      ] } };
+    assert.equal(P.editsHere(c), true, "hers to edit now");
+    assert.equal(P.holdsHere(c, c.posting.versions[1]), false, "v2 is on the Mac");
+    assert.equal(P.watchesCut(c, c.posting.versions[1]), true, "plays from Wepeka's Drive copy");
+    assert.equal(P.readsFromMac(c.posting.versions[1], true, c), false, "never from her folder");
+    // Her Claude drops v3.mp4 into the same folder on her laptop.
+    const plan = planSync([{ key, brand: "Quatro Kids Club", code: "QKC-78", type: "reels", covers: [], versions: [{ file: "v3.mp4", kind: "video" }] }], [{ id: "b-q", name: "Quatro Kids Club" }],
+      { byKey: (k) => (k === key ? c : null) }, {}, "u-steffi");
+    assert.equal(plan.update.length, 1, "into the same piece");
+    const vs = plan.update[0].patch.posting.versions;
+    assert.equal(vs.length, 3, "the Mac's cuts kept");
+    const v3 = vs[2];
+    assert.deepEqual(v3.local, { file: "v3.mp4", by: "u-steffi" }, "marked as on her laptop");
+    const after = { ...c, posting: plan.update[0].patch.posting };
+    assert.equal(P.holdsHere(after, v3), true);
+    assert.equal(P.readsFromMac(v3, true, after), true, "plays from her folder");
+    assert.equal(P.watchesCut(after, v3), true);
+    // Wepeka's account watches it from Steffi's Drive copy once it's there.
+    auth.currentUser = { uid: W };
+    assert.equal(P.holdsHere(after, v3), false);
+    assert.equal(P.watchesCut(after, { ...v3, drive: { id: "d3", by: "u-steffi" } }), true);
+    assert.equal(P.driveHolderOf(after, { ...v3, drive: { id: "d3", by: "u-steffi" } }), "u-steffi");
+    assert.equal(P.driveHolderOf(after, c.posting.versions[0]), W, "the Mac's copies stay in Wepeka's Drive");
+  } finally {
+    auth.currentUser = was;
   }
 });

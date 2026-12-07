@@ -49,7 +49,8 @@ export function pickBrand(folderName, brandId) {
 // Same file name → same id, so a re-scan never doubles a version.
 export const versionIdOf = (file) => `l-${Array.from(file).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 
-const toVersion = (v, n, changes = {}) => ({ id: versionIdOf(v.file), n, status: "pending", at: Date.now(), by: "editor", kind: v.kind, local: { file: v.file, ...(v.slides ? { slides: v.slides } : {}) }, ...(changes[v.file] ? { changeNote: changes[v.file] } : {}) });
+// holder: the account whose laptop has the file (none = Wepeka's Mac).
+const toVersion = (v, n, changes = {}, holder = "") => ({ id: versionIdOf(v.file), n, status: "pending", at: Date.now(), by: "editor", kind: v.kind, local: { file: v.file, ...(v.slides ? { slides: v.slides } : {}), ...(holder ? { by: holder } : {}) }, ...(changes[v.file] ? { changeNote: changes[v.file] } : {}) });
 
 // ---- Send to editor ------------------------------------------------------------
 // A version as the editor request names it: the file ("v2.mp4", "01.jpg"),
@@ -142,7 +143,7 @@ export function planSync(posts, brands, find, picks = {}, by = "") {
         if (parent && !parent.trialOf) {
           create.push({ brandId: parent.brandId, data: {
             ...trialFields(parent, want.letter), status: "editing", caption: post.caption || parent.caption || "",
-            posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || parent.posting?.time || "", trialReel: true, versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
+            posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || parent.posting?.time || "", trialReel: true, versions: post.versions.map((v, i) => toVersion(v, i, post.changes, by)), notes: [] },
           } });
           continue;
         }
@@ -154,7 +155,7 @@ export function planSync(posts, brands, find, picks = {}, by = "") {
       create.push({ brandId: brand.id, data: {
         title: post.title, scheduleDate: post.date, status: "editing", platform: "Instagram", format: FORMAT_OF[post.type],
         caption: post.caption,
-        posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || "19:00", versions: post.versions.map((v, i) => toVersion(v, i, post.changes)), notes: [] },
+        posting: { local: local(post.key), type: post.type, covers: post.covers, cover: post.covers[0] || "", time: post.time || "19:00", versions: post.versions.map((v, i) => toVersion(v, i, post.changes, by)), notes: [] },
       } });
       continue;
     }
@@ -175,7 +176,7 @@ export function planSync(posts, brands, find, picks = {}, by = "") {
     const thumb = p.thumb?.status === "requested" ? post.covers.find((f) => THUMB_RE.test(f) && !(p.thumb.had || []).includes(f)) : null;
     if (!linking && !fresh.length && !coversChanged && !noteChanged && !fixed.size && !delivered && !thumb && (c.caption || !post.caption)) continue;
     const versions = p.versions.map((v) => (changes[v.local?.file] && changes[v.local.file] !== v.changeNote ? { ...v, changeNote: changes[v.local.file] } : v));
-    const patch = { posting: { ...p, versions: [...versions, ...fresh.map((v, i) => toVersion(v, p.versions.length + i, changes))], covers: post.covers, cover: p.cover || post.covers[0] || "" } };
+    const patch = { posting: { ...p, versions: [...versions, ...fresh.map((v, i) => toVersion(v, p.versions.length + i, changes, by))], covers: post.covers, cover: p.cover || post.covers[0] || "" } };
     if (fixed.size) patch.posting.notes = p.notes.map((n) => (fixed.has(n.id) ? { ...n, done: true, doneBy: "editor" } : n));
     if (delivered) patch.posting.editor = { ...p.editor, status: "done", doneAt: new Date().toISOString() };
     // The editor's thumbnail becomes the chosen cover right away.

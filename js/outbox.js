@@ -279,9 +279,9 @@ export async function writeRootFile(name, text) {
 }
 
 // What Brandlab decided, for Claude to read before the next cut.
-export async function writeDecisions(key, data) {
+export async function writeDecisions(key, data, { create = false } = {}) {
   if (!root || !state.connected) return;
-  await writeFile(await postDir(key), "brandlab.json", JSON.stringify(data, null, 2));
+  await writeFile(await postDir(key, { create }), "brandlab.json", JSON.stringify(data, null, 2));
 }
 
 // A video dropped into Brandlab (from the calendar or the drawer) goes into

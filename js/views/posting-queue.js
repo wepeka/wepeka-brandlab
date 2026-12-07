@@ -19,7 +19,7 @@ import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from ".
 import { t, getLang } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
 import { weekStart, addDays } from "../goal-roadmap.js";
-import { canUsePosting, canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, editsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
+import { canUsePosting, canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, editsHere, holdsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
 import { videoCode, codedPiece } from "../video-codes.js";
@@ -545,8 +545,8 @@ function openReview(queue, onClose) {
       <div class="pq-rv-sent" id="pq-rv-sent"></div>
       <div class="pq-rv-note" id="pq-rv-note" hidden><input class="input" id="pq-rv-text" placeholder="${escapeHtml(t("post.note.ph"))}"><button type="button" class="btn btn-primary btn-sm" id="pq-rv-send">${t("pq.sendNote")}</button></div>
       <div class="pq-rv-actions" id="pq-rv-actions"></div>`;
-    if (!watchesCut(c, v)) qs(".pq-rv-stage", el)?.insertAdjacentHTML("beforeend", `<p class="pq-rv-away">${escapeHtml(elsewhereText(c))}</p>`);
-    else if (key && outboxInfo().connected && editsHere(c)) {
+    if (!watchesCut(c, v)) qs(".pq-rv-stage", el)?.insertAdjacentHTML("beforeend", `<p class="pq-rv-away">${escapeHtml(elsewhereText(c, v))}</p>`);
+    else if (key && outboxInfo().connected && holdsHere(c, v)) {
       if (isVideo) outboxFileURL(key, v.local.file).then((u) => { const m = media(); if (m) { m.src = u; m.play().catch(() => {}); } });
       qsa("img[data-f]", el).forEach((img) => outboxFileURL(key, img.dataset.f).then((u) => { img.src = u; }));
     } else if (v.url) media()?.play().catch(() => {});

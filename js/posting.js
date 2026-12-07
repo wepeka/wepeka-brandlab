@@ -84,12 +84,39 @@ const worksOn = (x) => deskOn(x) || teamOn(x);
 // Mac, every folder before 2026-12-06), so an old video's revision still
 // goes to the project files; a piece without one goes to its brand's
 // editor, else to Wepeka.
+// Since 2026-12-07 (owner: "aku mau MEREKA sama kaya aku … edit dari
+// Claude-nya otomatis lempar ke Brandlab mereka, tinggal klik kirim ke
+// klien"): on a brand that has its editor, every piece not out yet is that
+// editor's, its old Mac folder included — their Claude makes the next cut,
+// Send to editor goes to them. Wepeka's own folder ("by" missing, or
+// Wepeka's account) only keeps the pieces already out.
 export function workerOf(c) {
   const p = c?.posting || {};
-  if (p.local?.key) return p.local.by || null;
-  return brandEditorOf(c)?.uid || null;
+  const ed = brandEditorOf(c)?.uid || null;
+  if (p.local?.key) {
+    if (p.local.by && !isAdmin(p.local.by)) return p.local.by;
+    return ed && !isOut(c) ? ed : p.local.by || null;
+  }
+  return ed;
 }
+const isOut = (c) => c?.status === "published" || c?.posting?.ig?.state === "published";
 export const editsHere = (c) => { const w = workerOf(c); return w ? w === currentUid() : isWepekaDesk(); };
+// Which laptop holds one cut's file: the one that made it (local.by, since
+// 2026-12-07), else the piece's folder as it was (local.by), else Wepeka's
+// Mac. A piece can move to its brand's editor with its old cuts still on the
+// Mac: those play from their Drive copy there.
+export function holderOf(c, v) {
+  const by = v?.local?.by || c?.posting?.local?.by || null;
+  return by && !isAdmin(by) ? by : null;
+}
+export const holdsHere = (c, v) => { const h = holderOf(c, v); return h ? h === currentUid() : isWepekaDesk(); };
+function holderName(c, v) {
+  const h = holderOf(c, v);
+  if (!h) return "Wepeka";
+  const b = brandOfC(c);
+  const m = b?.members?.[h];
+  return (b?.editor?.uid === h && b.editor.name) || m?.name || m?.email || t("post.editor.someone");
+}
 // Who does it, in words: the editor's name, else Wepeka.
 export function workerName(c) {
   const w = workerOf(c);
@@ -102,8 +129,8 @@ export function workerName(c) {
 // for Wepeka from the copy in that editor's Drive (deskDriveKey). An editor
 // can't read Wepeka's Drive copies (drive.file is per Google account), so a
 // cut from Wepeka's Mac stays a line on their screen.
-export const watchesCut = (c, v) => !v?.local || editsHere(c) || (teamOn(c) && !!(v.drive?.id || v.driveFiles?.length));
-export const elsewhereText = (c) => t(isWepekaDesk() ? "post.local.elsewhere" : "post.local.elsewhereOnly", { name: workerName(c) });
+export const watchesCut = (c, v) => !v?.local || holdsHere(c, v) || (teamOn(c) && !!(v.drive?.id || v.driveFiles?.length));
+export const elsewhereText = (c, v = null) => t(isWepekaDesk() ? "post.local.elsewhere" : "post.local.elsewhereOnly", { name: v ? holderName(c, v) : workerName(c) });
 // The folder side (js/outbox-sync.js): this laptop's pieces, the brands
 // whose new folders it takes, and who links them.
 setDesk({ here: editsHere, brands: () => listBrands().filter(deskOn), by: () => currentUid() || "" });
@@ -190,7 +217,7 @@ function clientDriveKey(x) {
 export function driveHolderOf(c, v = null) {
   const by = v?.drive?.by || v?.driveBy;
   if (by) return by;
-  return (v && !v.local ? null : workerOf(c)) || brandOfC(c)?.ownerId || null;
+  return (v ? (v.local ? holderOf(c, v) : null) : workerOf(c)) || brandOfC(c)?.ownerId || null;
 }
 // Wepeka's side watching a cut in someone else's Drive: Wepeka's account
 // the cuts its brand's editor copied (copyCutsForPhone), its team the cuts
@@ -312,7 +339,9 @@ export function writeBack(contentId) {
   if (!key || !OUT.connected || !editsHere(c)) return;
   const { updatedAt, ...data } = decisionsFor(c);
   written.set(contentId, JSON.stringify(data));
-  writeDecisions(key, { ...data, updatedAt }).catch((e) => { written.delete(contentId); console.warn("[posting] brandlab.json not written", e); });
+  // An editor's laptop makes the folder of a piece it took over from the
+  // Mac, so their Claude finds it with its notes.
+  writeDecisions(key, { ...data, updatedAt }, { create: !isWepekaDesk() && !isOut(c) }).catch((e) => { written.delete(contentId); console.warn("[posting] brandlab.json not written", e); });
 }
 function writeBackChanged() {
   for (const b of listBrands()) {
@@ -320,8 +349,10 @@ function writeBackChanged() {
       if (!c.posting?.local?.key || !editsHere(c)) continue;
       const { updatedAt, ...data } = decisionsFor(c);
       // As it was when this tab started — except a request for the editor
-      // sent from the phone, which the folder may not have yet.
-      if (!written.has(c.id) && c.posting.editor?.status !== "requested" && c.posting.thumb?.status !== "requested") { written.set(c.id, JSON.stringify(data)); continue; }
+      // sent from the phone, which the folder may not have yet, and on an
+      // editor's laptop every piece once (the ones it took over from the Mac
+      // have no folder here yet).
+      if (!written.has(c.id) && isWepekaDesk() && c.posting.editor?.status !== "requested" && c.posting.thumb?.status !== "requested") { written.set(c.id, JSON.stringify(data)); continue; }
       if (written.get(c.id) !== JSON.stringify(data)) writeBack(c.id);
     }
   }
@@ -360,7 +391,9 @@ export function videoIndex() {
         trialOf: parent ? videoCode(parent) : "",
         trials: listContent(b.id).filter((x) => x.trialOf === c.id).map(videoCode).filter(Boolean),
         trialReel: !!p.trialReel,
-        versions: p.versions.map((v) => ({ file: v.local?.file || v.name || "", status: v.status })),
+        versions: p.versions.map((v) => ({ file: v.local?.file || v.name || "", status: v.status, here: !!v.local && holdsHere(c, v) })),
+        // The name for Claude's next cut in this folder (add .mp4, or a folder for slides).
+        nextVersion: `v${p.versions.length + 1}`,
         final: p.versions.find((v) => v.id === p.finalId)?.local?.file || "",
         cover: p.cover || "",
         // The shoot's raw clips from the client's crew (in their Drive); in
@@ -849,7 +882,7 @@ export function wireEditStepVideo(root, { onChange } = {}) {
     }
     const key = c.posting?.local?.key;
     const last = latestOf(postingOf(c));
-    if (key && last?.local && OUT.connected) {
+    if (key && last?.local && OUT.connected && holdsHere(c, last)) {
       outboxThumb(key, last, c.posting.cover).then(show).catch(() => {});
     } else if (usesOutbox(c) && key && !OUT.checked) {
       ensureOutbox().then(() => { if (OUT.connected && el.isConnected) wireEditStepVideo(root, { onChange }); });
@@ -1057,7 +1090,7 @@ async function addLocalVersion(contentId, file, onChange) {
     await addToOutbox({ brandFolder, folder, file, name, manifest: p.local ? null : { code: videoCode(c), title: c.title || "", date: c.scheduleDate || "", time: p.time || "19:00", type: p.type || "reels", caption: c.caption || "" } });
     const fresh = getContent(contentId);
     const fp = postingOf(fresh);
-    const v = { id: versionIdOf(name), n: fp.versions.length, status: "pending", at: Date.now(), by: "you", kind: "video", local: { file: name }, ...meta, name: file.name, size: file.size, type: file.type };
+    const v = { id: versionIdOf(name), n: fp.versions.length, status: "pending", at: Date.now(), by: "you", kind: "video", local: { file: name, ...(isWepekaDesk() ? {} : { by: currentUid() }) }, ...meta, name: file.name, size: file.size, type: file.type };
     const status = ["idea", "draft", "production", "scheduled"].includes(fresh.status) ? "editing" : fresh.status;
     updateContent(contentId, { status, posting: { ...fp, local, type: fp.type || "reels", versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig } });
     toast(t("post.toast.uploaded", { label }));
@@ -1533,7 +1566,7 @@ export function canDownloadCut(c, v) {
 // that copy. On the Mac nothing changes: the folder stays the source.
 // c: the piece — a cut made on another editor's laptop is never in this
 // folder, so it plays from its Drive copy (or says where it is).
-export const readsFromMac = (v, connected = OUT.connected, c = null) => !!v?.local && ((connected && (!c || editsHere(c))) || !(v.drive?.id || v.driveFiles?.length));
+export const readsFromMac = (v, connected = OUT.connected, c = null) => !!v?.local && ((connected && (!c || holdsHere(c, v))) || !(v.drive?.id || v.driveFiles?.length));
 const PHONE_FROM = Date.parse("2026-11-25T00:00:00Z"); // older cuts stay Mac-only: no backlog of uploads
 const PHONE = { running: false, pct: new Map(), failed: new Set() }; // pct: versionId → 0..1
 export const phoneCopyPct = (versionId) => PHONE.pct.get(versionId);
@@ -1591,7 +1624,7 @@ export async function copyCutsForPhone() {
       for (const b of listBrands()) {
         for (const c of listContent(b.id)) {
           if (!editsHere(c)) continue;
-          const v = phoneCopyWanted(c).find((x) => !PHONE.failed.has(x.id));
+          const v = phoneCopyWanted(c).find((x) => holdsHere(c, x) && !PHONE.failed.has(x.id));
           if (v) { job = { contentId: c.id, versionId: v.id }; break; }
         }
         if (job) break;
@@ -2028,7 +2061,7 @@ function extrasHTML(p, v, c, ui = {}) {
   const covers = p.covers || [];
   const videoPost = (v?.kind === "video" || !v?.local) && ["reels", "story", ""].includes(p.type || "");
   // New covers go into the folder, so only with the folder at hand.
-  const canAdd = !!(v?.local && p.local?.key && OUT.connected);
+  const canAdd = !!(v?.local && p.local?.key && OUT.connected && holdsHere(c, v));
   const thumb = videoPost ? thumbBlockHTML(c, ui) : "";
   const showCovers = videoPost && (covers.length || canAdd || thumb);
   const fromEditor = (f) => p.thumb?.file === f ? `<em class="pst-cover-ed">${t("post.thumb.done")}</em>` : "";
@@ -2119,7 +2152,7 @@ function phoneLineHTML(v) {
 // the player says so while it loads.
 function playerHTML(v, tag, c) {
   if (c && !watchesCut(c, v)) {
-    return `<div class="pst-player" data-pv="${escapeHtml(v.id)}"><span class="pst-loading">${icon("info", { size: 16 })}<span>${escapeHtml(elsewhereText(c))}</span></span></div>`;
+    return `<div class="pst-player" data-pv="${escapeHtml(v.id)}"><span class="pst-loading">${icon("info", { size: 16 })}<span>${escapeHtml(elsewhereText(c, v))}</span></span></div>`;
   }
   if (readsFromMac(v, OUT.connected, c)) return localPlayerHTML(v, tag, c);
   if (v.driveFiles && v.kind !== "video") {
@@ -2265,11 +2298,12 @@ function clientHTML(c, p, v, key) {
   const people = clientsOf(brand);
   const drive = clientDriveLine(brand);
   const sending = SENDING.get(c.id);
-  const local = !!(v.local && p.local?.key && OUT.connected);
+  const local = !!(v.local && p.local?.key && OUT.connected && holdsHere(c, v));
   // Everyone else sends from their own Drive, and only a cut the team
   // approved (owner, 2026-11-24: "baru bisa masuk … kalau di setujui tim
-  // dulu videonya"); Wepeka's desk keeps sending drafts from the Mac.
-  const fromDrive = !isWepekaDesk() && !!(v.drive?.id || v.driveFiles?.length);
+  // dulu videonya"); Wepeka's desk keeps sending drafts from the Mac — and
+  // a cut made on its editor's laptop from that copy.
+  const fromDrive = (!isWepekaDesk() || !local) && !!(v.drive?.id || v.driveFiles?.length);
   // Wepeka's team sends drafts too, as Wepeka's account does.
   const teamOk = teamOn(c) || v.status === "approved";
   const canSend = (local || fromDrive) && teamOk && drive.tone === "on" && !["scheduled", "published"].includes(key);
@@ -2310,8 +2344,9 @@ async function sendCut(contentId, versionId, repaint) {
   const c = getContent(contentId);
   const p = postingOf(c);
   const v = p.versions.find((x) => x.id === versionId);
-  const fromDrive = !isWepekaDesk() && !!(v?.drive?.id || v?.driveFiles?.length);
-  if (!fromDrive && (!v?.local || !p.local?.key || !OUT.connected)) { toast(t("post.client.needFolder"), "error"); return; }
+  const here = !!(v?.local && p.local?.key && OUT.connected && holdsHere(c, v));
+  const fromDrive = (!isWepekaDesk() || !here) && !!(v?.drive?.id || v?.driveFiles?.length);
+  if (!fromDrive && !here) { toast(t("post.client.needFolder"), "error"); return; }
   if (!teamOn(c) && v.status !== "approved") { toast(t("post.client.needApproval"), "error"); return; }
   if (clientDriveLine(getBrand(c.brandId)).tone !== "on") { toast(t("post.client.driveOff"), "error"); return; }
   // The brand keeps Wepeka's code letters, so its client reads the same codes.
@@ -2793,7 +2828,7 @@ function wire(root, contentId, ui, repaint) {
     const cur = getContent(contentId);
     const cp = postingOf(cur);
     const v = teamOn(cur) ? cp.versions.find((x) => x.id === cp.finalId) : postCutOf(cur);
-    if (isWepekaDesk() && (!v?.local || !cp.local?.key || !OUT.connected)) { toast(t("post.client.needFolder"), "error"); return; }
+    if (isWepekaDesk() && v && !canDownloadCut(cur, v)) { toast(t("post.client.needFolder"), "error"); return; }
     // Wepeka's team: the cut from this laptop's folder, else its Drive copy.
     if (!isWepekaDesk() && teamOn(cur) && v && !canDownloadCut(cur, v)) { toast(t("post.ig.needCopy"), "error"); return; }
     if (!v) { toast(t("post.ig.needApproval"), "error"); return; }
@@ -2842,7 +2877,7 @@ function wire(root, contentId, ui, repaint) {
     const cur = getContent(contentId);
     const cp = postingOf(cur);
     const v = teamOn(cur) ? cp.versions.find((x) => x.id === cp.finalId) || latestOf(cp) : postCutOf(cur);
-    if (isWepekaDesk() && (!v?.local || !cp.local?.key || !OUT.connected)) { toast(t("post.client.needFolder"), "error"); return; }
+    if (isWepekaDesk() && v && !canDownloadCut(cur, v)) { toast(t("post.client.needFolder"), "error"); return; }
     if (!isWepekaDesk() && teamOn(cur) && v && !canDownloadCut(cur, v)) { toast(t("post.ig.needCopy"), "error"); return; }
     if (!v) { toast(t("post.ig.needApproval"), "error"); return; }
     const page = fbPageOf(getBrand(cur.brandId));
