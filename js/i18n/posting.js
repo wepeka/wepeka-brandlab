@@ -34,6 +34,10 @@ export default {
   "post.empty.body": { en: "Drop the video here or pick it. MP4 or MOV, 9:16.", id: "Seret video ke sini atau pilih file. MP4 atau MOV, 9:16." },
   "post.empty.bodyPhone": { en: "Pick the video from your phone's gallery. MP4 or MOV, 9:16.", id: "Pilih video dari galeri HP. MP4 atau MOV, 9:16." },
   "post.empty.pick": { en: "Choose video", id: "Pilih video" },
+  "post.empty.titleSlides": { en: "No slides for this piece yet", id: "Konten ini belum ada slidenya" },
+  "post.empty.bodySlides": { en: "Drop every slide here or pick them all at once. JPG or PNG, in the order of their file names (1, 2, 3 …).", id: "Seret semua slide ke sini atau pilih sekaligus. JPG atau PNG, urut sesuai nama file (1, 2, 3 …)." },
+  "post.empty.bodySlidesPhone": { en: "Pick every slide from your phone's gallery at once, in order. JPG or PNG.", id: "Pilih semua slide dari galeri HP sekaligus, sesuai urutan. JPG atau PNG." },
+  "post.empty.pickSlides": { en: "Choose slides", id: "Pilih slide" },
 
   "post.compare.on": { en: "Compare with {label}", id: "Bandingkan dengan {label}" },
   "post.compare.off": { en: "Show one video", id: "Tampilkan satu video" },
@@ -148,6 +152,7 @@ export default {
   "post.toast.scheduled": { en: "Scheduled for {when}.", id: "Dijadwalkan {when}." },
   "post.toast.unscheduled": { en: "Schedule cancelled.", id: "Jadwal dibatalkan." },
   "post.toast.notVideo": { en: "That file isn't a video.", id: "File itu bukan video." },
+  "post.toast.notCut": { en: "Pick a video (MP4/MOV) or slides (JPG/PNG).", id: "Pilih video (MP4/MOV) atau slide (JPG/PNG)." },
   "post.toast.uploadFailed": { en: "Upload failed. Check the connection and try again.", id: "Upload gagal. Cek koneksi lalu coba lagi." },
   "post.toast.busy": { en: "Wait for the current upload to finish.", id: "Tunggu upload sebelumnya selesai dulu." },
   "post.state.uploading": { en: "Uploading…", id: "Mengupload…" },

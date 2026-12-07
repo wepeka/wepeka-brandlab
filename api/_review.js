@@ -213,6 +213,14 @@ export function timOn(brand, uid, isAdminUid) {
   const m = brand?.members?.[uid];
   return !!brand && !!uid && isAdminUid(brand.ownerId) && !!m?.tim && !m.disabled && !m.seatPaused && !m.klien;
 }
+// The editor named on one of Wepeka's brands sends that brand's cuts to the
+// client the way Wepeka's desk does — straight away, nobody approves first
+// (owner, 2026-12-07: "jangan buat editorku harus nunggu aku setujuin baru
+// ke kirim ke client, buat dia bisa kirim ke client langsung").
+export function editorOn(brand, uid, isAdminUid) {
+  const m = brand?.members?.[uid];
+  return !!brand && !!uid && isAdminUid(brand.ownerId) && brand.editor?.uid === uid && !!m && !m.disabled && !m.seatPaused && !m.klien;
+}
 // Since 2026-12-06 Wepeka's team watches the same way: Wepeka's own Drive
 // (its Mac's copies, its phone's uploads) and the Drive of whoever works
 // the brand's videos (its editor, another team member).

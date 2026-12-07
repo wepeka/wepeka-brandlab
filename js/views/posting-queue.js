@@ -526,8 +526,8 @@ function openReview(queue, onClose) {
     const { brand, c } = queue[i];
     const v = latestVersion(c);
     const key = c.posting?.local?.key;
-    const isVideo = !v.local || v.kind === "video";
-    const files = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : v.kind === "image" ? [v.local.file] : [];
+    const isVideo = (v.kind || "video") === "video";
+    const files = isVideo ? [] : !v.local ? (v.driveFiles || []).map((f) => f.name || f.id) : v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : v.kind === "image" ? [v.local.file] : [];
     noting = false;
     el.innerHTML = `
       <div class="pq-rv-top">

@@ -10,7 +10,7 @@ import * as store from "../js/store.js";
 import { auth } from "../js/firebase.js";
 import { ADMIN_UIDS, isWepekaTeam, canUseInstagramApi, canUseOwnMeta, lifetimeTools } from "../js/account.js";
 import * as P from "../js/posting.js";
-import { timOn, deskDriveOf } from "../api/_review.js";
+import { timOn, deskDriveOf, editorOn, sendableCut } from "../api/_review.js";
 import { isAdminUid } from "../api/_aiQuota.js";
 
 const W = ADMIN_UIDS[0];
@@ -206,4 +206,36 @@ test("a Mac piece handed to the brand's editor: her Claude's cut comes in, plays
   } finally {
     auth.currentUser = was;
   }
+});
+
+// Owner, 2026-12-07: "jangan buat editorku harus nunggu aku setujuin baru ke
+// kirim ke client, buat dia bisa kirim ke client langsung".
+test("the team and the brand's editor send a cut to the client straight away, nobody approves first", () => {
+  const brand = { id: "b-q", ownerId: W, editor: { uid: "u-steffi" },
+    members: { "u-steffi": { role: "editor" }, "u-nave": { role: "editor", tim: true }, "u-rina": { role: "viewer", klien: true }, "u-old": { role: "editor", disabled: true } } };
+  assert.equal(editorOn(brand, "u-steffi", isAdminUid), true, "the editor named on the brand, even without the Tim mark");
+  assert.equal(timOn(brand, "u-nave", isAdminUid), true);
+  assert.equal(editorOn(brand, "u-rina", isAdminUid), false, "the client never");
+  assert.equal(editorOn({ ...brand, editor: { uid: "u-old" } }, "u-old", isAdminUid), false, "not a seat that was turned off");
+  assert.equal(editorOn({ ...brand, ownerId: "u-owen" }, "u-steffi", isAdminUid), false, "only on Wepeka's brands");
+  // Acting as Wepeka's desk (teamFirst false): a cut nobody approved goes.
+  const c = { posting: { versions: [{ id: "v3", status: "pending" }] } };
+  assert.equal(sendableCut(c, "v3", { teamFirst: false }).id, "v3");
+  assert.throws(() => sendableCut(c, "v3", { teamFirst: true }), /not-approved|409/);
+});
+
+test("Edit step: a carousel piece takes slides, a reel a video; a slide set uploaded as v3/ reads back as one cut", async () => {
+  const { readPostEntries } = await import("../js/outbox.js");
+  assert.equal(P.takesSlides({ format: "Carousel" }), true);
+  assert.equal(P.takesSlides({ format: "Static Post" }), true);
+  assert.equal(P.takesSlides({ format: "Reels" }), false);
+  assert.equal(P.takesSlides({ format: "Reels", posting: { type: "carousel" } }), true, "its own post type wins over the planned format");
+  assert.equal(P.postTypeOf({}), "reels");
+  // What the upload writes: v1/01.png … and post.json type carousel.
+  const post = readPostEntries("EH-2 2026-12-10 5 salah kaprah", [
+    { kind: "file", name: "post.json" },
+    { kind: "directory", name: "v1", slides: ["01.png", "02.png", "03.png"] },
+    { kind: "directory", name: "v2", slides: ["01.jpg", "02.jpg"] },
+  ], { type: "carousel" });
+  assert.deepEqual(post.versions.map((v) => [v.file, v.kind, v.slides.length]), [["v1", "set", 3], ["v2", "set", 2]]);
 });

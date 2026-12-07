@@ -286,10 +286,11 @@ export async function writeDecisions(key, data, { create = false } = {}) {
 
 // A video dropped into Brandlab (from the calendar or the drawer) goes into
 // the folder too, so the folder stays the one place everything lives.
-export async function addToOutbox({ brandFolder, folder, file, name, manifest }) {
+// sub: a folder inside the post's ("v3" for a carousel's slides).
+export async function addToOutbox({ brandFolder, folder, file, name, manifest, sub = "" }) {
   const brand = await root.getDirectoryHandle(brandFolder, { create: true });
   const dir = await brand.getDirectoryHandle(folder, { create: true });
-  await writeFile(dir, name, file);
+  await writeFile(sub ? await dir.getDirectoryHandle(sub, { create: true }) : dir, name, file);
   if (manifest) await writeFile(dir, "post.json", JSON.stringify(manifest, null, 2));
   return `${brandFolder}/${folder}`;
 }

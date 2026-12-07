@@ -965,6 +965,26 @@ function pickFile(onPick) {
 }
 
 const isVideoFile = (f) => !!f && (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || ""));
+// Slides Instagram takes: JPG, PNG (WebP is turned into JPG by Instagram's
+// own upload, so it goes too). HEIC doesn't show in Chrome: export it first.
+const isSlideFile = (f) => !!f && (/^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name || ""));
+
+// The Edit step's own picker (owner, 2026-12-07: "di edit kenapa gabisa
+// upload carrousel"): a video, or a carousel's slides all at once.
+function pickCut(onPick) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.multiple = true;
+  input.accept = "video/mp4,video/quicktime,video/*,image/jpeg,image/png,image/webp";
+  input.addEventListener("change", () => { if (input.files.length) onPick([...input.files]); });
+  input.click();
+}
+
+// What a piece is posted as: its own choice, else its planned format.
+const TYPE_OF_FORMAT = { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" };
+export const postTypeOf = (c) => postingOf(c).type || TYPE_OF_FORMAT[c?.format] || "reels";
+// A carousel or a photo: its cut is slides, not a video.
+export const takesSlides = (c) => ["carousel", "foto"].includes(postTypeOf(c));
 
 // What the browser can read about the file before anything is sent — and,
 // when asked, a small still of it (a second in) for the Antrean gallery.
@@ -1124,7 +1144,95 @@ async function addCover(contentId, blob, name, repaint) {
   }
 }
 
-async function addVersion(contentId, file, onChange) {
+// A carousel's slides (or one photo) as the next cut, in the order of their
+// file names ("1.png", "2.png" … or Canva's "Judul - 1.png" …). Into the
+// laptop's folder as "v3/01.png, 02.png …" (the same shape the editor's
+// carousels have), else into Drive as "Revisi 2 · 01.png …".
+async function addSlides(contentId, files, onChange) {
+  if (UPLOADS.has(contentId)) { toast(t("post.toast.busy"), "error"); return null; }
+  const c = getContent(contentId);
+  if (!c) return null;
+  const big = files.find((f) => f.size > MAX_BYTES);
+  if (big) { toast(t("post.check.big"), "error"); return null; }
+  const inFolder = handCutToFolder(c);
+  if (inFolder) {
+    if (!(await ensureOutbox()).connected) { toast(t("post.local.needFolder"), "error"); return null; }
+  } else if (!(await checkDrive()).connected) { askConnect(contentId); return null; }
+  const p = postingOf(c);
+  const n = p.versions.length;
+  const was = postTypeOf(c);
+  // Two or more slides, or a piece planned as a carousel: a carousel.
+  const set = files.length > 1 || was === "carousel";
+  const type = set ? "carousel" : "foto";
+  const label = versionLabel({ n });
+  UPLOADS.set(contentId, { label, pct: 0 });
+  tellWatchers(contentId, true);
+  onChange?.();
+  const total = files.reduce((x, f) => x + f.size, 0) || 1;
+  let sent = 0;
+  const say = (f, size) => { const u = UPLOADS.get(contentId); if (u) { u.pct = (sent + f * size) / total; tellWatchers(contentId, false); } };
+  try {
+    let v;
+    let extra = {};
+    if (inFolder) {
+      const key = folderKeyOf(c);
+      const [brandFolder, folder] = key.split("/");
+      const base = `v${n + 1}`;
+      const names = files.map((f, i) => (set ? `${String(i + 1).padStart(2, "0")}.${extOf(f.name)}` : `${base}.${extOf(f.name)}`));
+      for (let i = 0; i < files.length; i++) {
+        const manifest = i === 0 && !p.local ? { code: videoCode(c), title: c.title || "", date: c.scheduleDate || "", time: p.time || "19:00", type, caption: c.caption || "" } : null;
+        await addToOutbox({ brandFolder, folder, sub: set ? base : "", file: files[i], name: names[i], manifest });
+        sent += files[i].size;
+        say(0, 0);
+      }
+      const by = isWepekaDesk() ? {} : { by: currentUid() };
+      v = { id: versionIdOf(set ? base : names[0]), kind: set ? "set" : "image", local: set ? { file: base, slides: names, ...by } : { file: names[0], ...by } };
+      extra = { local: handFolderOf(c, key) };
+    } else {
+      const folderId = await ensureFolders(driveFolderPath(getBrand(c.brandId), c));
+      const out = [];
+      for (let i = 0; i < files.length; i++) {
+        const name = `${label} · ${String(i + 1).padStart(2, "0")}.${extOf(files[i].name)}`;
+        const up = await uploadToDrive(files[i], { name, folderId, onProgress: (f) => say(f, files[i].size) });
+        out.push({ id: up.id, name });
+        sent += files[i].size;
+      }
+      // Wepeka's team uploads into its own Drive: the cut says whose.
+      const mine = !isWepekaDesk() && teamOn(c) ? currentUid() : null;
+      v = { id: `v${Date.now().toString(36)}`, kind: set ? "set" : "image", driveFiles: out, ...(mine ? { driveBy: mine } : {}) };
+    }
+    v = { ...v, n, status: "pending", at: Date.now(), by: "you", name: files[0].name, size: total };
+    // Re-read: notes or a decision may have landed while this uploaded.
+    const fresh = getContent(contentId);
+    const fp = postingOf(fresh);
+    const status = ["idea", "draft", "production", "scheduled"].includes(fresh.status) ? "editing" : fresh.status;
+    updateContent(contentId, {
+      status,
+      ...(was !== type ? { format: FORMAT_OF[type] } : {}),
+      posting: { ...fp, ...extra, type, versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig },
+    });
+    toast(t("post.toast.uploaded", { label }));
+    return v;
+  } catch (e) {
+    console.warn("[posting] slides not saved", e);
+    toast(t("post.toast.uploadFailed"), "error");
+    return null;
+  } finally {
+    UPLOADS.delete(contentId);
+    tellWatchers(contentId, true);
+    onChange?.();
+  }
+}
+
+// A cut added by hand: a video, or (several files, or images) a carousel's
+// slides or a photo.
+async function addVersion(contentId, picked, onChange) {
+  const files = (Array.isArray(picked) ? picked : [picked]).filter(Boolean);
+  const slides = files.filter(isSlideFile).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  const video = files.find(isVideoFile);
+  if (slides.length && (!video || takesSlides(getContent(contentId)))) return addSlides(contentId, slides, onChange);
+  if (!video && files.length) { toast(t("post.toast.notCut"), "error"); return null; }
+  const file = video;
   const problem = fileProblem(file);
   if (problem) { toast(problem, "error"); return null; }
   if (UPLOADS.has(contentId)) { toast(t("post.toast.busy"), "error"); return null; }
@@ -1344,7 +1452,8 @@ function paint(root, contentId, ui, repaint) {
   // from the server: no Drive of one's own needed to watch it.
   const viaKey = !!(v && !local && deskDriveKey(c, v));
   const needSource = !up && !(v && !watchesCut(c, v)) && !viaKey && (local ? OUT.checked && !OUT.connected : DRIVE.checked && !DRIVE.connected);
-  const isVideo = !!v && (!v.local || v.kind === "video");
+  const isVideo = !!v && (v.kind || "video") === "video";
+  const slidesHere = takesSlides(c);
   if (!isVideo) ui.compare = false;
   const code = videoCode(c);
   const ed = editorChip(c);
@@ -1387,9 +1496,9 @@ function paint(root, contentId, ui, repaint) {
       ` : up ? progressHTML(up) : `
         <div class="pst-empty">
           <span class="pst-empty-art">${icon("upload", { size: 26 })}</span>
-          <b>${t("post.empty.title")}</b>
-          <span>${t(isTouch() ? "post.empty.bodyPhone" : "post.empty.body")}</span>
-          <button type="button" class="cl-cta pst-cta" id="pst-add"><span>${t("post.empty.pick")}</span><span class="cl-cta-dot">${icon("upload", { size: 16 })}</span></button>
+          <b>${t(slidesHere ? "post.empty.titleSlides" : "post.empty.title")}</b>
+          <span>${t(slidesHere ? (isTouch() ? "post.empty.bodySlidesPhone" : "post.empty.bodySlides") : isTouch() ? "post.empty.bodyPhone" : "post.empty.body")}</span>
+          <button type="button" class="cl-cta pst-cta" id="pst-add"><span>${t(slidesHere ? "post.empty.pickSlides" : "post.empty.pick")}</span><span class="cl-cta-dot">${icon("upload", { size: 16 })}</span></button>
         </div>`}
     </section>
 
@@ -2304,8 +2413,9 @@ function clientHTML(c, p, v, key) {
   // dulu videonya"); Wepeka's desk keeps sending drafts from the Mac — and
   // a cut made on its editor's laptop from that copy.
   const fromDrive = (!isWepekaDesk() || !local) && !!(v.drive?.id || v.driveFiles?.length);
-  // Wepeka's team sends drafts too, as Wepeka's account does.
-  const teamOk = teamOn(c) || v.status === "approved";
+  // Wepeka's team and the brand's editor send drafts too, as Wepeka's
+  // account does: nobody has to approve first (owner, 2026-12-07).
+  const teamOk = teamOn(c) || deskOn(c) || v.status === "approved";
   const canSend = (local || fromDrive) && teamOk && drive.tone === "on" && !["scheduled", "published"].includes(key);
   let line;
   if (!cl || !sent) line = t("post.client.intro");
@@ -2347,7 +2457,7 @@ async function sendCut(contentId, versionId, repaint) {
   const here = !!(v?.local && p.local?.key && OUT.connected && holdsHere(c, v));
   const fromDrive = (!isWepekaDesk() || !here) && !!(v?.drive?.id || v?.driveFiles?.length);
   if (!fromDrive && !here) { toast(t("post.client.needFolder"), "error"); return; }
-  if (!teamOn(c) && v.status !== "approved") { toast(t("post.client.needApproval"), "error"); return; }
+  if (!teamOn(c) && !deskOn(c) && v.status !== "approved") { toast(t("post.client.needApproval"), "error"); return; }
   if (clientDriveLine(getBrand(c.brandId)).tone !== "on") { toast(t("post.client.driveOff"), "error"); return; }
   // The brand keeps Wepeka's code letters, so its client reads the same codes.
   const brand = getBrand(c.brandId);
@@ -2673,7 +2783,7 @@ function wire(root, contentId, ui, repaint) {
   }
   qs("#pst-compare", root)?.addEventListener("click", () => { ui.compare = !ui.compare; paint(root, contentId, ui, repaint); });
   // The drawer follows the upload through its watcher (openPosting).
-  qs("#pst-add", root)?.addEventListener("click", () => pickFile((f) => addVersion(contentId, f, ui.onChange)));
+  qs("#pst-add", root)?.addEventListener("click", () => pickCut((files) => addVersion(contentId, files, ui.onChange)));
 
   // Drop a new version anywhere on the video block.
   const drop = qs("#pst-drop", root);
@@ -2681,10 +2791,10 @@ function wire(root, contentId, ui, repaint) {
   drop?.addEventListener("dragleave", (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("is-over"); });
   drop?.addEventListener("drop", (e) => {
     drop.classList.remove("is-over");
-    const f = [...(e.dataTransfer?.files || [])][0];
-    if (!f) return;
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
     e.preventDefault();
-    addVersion(contentId, f, ui.onChange);
+    addVersion(contentId, files, ui.onChange);
   });
 
   // Approving a version makes it the one that gets posted.

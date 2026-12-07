@@ -8,7 +8,7 @@
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
-import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, timOn, clientFolderPatch, sendableCut, fail } from "../_review.js";
+import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, timOn, editorOn, clientFolderPatch, sendableCut, fail } from "../_review.js";
 import { isReadOnlyAccount } from "../_aiQuota.js";
 import { driveConfigured, refreshAccess } from "../_drive.js";
 import { pieceFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
@@ -174,8 +174,9 @@ async function forOwner(action, req, db, uid) {
   if (!piece) throw fail(404, "content");
   const brand = await readDoc(db, `brands/${piece.brandId}`);
   if (!brand) throw fail(404, "brand");
-  // Wepeka's team (Tim Wepeka) acts on Wepeka's pieces as Wepeka's desk.
-  const team = timOn(brand, uid, isAdminUid);
+  // Wepeka's team (Tim Wepeka) and the brand's named editor act on Wepeka's
+  // pieces as Wepeka's desk: their cuts go to the client without approval.
+  const team = timOn(brand, uid, isAdminUid) || editorOn(brand, uid, isAdminUid);
   const owner = team ? brand.ownerId : uid;
   const c = ownPiece(piece, owner);
   // Every owner since 2026-11-24 (Wepeka's desk before): an account still
