@@ -108,13 +108,17 @@ const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reje
 
 // Lets queued writes reach the server before the person signs out (a sign
 // out switches the SDK to another user's write queue). Offline it gives up
-// after `ms` instead of holding the logout hostage.
+// after `ms` instead of holding the logout hostage. True once every change
+// made here is on the server; false if they're still waiting after `ms`
+// (Kirim ke klien asks first: the server can only send a cut it has).
 export async function flushPendingWrites(ms = 3000) {
-  if (!db) return; // Firestore never loaded on this page: nothing queued
+  if (!db) return true; // Firestore never loaded on this page: nothing queued
   try {
     await withTimeout(sdk.waitForPendingWrites(db), ms);
+    return true;
   } catch {
     /* offline or slow: nothing more to do here */
+    return false;
   }
 }
 

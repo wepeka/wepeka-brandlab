@@ -34,6 +34,7 @@ import { ensureCodes, videoCode, codedPiece, trialFields, nextTrialLetter, brand
 import { outboxFile } from "./outbox.js";
 import { syncFootageToMac, macName, wantsMac, wishMac, freshLook } from "./footage-mac.js";
 import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey, editorViewKey } from "./review-share.js";
+import { flushPendingWrites } from "./firebase.js";
 import { postToInstagram, shareToFacebook, cancelInstagramPost } from "./ig-post.js";
 import { icon } from "./icons.js";
 import { qs, qsa, toast, escapeHtml, openMenu, closeMenu, resizeImageFile } from "./dom.js";
@@ -2450,6 +2451,19 @@ async function posterBlob(p, v) {
   }
 }
 
+// How long "Kirim ke klien" waits for this browser's own saves to reach the
+// server before it says so instead of sending.
+const UNSAVED_WAIT = 15000;
+// The server answered that it has no such cut (or piece), before anything
+// went to the client's Drive: what a save that never left this browser looks like.
+export const notOnServer = (e) => e?.action === "upload" && e.status === 404 && ["version", "content"].includes(e.code);
+// What the person reads when a send fails.
+export function sendFailureKey(e) {
+  if (e?.code === "unsaved") return "post.client.unsaved";
+  if (notOnServer(e)) return "post.client.missing";
+  return { setup: "post.client.setup", "drive-off": "post.client.driveOff", "drive-full": "post.client.driveFull" }[e?.code] || (e?.status === 503 ? "post.client.setup" : "post.client.failed");
+}
+
 async function sendCut(contentId, versionId, repaint) {
   const c = getContent(contentId);
   const p = postingOf(c);
@@ -2465,6 +2479,11 @@ async function sendCut(contentId, versionId, repaint) {
   SENDING.set(contentId, { pct: 0 });
   repaint();
   try {
+    // The server sends only a cut it has. One just added on this laptop may
+    // still be waiting in this browser's queue (2026-12-10, CS-DES26-09: the
+    // editor's cut showed here, the server had no version, four "Gagal
+    // mengirim" in a row): let it get there first.
+    if (!(await flushPendingWrites(UNSAVED_WAIT))) throw Object.assign(new Error("unsaved"), { code: "unsaved" });
     let files;
     let poster = null;
     if (fromDrive) {
@@ -2480,7 +2499,7 @@ async function sendCut(contentId, versionId, repaint) {
       files = await Promise.all(names.map((n) => outboxFile(p.local.key, n)));
       poster = v.kind === "set" ? null : await posterBlob(p, v);
     }
-    await sendToClient({
+    const send = () => sendToClient({
       contentId, versionId, kind: v.kind || "video", code: videoCode(c), files, poster,
       onProgress: (f) => {
         const s = SENDING.get(contentId);
@@ -2490,10 +2509,23 @@ async function sendCut(contentId, versionId, repaint) {
         if (num) num.textContent = `${Math.round(f * 100)}%`;
       },
     });
+    try {
+      await send();
+    } catch (e) {
+      // The server still doesn't know this cut: the save from here never got
+      // there. Save the piece's cuts once more, let it arrive, try again.
+      // Only on the first step, before anything went to the client's Drive.
+      if (!notOnServer(e)) throw e;
+      const fresh = getContent(contentId);
+      if (!postingOf(fresh).versions.some((x) => x.id === versionId)) throw e;
+      updateContent(contentId, { posting: postingOf(fresh) });
+      if (!(await flushPendingWrites(UNSAVED_WAIT))) throw Object.assign(new Error("unsaved"), { code: "unsaved" });
+      await send();
+    }
     toast(t("post.client.sent", { label: versionLabel(v) }));
   } catch (e) {
     console.warn("[posting] send to client failed", e);
-    const msg = { setup: "post.client.setup", "drive-off": "post.client.driveOff", "drive-full": "post.client.driveFull" }[e.code] || (e.status === 503 ? "post.client.setup" : "post.client.failed");
+    const msg = sendFailureKey(e);
     toast(t(msg), "error");
   } finally {
     SENDING.delete(contentId);

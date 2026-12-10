@@ -311,6 +311,8 @@ export default {
   "post.client.sent": { en: "{label} is in the client's Drive and their queue.", id: "{label} sudah masuk Drive dan antrean klien." },
   "post.client.setup": { en: "Google Drive isn't set up on the server yet.", id: "Google Drive belum disiapkan di server." },
   "post.client.failed": { en: "Couldn't send it to the client. Try again.", id: "Gagal mengirim ke klien. Coba lagi." },
+  "post.client.unsaved": { en: "This video hasn't reached Brandlab's server from this laptop yet, so it can't be sent. Close any other Brandlab tabs, reload this page, then send again.", id: "Video ini belum sampai ke server Brandlab dari laptop ini, jadi belum bisa dikirim. Tutup tab Brandlab yang lain, muat ulang halaman ini, lalu kirim lagi." },
+  "post.client.missing": { en: "This video isn't saved in Brandlab yet, so it can't be sent. Reload the page and send again. If it still fails, tell the Brandlab team.", id: "Video ini belum tersimpan di Brandlab, jadi belum bisa dikirim. Muat ulang halaman lalu kirim lagi. Kalau masih gagal, kabari tim Brandlab." },
   "post.client.needLink": { en: "Add the Reels link so the client sees the post in their queue.", id: "Isi link Reels-nya supaya klien melihat postingannya di antrean mereka." },
   "post.ig.linkLabel": { en: "Reels link on Instagram (optional)", id: "Link Reels di Instagram (opsional)" },
   "post.ig.linkSave": { en: "Save link", id: "Simpan link" },

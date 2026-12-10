@@ -22,6 +22,9 @@ async function call(action, body) {
     const e = new Error(json.error || "server");
     e.code = json.error || "server";
     e.status = res.status;
+    // Which step said no: "upload" comes before anything reaches the
+    // client's Drive, so that one is safe to try again.
+    e.action = action;
     throw e;
   }
   return json;

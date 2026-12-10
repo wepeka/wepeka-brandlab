@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postingState, formatIssues, driveFolderPath, driveFileName, cleanName, readsFromMac, phoneCopyWanted, coverThumbWanted, workerOf } from "../js/posting.js";
+import { postingState, formatIssues, driveFolderPath, driveFileName, cleanName, readsFromMac, phoneCopyWanted, coverThumbWanted, workerOf, notOnServer, sendFailureKey } from "../js/posting.js";
+import { flushPendingWrites, loadFirestore } from "../js/firebase.js";
 
 const v = (id, status, extra = {}) => ({ id, n: 0, status, w: 540, h: 960, dur: 10, size: 1e6, type: "video/mp4", ...extra });
 
@@ -288,4 +289,25 @@ test("a piece's video work stays with the laptop that has its folder (2026-12-06
   assert.equal(workerOf({ brandId: "x", posting: { local: { key: "K/KP-1", by: "u-steffi" } } }), "u-steffi");
   assert.equal(workerOf({ brandId: "x", posting: { local: { key: "K/KP-1" } } }), null, "a folder from before = Wepeka's Mac");
   assert.equal(workerOf({ brandId: "x", posting: {} }), null, "no folder, no editor on the brand = Wepeka");
+});
+
+test("Kirim ke klien says why it failed: a cut the server doesn't have yet is not 'try again' (2026-12-10)", () => {
+  const err = (action, status, code) => Object.assign(new Error(code), { action, status, code });
+  // CS-DES26-09: the editor's cut showed on the laptop, the server had no such version
+  assert.equal(notOnServer(err("upload", 404, "version")), true);
+  assert.equal(notOnServer(err("upload", 404, "content")), true);
+  assert.equal(notOnServer(err("send", 404, "version")), false, "after the Drive upload: never sent twice");
+  assert.equal(notOnServer(err("upload", 409, "drive-off")), false);
+  assert.equal(sendFailureKey({ code: "unsaved" }), "post.client.unsaved");
+  assert.equal(sendFailureKey(err("upload", 404, "version")), "post.client.missing");
+  assert.equal(sendFailureKey(err("upload", 409, "drive-off")), "post.client.driveOff");
+  assert.equal(sendFailureKey(err("upload", 503, "server")), "post.client.setup");
+  assert.equal(sendFailureKey(err("upload", 500, "server")), "post.client.failed");
+  assert.equal(sendFailureKey(new Error("network")), "post.client.failed");
+});
+
+test("this browser's saves report whether they reached the server", async () => {
+  assert.equal(await flushPendingWrites(50), true, "Firestore not loaded: nothing waiting");
+  await loadFirestore();
+  assert.equal(await flushPendingWrites(50), true);
 });
