@@ -1113,7 +1113,7 @@ async function addLocalVersion(contentId, file, onChange) {
     const fp = postingOf(fresh);
     const v = { id: versionIdOf(name), n: fp.versions.length, status: "pending", at: Date.now(), by: "you", kind: "video", local: { file: name, ...(isWepekaDesk() ? {} : { by: currentUid() }) }, ...meta, name: file.name, size: file.size, type: file.type };
     const status = ["idea", "draft", "production", "scheduled"].includes(fresh.status) ? "editing" : fresh.status;
-    updateContent(contentId, { status, posting: { ...fp, local, type: fp.type || "reels", versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig } });
+    updateContent(contentId, { status, posting: { ...fp, local, type: fp.type || "reels", versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : (fp.ig ?? null) } });
     toast(t("post.toast.uploaded", { label }));
     return v;
   } catch (e) {
@@ -1210,7 +1210,7 @@ async function addSlides(contentId, files, onChange) {
     updateContent(contentId, {
       status,
       ...(was !== type ? { format: FORMAT_OF[type] } : {}),
-      posting: { ...fp, ...extra, type, versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : fp.ig },
+      posting: { ...fp, ...extra, type, versions: [...fp.versions, v], ig: fp.ig?.state === "scheduled" ? null : (fp.ig ?? null) },
     });
     toast(t("post.toast.uploaded", { label }));
     return v;
@@ -1267,7 +1267,7 @@ async function addVersion(contentId, picked, onChange) {
     // step), and a new version always waits for a fresh look — a slot
     // already booked on Instagram is let go until it's approved again.
     const status = ["idea", "draft", "production", "scheduled"].includes(fresh.status) ? "editing" : fresh.status;
-    updateContent(contentId, { status, posting: { ...p, versions: [...p.versions, v], ig: p.ig?.state === "scheduled" ? null : p.ig } });
+    updateContent(contentId, { status, posting: { ...p, versions: [...p.versions, v], ig: p.ig?.state === "scheduled" ? null : (p.ig ?? null) } });
     toast(t("post.toast.uploaded", { label }));
     return v;
   } catch (e) {

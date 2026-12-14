@@ -311,3 +311,13 @@ test("this browser's saves report whether they reached the server", async () => 
   await loadFirestore();
   assert.equal(await flushPendingWrites(50), true);
 });
+
+test("a first cut on a fresh piece saves to the server: its Instagram slot is null, never undefined (2026-12-14)", async () => {
+  // Firestore refuses a whole write that holds an undefined field, so the
+  // first video on a new piece (no posting.ig yet) stayed on this screen only.
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../js/posting.js", import.meta.url), "utf8");
+  const slots = src.match(/ig: \w+\.ig\?\.state === "scheduled" \? null : [^,}]+/g) || [];
+  assert.equal(slots.length, 3, "the three places that add a cut");
+  for (const s of slots) assert.match(s, /\?\? null\)\s*$/, s);
+});
