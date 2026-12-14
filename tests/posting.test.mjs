@@ -321,3 +321,12 @@ test("a first cut on a fresh piece saves to the server: its Instagram slot is nu
   assert.equal(slots.length, 3, "the three places that add a cut");
   for (const s of slots) assert.match(s, /\?\? null\)\s*$/, s);
 });
+
+test("Post now's bar moves while the cut comes down from Drive, not only while it goes up (2026-12-14)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../js/posting.js", import.meta.url), "utf8");
+  assert.match(src, /async function cutFiles\(c, v, onProgress\)/);
+  assert.match(src, /driveVideoURL\(f\.id, \{ key: deskDriveKey\(c, v\), onProgress/);
+  const calls = src.match(/await cutFiles\(cur, v, \(f\) => \{ got = 0\.5; showPct\(f \/ 2\); \}\)/g) || [];
+  assert.equal(calls.length, 2, "Instagram and Facebook-only both show the Drive copy");
+});

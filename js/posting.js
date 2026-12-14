@@ -2646,7 +2646,11 @@ function postHTML(c, p, key, handle, posting = null) {
 // (Wepeka's desk) or from the owner's Google Drive — the cover then is the
 // piece's own thumbnail from Creator, when it's a JPEG (Instagram takes
 // only that).
-async function cutFiles(c, v) {
+// onProgress: how far the copy from Drive is (0–1). A 100 MB cut takes
+// minutes on a home line, and the bar sat at 0% the whole time (owner,
+// 2026-12-14: "ga jalan loading barnya"). Nothing is reported for the Mac
+// folder or a cut this tab already holds: those are there at once.
+async function cutFiles(c, v, onProgress) {
   const cp = postingOf(c);
   const isReel = (cp.type || "reels") === "reels" && (v.kind || "video") === "video";
   if (readsFromMac(v, OUT.connected, c)) {
@@ -2656,8 +2660,11 @@ async function cutFiles(c, v) {
     return { files, cover };
   }
   const files = [];
-  for (const f of ownFiles(c, v)) {
-    const blob = await (await fetch(await driveVideoURL(f.id, { key: deskDriveKey(c, v) }))).blob();
+  const own = ownFiles(c, v);
+  for (let i = 0; i < own.length; i++) {
+    const f = own[i];
+    const url = await driveVideoURL(f.id, { key: deskDriveKey(c, v), onProgress: onProgress && ((x) => onProgress((i + x) / own.length)) });
+    const blob = await (await fetch(url)).blob();
     files.push(new File([blob], f.name, { type: blob.type || "" }));
   }
   let cover = null;
@@ -2674,6 +2681,15 @@ async function cutFiles(c, v) {
 
 function wire(root, contentId, ui, repaint) {
   const c = getContent(contentId);
+  // The bar while a cut goes to Instagram/Facebook (0–1).
+  const showPct = (f) => {
+    const s = POSTING.get(contentId);
+    if (s) s.pct = f;
+    const fill = document.getElementById("pst-ig-fill");
+    const num = document.getElementById("pst-ig-pct");
+    if (fill) fill.style.width = `${Math.round(f * 100)}%`;
+    if (num) num.textContent = `${Math.round(f * 100)}%`;
+  };
   const p = postingOf(c);
   const save = (patch) => updateContent(contentId, { posting: { ...postingOf(getContent(contentId)), ...patch } });
   const setV = (fn) => save({ versions: postingOf(getContent(contentId)).versions.map((x) => (x.id === ui.vid ? fn(x) : x)) });
@@ -2986,17 +3002,12 @@ function wire(root, contentId, ui, repaint) {
     POSTING.set(contentId, { pct: 0 });
     repaint();
     try {
-      const { files, cover } = await cutFiles(cur, v);
+      // The copy from Drive fills the first half of the bar, sending it the rest.
+      let got = 0;
+      const { files, cover } = await cutFiles(cur, v, (f) => { got = 0.5; showPct(f / 2); });
       const r = await postToInstagram({
         contentId, kind: v.kind || "video", files, cover, at, facebook,
-        onProgress: (f) => {
-          const s = POSTING.get(contentId);
-          if (s) s.pct = f;
-          const fill = document.getElementById("pst-ig-fill");
-          const num = document.getElementById("pst-ig-pct");
-          if (fill) fill.style.width = `${Math.round(f * 100)}%`;
-          if (num) num.textContent = `${Math.round(f * 100)}%`;
-        },
+        onProgress: (f) => showPct(got + f * (1 - got)),
       });
       if (r.state === "done") toast(t("post.toast.igPosted"));
       else if (r.state === "failed") toast(r.error || t("post.ig.err.server"), "error");
@@ -3028,17 +3039,12 @@ function wire(root, contentId, ui, repaint) {
     POSTING.set(contentId, { pct: 0, fb: true });
     repaint();
     try {
-      const { files, cover } = await cutFiles(cur, v);
+      // The copy from Drive fills the first half of the bar, sending it the rest.
+      let got = 0;
+      const { files, cover } = await cutFiles(cur, v, (f) => { got = 0.5; showPct(f / 2); });
       const r = await shareToFacebook({
         contentId, kind: v.kind || "video", files, cover,
-        onProgress: (f) => {
-          const s = POSTING.get(contentId);
-          if (s) s.pct = f;
-          const fill = document.getElementById("pst-ig-fill");
-          const num = document.getElementById("pst-ig-pct");
-          if (fill) fill.style.width = `${Math.round(f * 100)}%`;
-          if (num) num.textContent = `${Math.round(f * 100)}%`;
-        },
+        onProgress: (f) => showPct(got + f * (1 - got)),
       });
       if (r.fb?.state === "failed") toast(r.fb.error || t("post.ig.err.server"), "error");
       else toast(t("post.toast.fbSent"));
