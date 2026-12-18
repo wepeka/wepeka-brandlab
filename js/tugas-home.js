@@ -10,7 +10,7 @@
 // that step in Creator.
 import { getBrand, updateBrand, isOwnBrand } from "./store.js";
 import { isAdmin } from "./account.js";
-import { checklistOf, teamChecklist, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
+import { checklistOf, teamChecklist, soloUsual, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
 import { brandHasTeam, myUid, teamOf, nameOf, personDotHTML } from "./tugas-ui.js";
 import { createArtSVG } from "./create-art.js";
 import { videoCode } from "./video-codes.js";
@@ -58,7 +58,8 @@ const pieceName = (c) => [videoCode(c), c.title || t("common.untitled")].filter(
 // block opens on it; a member's always does, the owner's while something is
 // still to do, until they pick the other tab.
 export function tugasHome(brand, content) {
-  if (!brand || !brandHasTeam(brand.id)) return null;
+  if (!brand) return null;
+  if (!brandHasTeam(brand.id)) return soloHome(brand, content);
   const usual = usualOf(brand);
   const owner = isOwnBrand(brand);
   const todos = brand.todos || {};
@@ -69,13 +70,31 @@ export function tugasHome(brand, content) {
   return { ...list, footage: footageOn(brand), usual, owner, open, show: !owner || tab === "tugas" };
 }
 
+// Someone who works alone (owner, 2026-12-18: "buat tugas ada di semua
+// akun"): the block stays on the step of the day, and a second tab has what
+// they dated and their own to-dos. No names on it: it's all theirs.
+function soloHome(brand, content) {
+  if (!isOwnBrand(brand)) return null;
+  const me = myUid();
+  const usual = soloUsual(me);
+  const dated = (content || []).filter((c) => c.scheduleDate);
+  const all = teamChecklist(me, [], dated, brand.todos || {}, { usual });
+  const rows = all.rows.map(({ who, ...r }) => r);
+  if (!rows.length) return null;
+  const open = rows.filter((r) => !r.done).length;
+  return { rows, first: rows.find((r) => r.turn) || null, done: all.done, total: rows.length, footage: false, usual, owner: true, solo: true, open, show: TAB.get(brand.id) === "tugas" };
+}
+
 // The owner's two tabs, where the block's pills stand.
 export function homeTabsHTML(k, todayLabel) {
   const tab = (key, label, n = 0) => {
     const on = (key === "tugas") === k.show;
     return `<button type="button" class="lh-pill lh-tab${on ? " is-strong" : ""}" data-home-tab="${key}" aria-pressed="${on}">${esc(label)}${n ? ` <b>${n}</b>` : ""}</button>`;
   };
-  return tab("tugas", t("tg.home.pillTeam"), k.open) + tab("today", todayLabel);
+  const tugas = tab("tugas", t(k.solo ? "tg.home.pill" : "tg.home.pillTeam"), k.open);
+  const today = tab("today", todayLabel);
+  // Whichever the block opens on stands first.
+  return k.solo ? today + tugas : tugas + today;
 }
 
 function doneNote(r) {
@@ -143,7 +162,8 @@ function leadRows(rows) {
 
 export function tugasHomeHTML(brandId, k, { todayLabel = "" } = {}) {
   const first = k.first;
-  const since = seenBefore(brandId);
+  // Nothing is news to someone who gives themselves the work.
+  const since = k.solo ? Infinity : seenBefore(brandId);
   let title, why, cta = null;
   if (first?.kind === "piece") {
     const c = first.c;
@@ -181,7 +201,7 @@ export function tugasHomeHTML(brandId, k, { todayLabel = "" } = {}) {
       </div>
       <h2>${esc(title)}</h2>
       <p class="lh-today-why">${esc(why)}</p>
-      <ul class="lh-check" aria-label="${esc(t(k.owner ? "tg.home.pillTeam" : "tg.home.pill"))}">${leadRows(rows).map(({ r, lead }) => rowHTML(r, k.footage, since, lead, k.usual, brandId)).join("")}</ul>
+      <ul class="lh-check" aria-label="${esc(t(k.owner && !k.solo ? "tg.home.pillTeam" : "tg.home.pill"))}">${leadRows(rows).map(({ r, lead }) => rowHTML(r, k.footage, since, lead, k.usual, brandId)).join("")}</ul>
       ${k.rows.length > SHOWN ? `<button type="button" class="lh-more" data-home-more aria-expanded="${open}">${esc(open ? t("tg.home.less") : t("tg.home.more", { n: k.rows.length }))}${icon("chevronDown", { size: 14 })}</button>` : ""}
       <div class="lh-today-actions">
         ${cta ? `<button type="button" class="lh-cta" data-go-piece="${esc(cta.piece)}" data-go-step="${cta.step}">${esc(cta.label)}${arrow}</button>` : `<a class="lh-cta" href="${all}">${esc(t("tg.home.all"))}${arrow}</a>`}

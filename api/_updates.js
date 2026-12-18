@@ -29,6 +29,27 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-18-tugas-semua-akun",
+    kind: "feature",
+    title: "Tugas sekarang ada di semua akun",
+    body: "Kerja sendiri juga bisa pakai **Tugas**. Semua konten yang perlu kamu kerjakan terkumpul di satu daftar, dari tanggal yang paling dekat, jadi kamu tahu mana yang harus dikerjakan dulu.\n\n- Tiap konten menunjukkan langkah berikutnya: naskah, syuting, edit, atau upload\n- Konten yang telat ada paling atas\n- Kerjaan di luar konten, misalnya beli lampu, bisa ditambah sendiri\n- Di Beranda ada tab **Tugasmu** di sebelah langkah hari ini\n- Mengajak tim? Daftarnya otomatis jadi **Tugas Tim** dan kontennya bisa dibagi per orang",
+    steps: [
+      "Buka **Create**, lalu pilih **Tugas**.",
+      "Lihat **Kerjakan sekarang**. Klik kontennya untuk membaca isinya, lalu tekan **Buka di Creator** untuk mengerjakannya.",
+      "Tekan **Tambah tugas** untuk kerjaan di luar konten. Isi tanggalnya kalau ada tenggat.",
+      "Centang tugas itu kalau sudah beres. Konten pindah sendiri begitu tahapnya selesai.",
+      "Buka **Beranda** dan tekan **Tugasmu** untuk melihat daftar yang sama.",
+      "Mau dikerjakan bareng? Tekan **Undang tim** di bawah daftar.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-18/tugas-sendiri.jpg", caption: "Daftar kerjaanmu, dari tanggal yang paling dekat." },
+      { src: "/assets/announcements/2026-12-18/tugas-sendiri-beranda.jpg", caption: "Tab Tugasmu di Beranda, di sebelah langkah hari ini." },
+      { src: "/assets/announcements/2026-12-18/tugas-sendiri-hp.jpg", caption: "Daftar yang sama di HP." },
+    ],
+    link: "#/go/content/tugas",
+    linkLabel: "Buka Tugas",
+  },
+  {
     id: "2026-12-18-tugas-widget",
     kind: "feature",
     title: "Tugas Tim: lihat isi kontennya dulu, baru pilih orangnya",
@@ -56,7 +77,7 @@ export const UPDATES = [
     title: "Tugas Tim: siapa mengerjakan apa, langsung kelihatan",
     body: "Sekarang kamu bisa membagi kerjaan konten ke anggota tim. Tiap konten punya 4 bagian: **Naskah**, **Syuting**, **Edit**, dan **Upload**. Begitu satu bagian selesai, konten itu pindah sendiri ke orang berikutnya.\n\n- Atur sekali siapa yang biasanya mengerjakan tiap bagian, semua konten langsung ikut\n- Titip catatan per bagian, misalnya jam dan angle untuk take\n- Anggota tim melihat daftar tugasnya di Beranda, dan tercentang sendiri saat videonya masuk atau posting-nya dijadwalkan\n- Semua orang tetap bisa melihat semua konten",
     steps: [
-      "Buka **Create**, lalu pilih **Tugas**. Kartu ini muncul di brand yang sudah punya anggota tim.",
+      "Buka **Create**, lalu pilih **Tugas**. Belum punya anggota tim? Tekan **Undang tim** di bawah daftarnya dulu.",
       "Di kotak **Biasanya dikerjakan oleh**, tekan **Atur**, pilih orang untuk tiap bagian, lalu **Simpan**.",
       "Ada konten yang dikerjakan orang lain? Centang kontennya, tekan **Tugaskan**, lalu ganti orangnya.",
       "Tekan **Tambah catatan** kalau ada pesan untuk orang itu.",

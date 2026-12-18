@@ -2,7 +2,7 @@
 // is, the to-dos, and the search box's matching (js/search-text.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignOf, ownAssignOf, assignPatch, assignChanged, notesOf, assignedAt, standing, tugasOf, newTodo, pruneTodos, peopleOf, hasTeam, isMine, todosFor, rowDone, currentPart, checklistOf, teamChecklist, reopenStatus, weekStart, groupByPeriod, usualOf, usualPatch, isUsual, NONE } from "../js/tugas.js";
+import { assignOf, ownAssignOf, assignPatch, assignChanged, notesOf, assignedAt, standing, tugasOf, newTodo, pruneTodos, peopleOf, hasTeam, isMine, todosFor, rowDone, currentPart, checklistOf, teamChecklist, soloUsual, soloTugas, reopenStatus, weekStart, groupByPeriod, usualOf, usualPatch, isUsual, NONE } from "../js/tugas.js";
 import { matchesQuery, normText } from "../js/search-text.js";
 
 const NOW = Date.UTC(2026, 11, 14, 5);
@@ -268,4 +268,30 @@ test("teamChecklist: the owner sees their own turn first, then everyone's, with 
   // q3 (and q1, q2) only have win as the usual person on Upload: not listed before his turn.
   assert.deepEqual(k.rows.map((r) => `${r.key}${r.done ? "✓" : ""}${r.turn ? "*" : ""}`), ["win/q2:edit*", "dessy/q1:shoot*", "win/q1:edit", "rina/q2:shoot✓"]);
   assert.equal(k.first.key, "win/q2:edit");
+});
+
+test("soloTugas: on a brand with nobody else, every open piece is theirs, undated ones apart", () => {
+  const list = [
+    piece("late", "editing", {}, { scheduleDate: "2026-12-10" }),
+    piece("next", "draft", { syuting: "left-the-team", edit: NONE }, { scheduleDate: "2026-12-20" }),
+    piece("bank", "idea"),
+    piece("out", "published", {}, { publishedDate: "2026-12-12" }),
+    piece("old", "published", {}, { publishedDate: "2026-11-01" }),
+    piece("gone", "draft", {}, { scheduleDate: "2026-12-15", deletedAt: NOW }),
+  ];
+  const todos = { t1: newTodo({ id: "t1", text: "Beli lampu", uid: "win", due: "2026-12-15", at: NOW }) };
+  const g = soloTugas("win", list, todos, { now: NOW });
+  assert.deepEqual(g.now.map((e) => e.todo?.id || e.c.id), ["late", "t1", "next"]);
+  assert.deepEqual(g.undated.map((e) => e.c.id), ["bank"]);
+  assert.deepEqual(g.done.map((e) => e.c.id), ["out"]);
+  assert.deepEqual(soloTugas("win", [], {}, { now: NOW }), { now: [], undated: [], done: [] });
+  // One row per piece on Beranda: the step it's at.
+  const k = teamChecklist("win", [], list.slice(0, 2), todos, { now: NOW, usual: soloUsual("win") });
+  assert.deepEqual(k.rows.map((r) => r.key), ["win/late:edit", "win/t:t1", "win/next:script"]);
+});
+
+test("a team brand's lists don't change: nobody is put on a piece by themselves", () => {
+  const brand = { ownerId: "win", members: { dessy: { name: "Dessy" } } };
+  assert.equal(usualOf(brand).solo, undefined);
+  assert.equal(tugasOf("win", [piece("a", "draft", {}, { scheduleDate: "2026-12-20" })], {}, { now: NOW, usual: usualOf(brand) }).now.length, 0);
 });

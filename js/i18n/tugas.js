@@ -37,7 +37,16 @@ export default {
   "tg.tab": { en: "Tasks", id: "Tugas" },
   "tg.title": { en: "Team tasks", id: "Tugas Tim" },
   "tg.lead": { en: "Who does what. A piece moves to the next person by itself when a part is done.", id: "Siapa mengerjakan apa. Konten pindah sendiri ke orang berikutnya begitu satu bagian selesai." },
-  "tg.leadSolo": { en: "Invite your team, then put each person on the pieces they work on. Everyone still sees all the content.", id: "Undang timmu, lalu tugaskan tiap orang ke konten yang dia kerjakan. Semua orang tetap bisa lihat semua konten." },
+  // On a brand with nobody else on it: the person's own list.
+  "tg.titleSolo": { en: "Tasks", id: "Tugas" },
+  "tg.leadSolo": { en: "Everything you need to do on this brand, the nearest date first.", id: "Semua yang perlu kamu kerjakan di brand ini, dari tanggal yang paling dekat." },
+  "tg.solo.empty": { en: "Nothing to do yet. Make a piece of content, or add a task.", id: "Belum ada tugas. Buat konten baru, atau tambah tugas lain." },
+  "tg.solo.emptyDated": { en: "Nothing with a date. Give a piece a date and it shows up here.", id: "Belum ada yang bertanggal. Beri tanggal di kontenmu, nanti muncul di sini." },
+  "tg.solo.undated": { en: "No date yet", id: "Belum ada tanggalnya" },
+  "tg.solo.step": { en: "{part}: {what}", id: "{part}: {what}" },
+  "tg.solo.more": { en: "Show all ({n})", id: "Tampilkan semua ({n})" },
+  "tg.solo.invite.title": { en: "Working with other people?", id: "Dikerjakan bareng orang lain?" },
+  "tg.solo.invite.body": { en: "Invite them, then pick who writes, shoots, edits and posts each piece.", id: "Undang mereka, lalu pilih siapa yang menulis, syuting, edit, dan upload tiap konten." },
   "tg.inviteCta": { en: "Invite team", id: "Undang tim" },
   "tg.peopleLabel": { en: "Whose list", id: "Daftar siapa" },
   "tg.g.now": { en: "To do now", id: "Kerjakan sekarang" },
@@ -81,6 +90,9 @@ export default {
   "cl.cat.tugas.sub": { en: "Who does what", id: "Siapa mengerjakan apa" },
   "tg.card.mine": { en: "{n} for you now", id: "{n} giliranmu" },
   "tg.card.team": { en: "{n} to do in the team", id: "{n} dikerjakan tim" },
+  "cl.cat.tugas.subSolo": { en: "What you need to do", id: "Yang perlu kamu kerjakan" },
+  "tg.card.solo": { en: "{n} to do", id: "{n} perlu dikerjakan" },
+  "tg.card.late": { en: "{n} late", id: "{n} telat" },
   "tg.card.none": { en: "No tasks yet", id: "Belum ada tugas" },
 
   // The piece preview (Kalender)

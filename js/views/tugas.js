@@ -7,6 +7,10 @@
 // Whoever may change content also sees "Belum ditugaskan": the open pieces
 // nobody is on, to tick several and assign at once (David: videos A–E),
 // and "Tambah tugas" for a to-do that isn't a piece.
+// On a brand with nobody else on it (owner, 2026-12-18: "buat tugas ada di
+// semua akun") it's one person's own list: what has a date, the pieces
+// without one, what they finished, and their to-dos. No names, nothing to
+// hand out; inviting someone turns it into the team's page by itself.
 // Nothing is hidden from anyone (owner: "defaultnya all content buat semua
 // org"): this page is a way to look, like the Kalender's "Tugasku" switch.
 import { getBrand, listContent, onChange, updateBrand, localISODate } from "../store.js";
@@ -16,7 +20,7 @@ import { t, getLang } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
 import { STEP_COLOR, stepOfStatus } from "../stage-colors.js";
 import { videoCode } from "../video-codes.js";
-import { tugasOf, newTodo, pruneTodos, isAssigned, nowCount, PARTS, assignOf, assignIdsOf, notesOf, noteFor, groupByPeriod, periodOf, weekStart, addDays, airDateOf } from "../tugas.js";
+import { tugasOf, soloTugas, currentPart, newTodo, pruneTodos, isAssigned, nowCount, PARTS, assignOf, assignIdsOf, notesOf, noteFor, groupByPeriod, periodOf, weekStart, addDays, airDateOf } from "../tugas.js";
 import { teamOf, myUid, canAssign, brandHasTeam, openAssignDialog, personDotHTML, nameOf, noteHTML, usualOfBrand, usualStripHTML, openUsualDialog } from "../tugas-ui.js";
 import { matchesQuery } from "../search-text.js";
 import { openPiecePreview } from "../piece-preview.js";
@@ -63,7 +67,13 @@ function periodTitle(key, by) {
   return { title, sub: rangeText(key) };
 }
 
-function pieceRowHTML({ c, parts }, { mine, standing }) {
+// Alone, every part is theirs: the line says what to do next instead.
+function soloStepText(c) {
+  const p = currentPart(c);
+  return p ? t("tg.solo.step", { part: t(`tg.part.${p}`), what: t(`tg.part.${p}.sub`) }) : t("tg.part.done");
+}
+
+function pieceRowHTML({ c, parts }, { mine, standing, solo = false }) {
   const step = stepOfStatus(c.status);
   const code = videoCode(c);
   const late = lateOf(c.scheduleDate, standing === "done") && standing === "now";
@@ -75,10 +85,10 @@ function pieceRowHTML({ c, parts }, { mine, standing }) {
       <span class="calx-card-bar" aria-hidden="true"></span>
       <span class="calx-card-main">
         <span class="calx-card-title">${code ? `<span class="tg-code">${escapeHtml(code)}</span>` : ""}${escapeHtml(c.title || t("common.untitled"))}</span>
-        <span class="calx-step"><i aria-hidden="true"></i>${escapeHtml(t(mine ? "tg.yourPart" : "tg.theirPart", { part: partNames }))}${wait ? ` · ${escapeHtml(wait)}` : ""}</span>
+        <span class="calx-step"><i aria-hidden="true"></i>${escapeHtml(solo ? soloStepText(c) : t(mine ? "tg.yourPart" : "tg.theirPart", { part: partNames }))}${wait ? ` · ${escapeHtml(wait)}` : ""}</span>
         ${notes.length ? noteHTML(notes.join(" · ")) : ""}
       </span>
-      <span class="tg-when ${late ? "is-late" : ""}">${late ? `<b>${t("tg.late")}</b> · ` : ""}${escapeHtml(dayText(c.scheduleDate))}</span>
+      ${solo && !airDateOf(c) ? "" : `<span class="tg-when ${late ? "is-late" : ""}">${late ? `<b>${t("tg.late")}</b> · ` : ""}${escapeHtml(dayText(airDateOf(c)))}</span>`}
       <span class="calx-stage">${escapeHtml(t(`cw.step.${step}`))}</span>
     </div>`;
 }
@@ -98,10 +108,10 @@ function todoRowHTML(todo, { canTick, canDelete }) {
     </div>`;
 }
 
-function groupHTML(title, rows, { sub = "", empty = "" } = {}) {
+function groupHTML(title, rows, { sub = "", empty = "", count = rows.length } = {}) {
   if (!rows.length && !empty) return "";
   return `<section class="tg-group">
-      <h2 class="tg-group-title">${title}${rows.length ? ` <span>${rows.length}</span>` : ""}</h2>
+      <h2 class="tg-group-title">${title}${rows.length ? ` <span>${count}</span>` : ""}</h2>
       ${sub && rows.length ? `<p class="tg-group-sub">${sub}</p>` : ""}
       ${rows.length ? `<div class="tg-list">${rows.join("")}</div>` : `<p class="tg-empty">${empty}</p>`}
     </section>`;
@@ -204,16 +214,32 @@ function allHTML(brandId, ui, { contents, editor, me }) {
 
 function addTodoHTML(people, ui) {
   if (!ui.adding) return "";
-  return `<form class="tg-add" data-add-form>
+  return `<form class="tg-add${people.length < 2 ? " is-solo" : ""}" data-add-form>
       <input class="input" name="text" maxlength="200" required placeholder="${escapeHtml(t("tg.todo.ph"))}" aria-label="${escapeHtml(t("tg.todo.ph"))}" />
-      <label class="tg-add-field"><span>${t("tg.todo.for")}</span><select class="input" name="uid">${people.filter((p) => !p.klien).map((p) => `<option value="${escapeHtml(p.uid)}" ${p.uid === ui.person ? "selected" : ""}>${escapeHtml(p.name || "—")}${p.uid === myUid() ? ` (${t("tg.you")})` : ""}</option>`).join("")}</select></label>
+      ${people.length < 2 ? "" : `<label class="tg-add-field"><span>${t("tg.todo.for")}</span><select class="input" name="uid">${people.filter((p) => !p.klien).map((p) => `<option value="${escapeHtml(p.uid)}" ${p.uid === ui.person ? "selected" : ""}>${escapeHtml(p.name || "—")}${p.uid === myUid() ? ` (${t("tg.you")})` : ""}</option>`).join("")}</select></label>`}
       <label class="tg-add-field"><span>${t("tg.todo.due")}</span><input class="input" type="date" name="due" /></label>
       <div class="tg-add-actions"><button type="button" class="btn btn-secondary" data-add-cancel>${t("common.cancel")}</button><button type="submit" class="btn btn-primary">${t("tg.todo.save")}</button></div>
     </form>`;
 }
 
+// The list of someone who works on the brand alone. A long one shows its
+// first rows and opens in place.
+const SOLO_FIRST = { now: 12, undated: 5 };
+function soloHTML(g, ui, { invite }) {
+  const rowOf = (standing) => (x) => (x.todo ? todoRowHTML(x.todo, { canTick: true, canDelete: true }) : pieceRowHTML(x, { mine: true, standing, solo: true }));
+  const part = (key, title, list, opts) => {
+    const cut = !ui.more.has(key) && list.length > SOLO_FIRST[key] ? list.slice(0, SOLO_FIRST[key]) : list;
+    return `${groupHTML(title, cut.map(rowOf("now")), { ...opts, count: list.length })}${cut.length < list.length ? `<button type="button" class="btn btn-ghost btn-sm tg-more" data-more="${key}">${icon("chevronDown", { size: 14 })}${t("tg.solo.more", { n: list.length })}</button>` : ""}`;
+  };
+  return `
+    ${part("now", t("tg.g.now"), g.now, { empty: t(g.undated.length ? "tg.solo.emptyDated" : "tg.solo.empty") })}
+    ${part("undated", t("tg.solo.undated"), g.undated, {})}
+    ${groupHTML(t("tg.g.done"), g.done.map(rowOf("done")))}
+    ${invite ? `<div class="tg-invite"><div><b>${t("tg.solo.invite.title")}</b><p>${t("tg.solo.invite.body")}</p></div><button type="button" class="btn btn-secondary btn-sm" data-invite>${icon("userPlus", { size: 15 })}${t("tg.inviteCta")}</button></div>` : ""}`;
+}
+
 export function render(root, { brandId }) {
-  const ui = { person: null, picked: new Set(), allPicked: new Set(), adding: false, q: "", by: byOf(brandId), showEarlier: false, qTimer: 0 };
+  const ui = { person: null, picked: new Set(), allPicked: new Set(), adding: false, q: "", by: byOf(brandId), showEarlier: false, qTimer: 0, more: new Set() };
   const paint = () => {
     const brand = getBrand(brandId);
     if (!brand) { location.hash = "#/"; return; }
@@ -241,11 +267,10 @@ export function render(root, { brandId }) {
         <div class="calx-head">
           <div class="calx-head-title">
             <span class="calx-head-art cl-pic" style="--cat:#A974FF;--cat2:#6A4CF0">${createArtSVG("tugas")}</span>
-            <div class="calx-head-text"><h1>${t("tg.title")}</h1><p class="calx-head-what">${t(team ? "tg.lead" : "tg.leadSolo")}</p></div>
+            <div class="calx-head-text"><h1>${t(team ? "tg.title" : "tg.titleSolo")}</h1><p class="calx-head-what">${t(team ? "tg.lead" : "tg.leadSolo")}</p></div>
           </div>
           <div class="pq-actions">
-            ${team && editor ? `<button type="button" class="cl-cta" data-add-open><span>${t("tg.todo.add")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>` : ""}
-            ${!team && editor && brand.ownerId === me ? `<button type="button" class="cl-cta" data-invite><span>${t("tg.inviteCta")}</span><span class="cl-cta-dot">${icon("userPlus", { size: 18 })}</span></button>` : ""}
+            ${editor ? `<button type="button" class="cl-cta" data-add-open><span>${t("tg.todo.add")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>` : ""}
           </div>
         </div>
         ${team ? `
@@ -265,7 +290,9 @@ export function render(root, { brandId }) {
         ${groupHTML(t("tg.g.now"), g.now.map(row("now")), { empty: g.later.length || g.done.length ? t("tg.empty.now") : t("tg.empty.person", { name: escapeHtml(personName) }) })}
         ${groupHTML(t("tg.g.later"), g.later.map(row("later")), { sub: t("tg.g.later.sub") })}
         ${groupHTML(t("tg.g.done"), g.done.map(row("done")))}
-        ${editor ? unassignedHTML(brandId, ui) : ""}`}` : ""}
+        ${editor ? unassignedHTML(brandId, ui) : ""}`}` : `
+        ${addTodoHTML(people, ui)}
+        ${soloHTML(soloTugas(me, contents, todos), ui, { invite: editor && brand.ownerId === me })}`}
       </div>`;
     // A phone shows a few names at a time: bring the picked one into view.
     const on = qs(".tg-person.is-on", root);
@@ -286,7 +313,7 @@ export function render(root, { brandId }) {
   const wire = (brand) => {
     qsa("[data-person]", root).forEach((b) => b.addEventListener("click", () => { ui.person = b.dataset.person; paint(); }));
     qsa("[data-piece]", root).forEach((el) => {
-      const open = () => openPiecePreview({ contentId: el.dataset.piece, onOpen: () => go(`#/brand/${brandId}/content/creator/${el.dataset.piece}`, { contentId: el.dataset.piece, fromLabel: t("tg.title") }), onChanged: paint });
+      const open = () => openPiecePreview({ contentId: el.dataset.piece, onOpen: () => go(`#/brand/${brandId}/content/creator/${el.dataset.piece}`, { contentId: el.dataset.piece, fromLabel: t(brandHasTeam(brandId) ? "tg.title" : "tg.titleSolo") }), onChanged: paint });
       el.addEventListener("click", (e) => {
         const box = qs(".tg-check", el);
         if (box && e.target === box) return;
@@ -326,6 +353,7 @@ export function render(root, { brandId }) {
     qs("[data-assign-picked]", root)?.addEventListener("click", () => {
       openAssignDialog({ brandId, contentIds: [...ui.picked], onDone: () => { ui.picked = new Set(); paint(); } });
     });
+    qsa("[data-more]", root).forEach((b) => b.addEventListener("click", () => { ui.more.add(b.dataset.more); paint(); }));
     qs("[data-invite]", root)?.addEventListener("click", async () => {
       const { openShareDialog } = await import("./team-panel.js");
       openShareDialog({ brandId });
@@ -339,7 +367,7 @@ export function render(root, { brandId }) {
     qs("[data-add-form]", root)?.addEventListener("submit", (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      const todo = newTodo({ id: rid(), text: f.get("text"), uid: f.get("uid"), due: f.get("due") || "", by: myUid() });
+      const todo = newTodo({ id: rid(), text: f.get("text"), uid: f.get("uid") || myUid(), due: f.get("due") || "", by: myUid() });
       if (!todo) return;
       ui.adding = false;
       ui.person = todo.uid;
@@ -370,9 +398,15 @@ export function render(root, { brandId }) {
 // much the team has to do.
 export function cardStatus(brandId) {
   const brand = getBrand(brandId);
-  if (!brandHasTeam(brand)) return { text: t("tg.card.none") };
+  if (!brand) return { text: t("tg.card.none") };
   const contents = listContent(brandId);
   const todos = brand.todos || {};
+  if (!brandHasTeam(brand)) {
+    const { now } = soloTugas(myUid(), contents, todos);
+    const late = now.filter((x) => lateOf(x.todo ? x.todo.due : x.c.scheduleDate, false)).length;
+    if (late) return { text: t("tg.card.late", { n: late }), warn: true };
+    return { text: now.length ? t("tg.card.solo", { n: now.length }) : t("tg.card.none") };
+  }
   const usual = usualOfBrand(brand);
   const mine = nowCount(myUid(), contents, todos, usual);
   if (mine) return { text: t("tg.card.mine", { n: mine }), warn: true };
