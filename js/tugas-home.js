@@ -8,7 +8,7 @@
 // on ticks itself (js/tugas.js rowDone: footage in, edited video in,
 // scheduled); their own to-dos they tick here. A row opens the piece at
 // that step in Creator.
-import { getBrand, updateBrand, isOwnBrand } from "./store.js";
+import { getBrand, updateBrand, isOwnBrand, listBrands, listContent, onChange } from "./store.js";
 import { isAdmin } from "./account.js";
 import { checklistOf, teamChecklist, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
 import { brandHasTeam, myUid, teamOf, nameOf, personDotHTML } from "./tugas-ui.js";
@@ -192,6 +192,90 @@ export function tugasHomeHTML(brandId, k, { todayLabel = "" } = {}) {
         <div class="lh-check-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${k.total}" aria-valuenow="${k.done}"><span style="width:${pct}%"></span></div>
       </div>
     </section>`;
+}
+
+// ---- across brands -----------------------------------------------------------
+// Someone on more than one brand opens Brandlab on the list of brands, or on
+// another brand's Beranda, where a brand's own checklist can't be seen
+// (owner, 2026-12-18: "di akun dessy pranowo kok gak ada tugas"). So the list
+// carries everything still open on them, and the other brands' Beranda one
+// line per brand that has some.
+// → [{ brand, r, usual }], their turns first, soonest first
+export function myOpenTugas({ except = null, shared = false } = {}) {
+  const me = myUid();
+  const day = ({ r }) => (r.kind === "todo" ? r.todo.due : r.c.scheduleDate) || "9999-99-99";
+  return listBrands()
+    .filter((b) => b.id !== except && (!shared || !isOwnBrand(b)) && brandHasTeam(b.id))
+    .flatMap((brand) => {
+      const usual = usualOf(brand);
+      return checklistOf(me, listContent(brand.id), brand.todos || {}, { usual }).rows.filter((r) => !r.done).map((r) => ({ brand, r, usual }));
+    })
+    .sort((a, b) => Number(b.r.turn) - Number(a.r.turn) || day(a).localeCompare(day(b)));
+}
+
+export function tugasElsewhereHTML(brandId) {
+  const by = new Map();
+  for (const { brand, r } of myOpenTugas({ except: brandId, shared: true })) by.set(brand, (by.get(brand) || 0) + (r.turn ? 1 : 0));
+  return [...by].filter(([, n]) => n).map(([b, n]) => `
+    <a class="trial-remind tg-elsewhere" href="#/brand/${b.id}">
+      <span class="trial-remind-icon">${icon("users", { size: 15 })}</span>
+      <p class="trial-remind-text"><b>${esc(t("tg.else.line", { n, brand: b.name }))}</b></p>
+      <span class="tg-elsewhere-go">${esc(t("tg.else.open"))}${icon("arrowRight", { size: 14 })}</span>
+    </a>`).join("");
+}
+
+const ALL_KEY = "*"; // the list's own "Tampilkan semua"
+function myTugasHTML() {
+  const list = myOpenTugas();
+  if (!list.length) return "";
+  const turns = list.filter(({ r }) => r.turn).length;
+  const open = EXPANDED.has(ALL_KEY);
+  const row = ({ brand, r }) => {
+    const piece = r.kind === "piece";
+    const when = dayLabel(piece ? r.c.scheduleDate : r.todo.due);
+    const word = piece ? noteFor(r.c, r.part) : "";
+    const sub = [r.turn || !piece ? "" : waitNote(r.c), when && piece ? t("tg.home.airs", { date: when }).replace(/\.$/, "") : when].filter(Boolean).join(" · ");
+    return `
+      <li class="lh-check-row${r.turn ? " is-turn" : " is-wait"}">
+        <button type="button" class="lh-check-main" data-my-tugas="${esc(brand.id)}"${piece ? ` data-piece-id="${esc(r.c.id)}" data-step="${r.row}"` : ""}>
+          <b>${esc(piece ? t(`tg.home.row.${r.row}`) : r.todo.text)}${piece ? `<em>${esc(pieceName(r.c))}</em>` : ""}</b>
+          <span class="lh-check-who">${personDotHTML(brand.name, { size: 18 })}${esc(brand.name)}</span>
+          ${sub ? `<span>${esc(sub)}</span>` : ""}
+          ${word ? `<span class="lh-check-note"><b>${esc(t("tg.note.label"))}</b> ${esc(word)}</span>` : ""}
+        </button>
+        ${icon("chevronRight", { size: 16 })}
+      </li>`;
+  };
+  return `
+    <div class="lh tg-mine">
+      <section class="lh-today lh-tugas" style="--app:#A974FF;--app2:#6A4CF0">
+        <span class="lh-today-art" aria-hidden="true">${createArtSVG("tugas")}</span>
+        <div class="lh-today-pills"><span class="lh-pill is-strong">${esc(t("tg.home.pill"))}</span></div>
+        <h2>${esc(turns ? t("tg.else.title", { n: turns }) : t("tg.home.wait.title"))}</h2>
+        <ul class="lh-check">${list.slice(0, open ? MAX : SHOWN).map(row).join("")}</ul>
+        ${list.length > SHOWN ? `<button type="button" class="lh-more" data-my-more aria-expanded="${open}">${esc(open ? t("tg.home.less") : t("tg.home.more", { n: list.length }))}${icon("chevronDown", { size: 14 })}</button>` : ""}
+      </section>
+    </div>`;
+}
+// Keeps `slot` on the open tasks of every brand; a team's pieces can arrive
+// after the page does. → stop()
+export function mountMyTugas(slot) {
+  let last = "";
+  const paint = () => {
+    const html = myTugasHTML();
+    if (html === last) return;
+    slot.innerHTML = last = html;
+  };
+  slot.addEventListener("click", (e) => {
+    if (e.target.closest("[data-my-more]")) { if (!EXPANDED.delete(ALL_KEY)) EXPANDED.add(ALL_KEY); paint(); return; }
+    const el = e.target.closest("[data-my-tugas]");
+    if (!el) return;
+    const { myTugas: brandId, pieceId: id, step } = el.dataset;
+    if (id) go(`#/brand/${brandId}/content/creator/${id}`, { contentId: id, step, fromLabel: t("tg.home.from") });
+    else go(`#/brand/${brandId}`);
+  });
+  paint();
+  return onChange(paint);
 }
 
 export function wireTugasHome(root, brandId, refresh = () => {}) {

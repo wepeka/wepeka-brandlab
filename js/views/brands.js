@@ -23,18 +23,25 @@ import { wireMic } from "../voice-input.js";
 import { t } from "../i18n.js";
 import { mountBrandsBg } from "../brands-bg.js";
 import { aiReportButtonHTML } from "../ai-report.js";
+import { mountMyTugas } from "../tugas-home.js";
 
 // `next`: a page inside the brand to open once one is picked ("papan" from
 // the #/papan shortcut, js/main.js).
 export function render(root, { next = null } = {}) {
-  const refresh = () => paint(root, refresh, next);
+  let stopTugas = null;
+  const refresh = () => {
+    stopTugas?.();
+    paint(root, refresh, next);
+    const slot = qs("#my-tugas", root);
+    stopTugas = slot ? mountMyTugas(slot) : null;
+  };
   refresh();
   // Full-screen background lives on <body> (see js/brands-bg.js), so it has
   // to be torn down when this view goes away.
   const unmountBg = mountBrandsBg();
   // A bought brand slot lands on the account doc: unlock the "+" right away.
   window.addEventListener("account:change", refresh);
-  return () => { window.removeEventListener("account:change", refresh); unmountBg(); }; // no store subscription needed — actions here re-render locally
+  return () => { window.removeEventListener("account:change", refresh); stopTugas?.(); unmountBg(); }; // no store subscription needed (but for #my-tugas) — actions here re-render locally
 }
 
 // Brands shared with this account, one group per owner (Kerja Tim). `off`:
@@ -99,6 +106,7 @@ function paint(root, refresh, next = null) {
       <h1>${guided ? t("brands.hero.titleGuided") : t("brands.hero.titlePro")}</h1>
       <p class="page-sub">${next === "papan" ? t("brands.pickForPapan") : guided ? t("brands.hero.subGuided") : t("brands.hero.subPro")}</p>
     </div>
+    ${next ? "" : `<div id="my-tugas"></div>`}
     ${slotReminderHTML()}
     ${memberOnly ? "" : `<div class="brand-row-head">
       <button class="brand-quick-add ${locked ? "is-locked" : ""}" id="add-brand-quick" aria-label="${escapeText(lockTitle)}" title="${escapeText(lockTitle)}">${icon(locked ? "lock" : "plus", { size: 15 })}</button>

@@ -35,7 +35,7 @@ import { weekRecap, weekAhead, weekCardParts, finishedCampaignRecaps, recapCardH
 import { lowCreditNoteHTML, wireLowCreditNote, installLowCreditWatch } from "../ai-low-credit.js";
 import { brandDocFits } from "../brand-doc-size.js";
 import { routinesThisWeek } from "../goal-todo.js";
-import { tugasHome, tugasHomeHTML, homeTabsHTML, wireTugasHome, beginTugasVisit } from "../tugas-home.js";
+import { tugasHome, tugasHomeHTML, homeTabsHTML, tugasElsewhereHTML, wireTugasHome, beginTugasVisit } from "../tugas-home.js";
 
 // The brand's home, one file for both modes. A busy owner should get it in
 // five seconds on a phone, so the page has one fixed shape (2026-10-06):
@@ -1440,7 +1440,7 @@ let videosKnown = false;
 
 function paintLauncher(root, ctx) {
   const { brandId, brand, content, recaps, top, identityJustDone, refresh } = ctx;
-  const notices = [trialReminderHTML(), lowCreditNoteHTML()].filter(Boolean);
+  const notices = [tugasElsewhereHTML(brandId), trialReminderHTML(), lowCreditNoteHTML()].filter(Boolean);
   const recapHTML = recaps[0] ? `<div class="home-b-recap">${recapCardHTML(recaps[0], { brandId })}</div>` : "";
   root.innerHTML = launcherHTML({ ...ctx, notices, recapHTML, reportIsDue: reportDue(brand, content) });
 

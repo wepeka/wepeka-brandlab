@@ -32,7 +32,7 @@ export const UPDATES = [
     id: "2026-12-18-tugas-widget",
     kind: "feature",
     title: "Tugas Tim: lihat isi kontennya dulu, baru pilih orangnya",
-    body: "Klik konten di **Tugas Tim** dan semuanya ada di satu jendela: ide, script, video referensi, lalu siapa yang mengerjakan. Di bawah tiap nama ada tempat untuk catatan, jadi orangnya tahu persis harus apa, misalnya siapa yang tampil di video.\n\n- Script bisa dibaca lengkap dan referensi bisa langsung ditonton\n- Pilihan orang dan catatan tersimpan sendiri\n- Orang yang ditugaskan melihat catatannya di Beranda, di atas script, dan di Creator\n- Satu tombol untuk membuka konten itu di Creator\n- Pemilik brand melihat semua tugas yang dibagikan di Beranda, lengkap dengan nama orangnya",
+    body: "Klik konten di **Tugas Tim** dan semuanya ada di satu jendela: ide, script, video referensi, lalu siapa yang mengerjakan. Di bawah tiap nama ada tempat untuk catatan, jadi orangnya tahu persis harus apa, misalnya siapa yang tampil di video.\n\n- Script bisa dibaca lengkap dan referensi bisa langsung ditonton\n- Pilihan orang dan catatan tersimpan sendiri\n- Orang yang ditugaskan melihat catatannya di Beranda, di atas script, dan di Creator\n- Satu tombol untuk membuka konten itu di Creator\n- Pemilik brand melihat semua tugas yang dibagikan di Beranda, lengkap dengan nama orangnya\n- Ikut di beberapa brand? Semua tugasmu juga tampil di halaman daftar brand",
     steps: [
       "Buka **Create**, lalu **Tugas**, dan klik salah satu konten.",
       "Baca ide dan script-nya. Tekan **Lihat semua** untuk script lengkap, atau klik video referensinya untuk menonton.",

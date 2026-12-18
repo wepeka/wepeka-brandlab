@@ -7498,6 +7498,16 @@ button.lh-check-main:hover b{ text-decoration: underline; text-underline-offset:
 .lh-more{ display:inline-flex; align-items:center; gap:5px; margin-top:8px; padding:6px 0; border:0; background:none; font:inherit; font-size:13px; font-weight:800; color: var(--ink); cursor:pointer; }
 .lh-more svg{ transition: transform .2s ease; }
 .lh-more[aria-expanded="true"] svg{ transform: rotate(180deg); }
+/* The same list for every brand, on the brand list (js/tugas-home.js mountMyTugas) */
+.tg-mine{ max-width:640px; margin:0 0 28px; }
+.tg-mine .lh-today h2{ font-size:28px; }
+.tg-mine .lh-today > .lh-today-art{ width:84px; height:84px; top:18px; }
+.tg-mine .lh-today-art svg{ width:76px; height:76px; margin: 20px -20px -20px 0; }
+.tg-mine .lh-check-row > svg{ flex:none; color: rgba(27,26,23,.5); }
+.tg-elsewhere{ color: var(--text); text-decoration:none; }
+.tg-elsewhere .trial-remind-icon{ background: color-mix(in srgb, #A974FF 22%, transparent); color:#A974FF; }
+.tg-elsewhere-go{ flex:none; display:inline-flex; align-items:center; gap:5px; padding-right:6px; font-size:13px; font-weight:800; }
+.tg-elsewhere:hover .tg-elsewhere-go{ text-decoration:underline; text-underline-offset:3px; }
 .lh-check-bar{ height:12px; border-radius:999px; background: rgba(27,26,23,.09); overflow:hidden; }
 .lh-check-bar span{ display:block; height:100%; border-radius:inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--app) 60%, #fff), var(--app)); transition: width .5s cubic-bezier(.2,.8,.2,1); }
 .lh-next{ margin:14px 0 0; font-size:13px; font-weight:700; color: rgba(27,26,23,.6); }
