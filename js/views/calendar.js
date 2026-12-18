@@ -2,7 +2,9 @@ import { listGoals, getBrand, listSeries, listContent, getContent, listCampaigns
 import { icon, platformIcon } from "../icons.js";
 import { qs, qsa, toast, escapeHtml, openMenu, closeMenu, wireClickableCards } from "../dom.js";
 import { openContentEditor } from "./content-editor.js";
-import { openModal, closeOverlay, confirmDialog } from "../modals.js";
+import { openPiecePreview } from "../piece-preview.js";
+import { mineSwitchHTML, filterMine, setMineOnly } from "../tugas-ui.js";
+import { openModal, closeOverlay } from "../modals.js";
 import { suggestSchedule, hasAiKey } from "../ai.js";
 import { pulseTextFor } from "../brand-pulse.js";
 import { goalItems } from "../goal-progress.js";
@@ -679,7 +681,10 @@ function paint(root, brandId, state, refresh) {
   const plan = state.view === "rencana";
   // Minggu, Bulan — and Rencana on Wepeka's own brands.
   const views = [...(guidedNow() ? ["week", "month"] : ["month", "week"]), ...(canSeePlan(brandId) ? ["rencana"] : [])];
-  const items = itemsForBrand(brandId);
+  // "Tugasku" (2026-12-14): everyone starts on all content; a person on
+  // some pieces can switch to only theirs.
+  const allItems = itemsForBrand(brandId);
+  const items = filterMine(brandId, allItems);
   const campaigns = listCampaigns(brandId);
   const campaignById = new Map(campaigns.map((c) => [c.id, c]));
   const deadlines = goalDeadlines(brandId);
@@ -726,6 +731,7 @@ function paint(root, brandId, state, refresh) {
       </div>
       ${goalWeek && !guided ? `<a class="cal-goalchip" href="#/brand/${brandId}/goals" title="${escapeHtml(t("roadmap.cal.goalChip"))}">${icon("target", { size: 12 })}${t("roadmap.cal.weekChip", { slots: goalWeek.slots, deadlines: goalWeek.deadlines })}</a>` : ""}
       <div class="cal-head-end">
+        ${plan ? "" : mineSwitchHTML(brandId, allItems)}
         ${guided || plan ? "" : `<button type="button" class="btn btn-ghost btn-sm" id="cal-scripts">${icon("download", { size: 13 })}${t("cr.bulk.open")}</button>`}
         <div class="segmented" style="width:${views.length * 75}px;">
           ${views.map((v) => `<button data-view="${v}" class="${state.view === v ? "active" : ""}" aria-pressed="${state.view === v}">${t(`calendar.view.${v}`)}</button>`).join("")}
@@ -743,6 +749,7 @@ function paint(root, brandId, state, refresh) {
   // The header button has no date, so the new piece wouldn't show on the
   // grid — it opens in Creator instead (a date cell keeps you here).
   qs("#new-content").addEventListener("click", () => openContentEditor({ brandId, onSaved: refresh }));
+  qsa("[data-mine]", root).forEach((b) => b.addEventListener("click", () => { setMineOnly(brandId, b.dataset.mine === "1"); refresh(); }));
   wirePosting(root, { brandId, onChange: refresh });
   // "Atur jadwal": every way to fill the calendar in one place, each with
   // what it does and what it costs. "Rencanakan minggu ini" used to be its
@@ -1258,33 +1265,13 @@ function assignToDate(brandId, contentId, dateISO) {
 // Click on a placed item → a small Edit / Remove-from-calendar choice,
 // instead of jumping straight into the editor — mirrors the row-menu
 // pattern used in Content OS's table (content-list.js).
+// Tapping a piece opens its preview (owner, 2026-12-14: "dari kalender saat
+// di klik konten bisa di preview dulu"): where it is, when, the idea,
+// script and caption, who works on it — "Buka konten" for the whole page,
+// "Hapus dari kalender" at the bottom. It used to be a two-item menu
+// (Edit / Hapus dari kalender).
 function openCalItemMenu(anchorEl, { brandId, contentId, refresh }) {
-  const rect = anchorEl.getBoundingClientRect();
-  const menu = openMenu(anchorEl, { top: rect.bottom + 6, left: Math.min(rect.left, window.innerWidth - 190) });
-  if (!menu) return;
-  // One piece, one page: "Edit" opens it in Creator, video included.
-  menu.innerHTML = `
-    <button data-act="edit">${icon("edit", { size: 15 })}${t("common.edit")}</button>
-    <button data-act="remove" class="danger">${icon("x", { size: 15 })}${t("calendar.removeFromCalendar")}</button>
-  `;
-  menu.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    const act = e.target.closest("[data-act]")?.dataset.act;
-    closeMenu();
-    if (act === "edit") {
-      openContentEditor({ brandId, contentId, onSaved: refresh });
-    } else if (act === "remove") {
-      const ok = await confirmDialog({
-        title: t("calendar.removeConfirmTitle"),
-        message: t("calendar.removeConfirmMsg"),
-        confirmLabel: t("common.remove"),
-      });
-      if (!ok) return;
-      updateContent(contentId, { scheduleDate: "" });
-      toast(t("calendar.removedToast"));
-      refresh();
-    }
-  });
+  openPiecePreview({ contentId, onOpen: () => openContentEditor({ brandId, contentId, onSaved: refresh }), onChanged: refresh });
 }
 
 // Tapping an empty spot on a day cell surfaces the same unscheduled backlog

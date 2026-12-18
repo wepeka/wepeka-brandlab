@@ -29,6 +29,7 @@ import deck from "./i18n/deck.js";
 import posting from "./i18n/posting.js";
 import rencana from "./i18n/rencana.js";
 import meta from "./i18n/meta.js";
+import tugas from "./i18n/tugas.js";
 
 const KEY = "wepeka-lang";
 
@@ -703,6 +704,7 @@ const EXTRA = {
   "posting": posting,
   "rencana": rencana,
   "meta": meta,
+  "tugas": tugas,
 };
 // Production build seam: scripts/build.mjs swaps this exact line for a
 // top-level await that loads ONLY the active language (one chunk per

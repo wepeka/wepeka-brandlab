@@ -7468,6 +7468,31 @@ details[open] > :not(summary){ animation: reveal-up .28s var(--ease-out) both; }
 .lh-prog-label small{ flex-basis:100%; font-size:11.5px; font-weight:600; color: rgba(27,26,23,.55); }
 .lh-prog-step.is-next .lh-prog-label, .lh-prog-step.is-locked .lh-prog-label{ color: rgba(27,26,23,.48); }
 .lh-prog-step.is-locked > span{ cursor:pointer; }
+/* Beranda for someone on a team: the big block is their checklist
+   (js/tugas-home.js). Steps of a piece tick themselves; to-dos by hand. */
+.lh-check{ list-style:none; width:100%; margin:16px 0 0; padding:0; display:grid; grid-template-columns: minmax(0,1fr); gap:6px; }
+.lh-check-row{ min-width:0; display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:16px; background: rgba(255,255,255,.62); box-shadow: inset 0 0 0 1px rgba(27,26,23,.06); }
+:root[data-theme="light"] .lh-check-row{ background: rgba(27,26,23,.04); }
+.lh-check-row.is-turn{ background:#fff; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--app) 55%, transparent); }
+.lh-check-row.is-wait{ opacity:.62; }
+.lh-tick{ flex:none; width:28px; height:28px; padding:0; border-radius:50%; display:grid; place-items:center; color:transparent; border:2px solid rgba(27,26,23,.28); background:transparent; }
+.lh-tick.is-auto{ border-style:dashed; }
+.lh-tick.is-hand{ cursor:pointer; font:inherit; transition: transform .15s ease, background .15s ease; }
+.lh-tick.is-hand:hover{ transform: scale(1.08); border-color: var(--ink); }
+.lh-check-row.is-done .lh-tick{ border:0; background: #30D97D; color: var(--ink); }
+.lh-check-main{ flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; padding:0; border:0; background:none; text-align:left; font:inherit; color: var(--ink); }
+button.lh-check-main{ cursor:pointer; }
+.lh-check-main b{ display:flex; align-items:baseline; gap:8px; min-width:0; font-size:14.5px; font-weight:800; }
+.lh-check-main b em{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-style:normal; font-weight:700; font-size:13px; color: rgba(27,26,23,.62); }
+.lh-check-main > span{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color: rgba(27,26,23,.58); }
+.lh-check-row.is-done .lh-check-main b{ text-decoration: line-through; text-decoration-thickness:2px; text-decoration-color: rgba(27,26,23,.35); }
+.lh-check-row.is-done .lh-check-main > span{ color:#178a4c; font-weight:700; }
+button.lh-check-main:hover b{ text-decoration: underline; text-underline-offset:3px; }
+.lh-new{ flex:none; align-self:center; padding:2px 7px; border-radius:999px; background:#FF4F9A; color:#fff; font-style:normal; font-size:10.5px; font-weight:800; letter-spacing:.02em; }
+.lh-check-main > .lh-check-note{ display:block; margin-top:4px; padding:0 0 0 9px; border-left:3px solid var(--app); font-size:12.5px; font-weight:600; line-height:1.45; color: var(--ink); overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+.lh-check-main .lh-check-note b{ display:inline; font-size:inherit; font-weight:800; }
+.lh-check-bar{ height:12px; border-radius:999px; background: rgba(27,26,23,.09); overflow:hidden; }
+.lh-check-bar span{ display:block; height:100%; border-radius:inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--app) 60%, #fff), var(--app)); transition: width .5s cubic-bezier(.2,.8,.2,1); }
 .lh-next{ margin:14px 0 0; font-size:13px; font-weight:700; color: rgba(27,26,23,.6); }
 
 @media (max-width: 1000px){

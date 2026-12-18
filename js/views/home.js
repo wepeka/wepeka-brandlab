@@ -35,6 +35,7 @@ import { weekRecap, weekAhead, weekCardParts, finishedCampaignRecaps, recapCardH
 import { lowCreditNoteHTML, wireLowCreditNote, installLowCreditWatch } from "../ai-low-credit.js";
 import { brandDocFits } from "../brand-doc-size.js";
 import { routinesThisWeek } from "../goal-todo.js";
+import { tugasHome, tugasHomeHTML, wireTugasHome, beginTugasVisit } from "../tugas-home.js";
 
 // The brand's home, one file for both modes. A busy owner should get it in
 // five seconds on a phone, so the page has one fixed shape (2026-10-06):
@@ -82,6 +83,7 @@ const TOUR_STEPS = [
 export function render(root, { brandId }) {
   const state = { topContentPeriod: "all" };
   installLowCreditWatch();
+  beginTugasVisit(brandId);
   const refresh = () => { settleFinishedEvents(brandId); paint(root, brandId, state, refresh); };
   refresh();
   return onChange(refresh);
@@ -1388,6 +1390,10 @@ function appCardHTML(app, { brandId, status, current, locked, hereLabel }) {
 function launcherHTML(ctx) {
   const { brand, brandId, now, journey, notices, recapHTML } = ctx;
   const step = launcherStep(ctx);
+  // Someone on the team with work here: the big block is their checklist
+  // (js/tugas-home.js), and Create is where they are.
+  const tugas = tugasHome(brand, ctx.content);
+  if (tugas) step.app = "content-os";
   const lockGoals = !journey.identityDone;
   const hereLabel = t(journey.currentIndex !== -1 || !journey.identityDone ? "lh.here" : "lh.hereToday");
   // Only the apps this person's role opens (owner: all).
@@ -1415,7 +1421,7 @@ function launcherHTML(ctx) {
       ${notices.length ? `<div class="home-notices">${notices.join("")}</div>` : ""}
       ${billboardPromoSlotHTML()}
       <div class="lh-bento" id="lh-apps">
-        ${launcherTodayHTML(ctx, step)}
+        ${tugas ? tugasHomeHTML(brandId, tugas) : launcherTodayHTML(ctx, step)}
         ${cards}
       </div>
       ${recapHTML}
@@ -1448,6 +1454,7 @@ function paintLauncher(root, ctx) {
     import("../role-guide.js").then((m) => m.openRoleGuide({ role }));
   });
   setPageGuide(() => runSpotlightTour(LAUNCHER_TOUR));
+  wireTugasHome(root, brandId);
 
   qs("[data-today-cta]", root)?.addEventListener("click", () => { if (top) runTodayAction(top, { brandId, brand, content, refresh }); });
   const dropEmptyNotices = () => { const box = qs(".home-notices", root); if (box && !box.children.length) box.remove(); };

@@ -29,6 +29,56 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-18-tugas-tim",
+    kind: "feature",
+    title: "Tugas Tim: siapa mengerjakan apa, langsung kelihatan",
+    body: "Sekarang kamu bisa membagi kerjaan konten ke anggota tim. Tiap konten punya 4 bagian: **Naskah**, **Syuting**, **Edit**, dan **Upload**. Begitu satu bagian selesai, konten itu pindah sendiri ke orang berikutnya.\n\n- Atur sekali siapa yang biasanya mengerjakan tiap bagian, semua konten langsung ikut\n- Titip catatan per bagian, misalnya jam dan angle untuk take\n- Anggota tim melihat daftar tugasnya di Beranda, dan tercentang sendiri saat videonya masuk atau posting-nya dijadwalkan\n- Semua orang tetap bisa melihat semua konten",
+    steps: [
+      "Buka **Create**, lalu pilih **Tugas**. Kartu ini muncul di brand yang sudah punya anggota tim.",
+      "Di kotak **Biasanya dikerjakan oleh**, tekan **Atur**, pilih orang untuk tiap bagian, lalu **Simpan**.",
+      "Ada konten yang dikerjakan orang lain? Centang kontennya, tekan **Tugaskan**, lalu ganti orangnya.",
+      "Tekan **Tambah catatan** kalau ada pesan untuk orang itu.",
+      "Untuk kerjaan di luar konten, misalnya beli lampu, tekan **Tambah tugas**.",
+      "Cari lewat kode, judul, atau nama orang, dan lihat **Per minggu** atau **Per bulan**.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-18/tugas-semua.jpg", caption: "Semua konten per minggu, lengkap dengan siapa mengerjakan bagian apa." },
+      { src: "/assets/announcements/2026-12-18/tugas-catatan.jpg", caption: "Pilih orang untuk tiap bagian dan titip catatan." },
+      { src: "/assets/announcements/2026-12-18/tugas-beranda.jpg", caption: "Yang dilihat anggota tim di Beranda: daftar tugasnya sendiri." },
+      { src: "/assets/announcements/2026-12-18/tugas-beranda-hp.jpg", caption: "Daftar yang sama di HP." },
+    ],
+    link: "#/go/content/tugas",
+    linkLabel: "Buka Tugas Tim",
+  },
+  {
+    id: "2026-12-18-preview-kalender",
+    kind: "feature",
+    title: "Klik konten di Kalender, isinya langsung kelihatan",
+    body: "Sekarang kamu tidak perlu membuka konten satu per satu. Klik konten di Kalender untuk melihat tahapnya, tanggal tayang, ide, script, caption, dan siapa yang mengerjakan.",
+    steps: [
+      "Buka **Create**, lalu **Kalender**.",
+      "Klik salah satu konten. Ringkasannya muncul di tengah layar.",
+      "Tekan **Buka konten** untuk mengubah isinya, atau **Hapus dari kalender** kalau batal tayang.",
+    ],
+    images: [{ src: "/assets/announcements/2026-12-18/kalender-preview.jpg", caption: "Ringkasan konten dari Kalender: tahap, tanggal, isi, dan siapa yang mengerjakan." }],
+    link: "#/go/content/calendar",
+    linkLabel: "Buka Kalender",
+  },
+  {
+    id: "2026-12-18-cari-antrean",
+    kind: "feature",
+    title: "Cari video di Antrean Video",
+    body: "Antrean Video sekarang punya kotak cari. Ketik kode video, judul, atau potongan caption, dan yang cocok langsung muncul.",
+    steps: [
+      "Buka **Create**, lalu **Antrean Video**.",
+      "Ketik di kotak **Cari kode, judul, atau caption**. Kode boleh tanpa tanda strip, misalnya KP8.",
+      "Hapus tulisannya untuk melihat semua video lagi.",
+    ],
+    images: [{ src: "/assets/announcements/2026-12-18/antrean-cari.jpg", caption: "Ketik satu kata, videonya langsung ketemu." }],
+    link: "#/go/content/antrean",
+    linkLabel: "Buka Antrean Video",
+  },
+  {
     id: "2026-12-05-script-milik-sendiri",
     kind: "fix",
     title: "Script tidak lagi tertimpa script konten lain",

@@ -27,6 +27,7 @@ import { driveVideoURL, driveImageURL } from "../drive.js";
 import { listRecentMedia, thumbnailFromMedia, testConnection, igRef } from "../instagram.js";
 import { canUseInstagramApi, currentUid, isAdmin } from "../account.js";
 import { showsFootage, bankHTML, wireBank, footageCount } from "../footage-bank.js";
+import { matchesQuery } from "../search-text.js";
 
 // The status chips over the list; "scheduled" also holds a failed post.
 const FILTERS = ["all", "none", "review", "client", "revision", "ready", "scheduled", "published"];
@@ -45,6 +46,10 @@ function rangeOf(period) {
 }
 
 const isIG = (c) => !c.platform || /instagram/i.test(c.platform);
+// The search box (owner, 2026-12-14: "kasih tombol search di antrean biar
+// cari kontenku gampang"): the code, the title, the idea, the caption.
+const SEARCHABLE = ["list", "upload"];
+const found = (items, q) => (q.trim() ? items.filter(({ c }) => matchesQuery([videoCode(c), c.title, c.idea, c.caption], q)) : items);
 // Every coded piece of the picked brand(s) in the period: from an idea in
 // Creator to what already went out.
 function pieces({ brandId, period }) {
@@ -146,6 +151,7 @@ function listHTML(items, ui) {
   const counts = Object.fromEntries(list.map((f) => [f, f === "all" ? items.filter(inAll).length : items.filter((x) => filterOf(x.state) === f).length]));
   const chips = `<div class="pq-filters" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${list.map((f) => `<button type="button" class="pq-filter ${ui.status === f ? "is-on" : ""}" data-status="${f}" aria-pressed="${ui.status === f}" style="--pst:${f === "all" ? "var(--text)" : stateColor(f)}">${f === "all" ? "" : "<i></i>"}${t(ui.client && f !== "all" ? `post.cst.${f}` : `pq.f.${f}`)}<b>${counts[f]}</b></button>`).join("")}</div>`;
   const shown = items.filter((x) => (ui.status === "all" ? inAll(x) : filterOf(x.state) === ui.status));
+  if (!shown.length && ui.q.trim()) return `${chips}<div class="pq-empty">${icon("search", { size: 20 })}<span>${escapeHtml(t("pq.search.none", { q: ui.q.trim() }))}</span></div>`;
   if (!shown.length) return `${chips}<div class="pq-empty">${icon("check", { size: 20 })}<span>${t(ui.status === "all" ? (ui.client ? "pq.cl.emptyAll" : "pq.emptyAll") : "pq.emptyFilter")}</span></div>`;
   const rows = (list) => ordered(list).map(tileHTML).join("");
   if (ui.status === "published") {
@@ -359,6 +365,7 @@ function uploadCardHTML({ c, state }, ui) {
 }
 function uploadHTML(items, ui) {
   const list = uploadItems(items);
+  if (!list.length && ui.q.trim()) return `<div class="pq-empty pqu-empty">${icon("search", { size: 20 })}<span>${escapeHtml(t("pq.search.none", { q: ui.q.trim() }))}</span></div>`;
   if (!list.length) return `<div class="pq-empty pqu-empty">${icon("check", { size: 20 })}<span>${t(ui.client ? "pqu.emptyClient" : "pqu.empty")}</span></div>`;
   return `<p class="pqu-lead">${t("pqu.lead", { n: list.length })}</p><div class="pqu-list">${list.map((x) => uploadCardHTML(x, ui)).join("")}</div>`;
 }
@@ -370,11 +377,15 @@ export function render(root, { brandId }) {
   try { view = localStorage.getItem(VIEW_KEY) || "list"; } catch { /* default */ }
   // The brand open in the app (its switcher, top left) — no second brand picker here.
   if (client && view !== "upload") view = "list"; // the profile grid reads Wepeka's Instagram connection
-  const ui = { view, period: "all", status: "all", unmatched: [], client, fbOpen: new Set(), linkOpen: new Set() };
+  const ui = { view, period: "all", status: "all", q: "", unmatched: [], client, fbOpen: new Set(), linkOpen: new Set() };
 
   const paint = () => {
     if (!client) ensureVideoCodes(); // a piece made in Creator since: it gets its number now
-    const items = pieces({ brandId, period: ui.period });
+    const items = found(pieces({ brandId, period: ui.period }), ui.q);
+    // Typing in the search box survives the repaint (and a change landing
+    // from the cloud meanwhile): same box, same caret.
+    const box = qs("#pq-search", root);
+    const typing = box && document.activeElement === box ? box.selectionStart : null;
     const reviewN = client ? 0 : pieces({ brandId: "all", period: "all" }).filter((x) => x.state === "review").length;
     const brands = listBrands();
     // Footage (the shoot's raw clips) only where a client's crew shoots.
@@ -397,9 +408,14 @@ export function render(root, { brandId }) {
         <div class="pq-bar">
           <div class="segmented pq-seg">${views.map((v) => `<button data-view="${v}" class="${ui.view === v ? "active" : ""}" aria-pressed="${ui.view === v}">${t(`pq.view.${v}`)}</button>`).join("")}</div>
           ${ui.view === "list" ? `<div class="segmented pq-seg">${["all", "week", "next", "month"].map((v) => `<button data-period="${v}" class="${ui.period === v ? "active" : ""}" aria-pressed="${ui.period === v}">${t(`pq.period.${v}`)}</button>`).join("")}</div>` : ""}
+          ${SEARCHABLE.includes(ui.view) ? `<div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="pq-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("pq.search.aria"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /></div>` : ""}
         </div>
-        ${ui.view === "feed" ? feedHTML(brandId) : ui.view === "footage" ? bankHTML(brandId, ui, { whenLabel }) : ui.view === "upload" ? uploadHTML(pieces({ brandId, period: "all" }), ui) : listHTML(items, ui)}
+        ${ui.view === "feed" ? feedHTML(brandId) : ui.view === "footage" ? bankHTML(brandId, ui, { whenLabel }) : ui.view === "upload" ? uploadHTML(found(pieces({ brandId, period: "all" }), ui.q), ui) : listHTML(items, ui)}
       </div>`;
+    if (typing !== null) {
+      const again = qs("#pq-search", root);
+      if (again) { again.focus(); again.setSelectionRange(typing, typing); }
+    }
     wire();
     loadThumbs();
     if (ui.view === "footage") wireBank(root, ui, paint);
@@ -450,6 +466,11 @@ export function render(root, { brandId }) {
     qsa("[data-view]", root).forEach((b) => b.addEventListener("click", () => { ui.view = b.dataset.view; try { localStorage.setItem(VIEW_KEY, ui.view); } catch { /* per tab */ } paint(); }));
     qsa("[data-period]", root).forEach((b) => b.addEventListener("click", () => { ui.period = b.dataset.period; paint(); }));
     qsa("[data-status]", root).forEach((b) => b.addEventListener("click", () => { ui.status = b.dataset.status; paint(); }));
+    qs("#pq-search", root)?.addEventListener("input", (e) => {
+      ui.q = e.target.value;
+      clearTimeout(ui.qTimer);
+      ui.qTimer = setTimeout(paint, 150);
+    });
     qsa("[data-copy]", root).forEach((b) => b.addEventListener("click", () => copyCode(b.dataset.copy)));
     qsa("[data-dl]", root).forEach((b) => b.addEventListener("click", () => {
       const c = getContent(b.dataset.dl);

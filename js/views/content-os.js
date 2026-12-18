@@ -9,6 +9,9 @@ import * as calendarView from "./calendar.js";
 import * as copyStudioView from "./copy-studio.js";
 import * as seriesView from "./series.js";
 import * as postingQueueView from "./posting-queue.js";
+import * as tugasView from "./tugas.js";
+import { brandHasTeam, myUid } from "../tugas-ui.js";
+import { tugasOf, usualOf } from "../tugas.js";
 import { canSeePosting, isClientView, postingState, reviewQueue } from "../posting.js";
 import { openContentEditor } from "./content-editor.js";
 import { t, getLang } from "../i18n.js";
@@ -42,10 +45,12 @@ const SUB_TABS = [
   // Antrean Video (js/views/posting-queue.js): on the brands an account owns
   // (2026-11-16, every account), and for a Wepeka brand's Klien.
   { key: "antrean", labelKey: "pq.title", color: "#FF5F57", color2: "#FF2E93", art: "video", path: (id) => `#/brand/${id}/content/antrean`, private: true },
+  // Tugas (js/views/tugas.js, 2026-12-14): who does what, on a brand with a team.
+  { key: "tugas", labelKey: "tg.tab", color: "#A974FF", color2: "#6A4CF0", path: (id) => `#/brand/${id}/content/tugas`, team: true },
 ];
 // Antrean Video: the brand's owner (Wepeka's account: every brand), and a
 // Wepeka brand's client (Kerja Tim "Klien").
-const tabsHere = (brandId) => SUB_TABS.filter((tab) => !tab.private || canSeePosting(brandId));
+const tabsHere = (brandId) => SUB_TABS.filter((tab) => (!tab.private || canSeePosting(brandId)) && (!tab.team || brandHasTeam(brandId)));
 
 // The Konten tab bar. (The chat, which used to sit here as "Brainstorm",
 // has its own page now: js/views/chat.js.) Wrapped in .cos-tabs-wrap so a
@@ -107,6 +112,7 @@ function cardStatus(key, brandId) {
     const n = reviewQueue().length;
     return { text: n ? t("pq.st.review", { n }) : t("pq.st.none"), warn: n > 0 };
   }
+  if (key === "tugas") return tugasView.cardStatus(brandId);
   if (key === "series") {
     const n = listSeries(brandId).length;
     return { text: n ? t("cl.st.seriesN", { n }) : t("cl.st.seriesNone") };
@@ -141,6 +147,11 @@ function peekItems(key, brandId) {
   if (key === "antrean" && isClientView(brandId)) return content.filter((c) => postingState(c) === "client").slice(0, PEEK_MAX).map((c) => ({ title: untitled(c), meta: "" }));
   if (key === "antrean") return reviewQueue().slice(0, PEEK_MAX).map(({ c, brand }) => ({ title: untitled(c), meta: brand.name }));
   if (key === "series") return listSeries(brandId).slice(0, PEEK_MAX).map((s) => ({ title: s.name || t("common.untitled"), meta: "" }));
+  if (key === "tugas") {
+    const brand = getBrand(brandId);
+    return tugasOf(myUid(), content, brand?.todos || {}, { usual: usualOf(brand) }).now.slice(0, PEEK_MAX)
+      .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: t(`cw.step.${STEP_OF[x.c.status] || "idea"}`) }));
+  }
   return t("cl.peek.copyItems").split(" · ").map((title) => ({ title, meta: "", chip: true }));
 }
 
@@ -253,6 +264,8 @@ export function render(root, { brandId, sub, contentId, calView = "" }) {
     cleanup = seriesView.render(mount, { brandId });
   } else if (activeSub === "antrean") {
     cleanup = postingQueueView.render(mount, { brandId });
+  } else if (activeSub === "tugas") {
+    cleanup = tugasView.render(mount, { brandId });
   } else {
     cleanup = creatorView.render(mount, { brandId, initialContentId: contentId });
   }

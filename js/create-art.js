@@ -45,6 +45,14 @@ const DRAW = {
     <rect class="i-main" x="12" y="46" width="96" height="64" rx="13"/>
     <path class="i-ink" d="M50 64 L50 92 L74 78 Z"/>`,
 
+  // Tugas: two people and a tick — who does what (2026-12-14).
+  tugas: () => `
+    <circle class="i-main" cx="40" cy="40" r="18"/>
+    <path class="i-main" d="M10 104 Q10 66 40 66 Q70 66 70 104 Z"/>
+    <circle class="i-ink" cx="80" cy="50" r="15"/>
+    <path class="i-ink" d="M54 108 Q54 78 80 78 Q106 78 106 108 Z"/>
+    <g class="a-day"><circle class="i-ink" cx="98" cy="20" r="13"/><path class="i-main" d="M91 20 L96 25 L105 15 L108 18 L96 31 L88 23 Z"/></g>`,
+
   // ---- Kinds of piece (the new-content cards) ----
   video: () => `
     <rect class="i-ink" x="34" y="6" width="52" height="108" rx="13"/>
