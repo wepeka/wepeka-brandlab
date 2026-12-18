@@ -13,7 +13,7 @@
 // Every account on its own brands since 2026-11-16 (canUsePosting); the Mac
 // folder, clients and footage stay Wepeka's own (isWepekaDesk) and its
 // "Tim Wepeka" members' (teamOn, 2026-12-06).
-import { listBrands, listContent, getBrand, getContent, updateBrand, onChange, localISODate, organicViews, isClientMember } from "../store.js";
+import { listBrands, listContent, getBrand, getContent, updateBrand, onChange, localISODate, organicViews, isClientMember, isOwnBrand } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from "../dom.js";
 import { t, getLang } from "../i18n.js";
@@ -28,6 +28,8 @@ import { listRecentMedia, thumbnailFromMedia, testConnection, igRef } from "../i
 import { canUseInstagramApi, currentUid, isAdmin } from "../account.js";
 import { showsFootage, bankHTML, wireBank, footageCount } from "../footage-bank.js";
 import { matchesQuery } from "../search-text.js";
+import { isMine, myPartsOf, noteFor, usualOf } from "../tugas.js";
+import { myUid } from "../tugas-ui.js";
 
 // The status chips over the list; "scheduled" also holds a failed post.
 const FILTERS = ["all", "none", "review", "client", "revision", "ready", "scheduled", "published"];
@@ -52,7 +54,12 @@ const SEARCHABLE = ["list", "upload"];
 const found = (items, q) => (q.trim() ? items.filter(({ c }) => matchesQuery([videoCode(c), c.title, c.idea, c.caption], q)) : items);
 // Every coded piece of the picked brand(s) in the period: from an idea in
 // Creator to what already went out.
-function pieces({ brandId, period }) {
+// Someone with work handed to them opens the Antrean on just that (owner,
+// 2026-12-18: "waktu orang buka antrean yang muncul yang di assign aja"); a
+// trial cut goes with its piece. The owner, and whoever has nothing on them,
+// see every video as before.
+const onMe = (brand, c) => isMine(c, myUid(), usualOf(brand)) || (!!c.trialOf && isMine(getContent(c.trialOf), myUid(), usualOf(brand)));
+function pieces({ brandId, period, mine = false }) {
   const range = rangeOf(period);
   const inRange = (d) => !range || (d && d >= range[0] && d <= range[1]);
   const brands = listBrands().filter((b) => (brandId === "all" ? canUsePosting(b) : b.id === brandId));
@@ -60,8 +67,8 @@ function pieces({ brandId, period }) {
   // owner's Klien (2026-11-24: "baru bisa masuk di brandlab kalau di setujui
   // tim dulu videonya") sees a piece only once a team-approved cut was sent;
   // Wepeka's clients keep seeing the plan ("Sedang dibuat").
-  const shown = (brand, c) => !isClientView(c) || (!isAdmin(brand.ownerId) ? !!c.posting?.client : !c.trialOf || !!c.posting?.client);
-  return brands.flatMap((brand) => listContent(brand.id).filter(codedPiece).filter((c) => shown(brand, c)).map((c) => ({ brand, c, state: postingState(c) })))
+  const shown = (brand, c) => !isClientView(c) || (mine && !c.trialOf) || (!isAdmin(brand.ownerId) ? !!c.posting?.client : !c.trialOf || !!c.posting?.client);
+  return brands.flatMap((brand) => listContent(brand.id).filter(codedPiece).filter((c) => (!mine || onMe(brand, c)) && shown(brand, c)).map((c) => ({ brand, c, state: postingState(c) })))
     .filter(({ c }) => inRange(c.scheduleDate));
 }
 
@@ -84,10 +91,17 @@ function thumbHTML(c, cls = "pq-tile-img") {
   return `<span class="${cls}" data-thumb="${escapeHtml(c.id)}">${icon(TYPE_ICON[c.posting?.type] || "play", { size: 18 })}</span>`;
 }
 
+// On their own list: which part is theirs, and the note that came with it.
+function partLineHTML(brand, c) {
+  const parts = myPartsOf(c, myUid(), usualOf(brand));
+  const word = parts.map((p) => noteFor(c, p)).find(Boolean) || "";
+  return parts.length ? `<span class="pq-g-mine"><b>${escapeHtml(parts.map((p) => t(`tg.part.${p}`)).join(", "))}</b>${word ? ` ${escapeHtml(word)}` : ""}</span>` : "";
+}
+
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-function tileHTML({ c, state, sub }) {
+function tileHTML({ brand, c, state, sub, mine }) {
   const n = isClientView(c) ? clientCutCount(c) : c.posting?.versions?.length || 0;
   const type = c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
   const code = videoCode(c);
@@ -125,6 +139,7 @@ function tileHTML({ c, state, sub }) {
       ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 16 })}</button>` : ""}
       <div class="pq-g-info">
         <b>${escapeHtml(c.title || t("common.untitled"))}</b>
+        ${mine && !c.trialOf ? partLineHTML(brand, c) : ""}
         ${cm ? `<span class="pq-g-cl is-${cm.key} ${cm.st ? `is-${cm.st}` : ""}" title="${escapeHtml(cm.title)}">${icon(cm.key === "sent" ? "check" : "send", { size: 12 })}${escapeHtml(cm.label)}</span>` : ""}
         <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon("calendar", { size: 11 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(c.scheduleDate ? whenLabel(c) : t("pq.noDate"))}${c.scheduleDate && !time ? ` <span class="is-faint" title="${escapeHtml(t("pq.noTime"))}">· --:--</span>` : ""}</small>
         <small>${icon(TYPE_ICON[type] || "play", { size: 11 })}${t(`post.type.${type}`)}${c.posting?.trialReel ? `<span class="pq-g-trial">${t("post.trialReel.label")}</span>` : ""}</small>
@@ -152,11 +167,12 @@ function listHTML(items, ui) {
   const chips = `<div class="pq-filters" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${list.map((f) => `<button type="button" class="pq-filter ${ui.status === f ? "is-on" : ""}" data-status="${f}" aria-pressed="${ui.status === f}" style="--pst:${f === "all" ? "var(--text)" : stateColor(f)}">${f === "all" ? "" : "<i></i>"}${t(ui.client && f !== "all" ? `post.cst.${f}` : `pq.f.${f}`)}<b>${counts[f]}</b></button>`).join("")}</div>`;
   const shown = items.filter((x) => (ui.status === "all" ? inAll(x) : filterOf(x.state) === ui.status));
   if (!shown.length && ui.q.trim()) return `${chips}<div class="pq-empty">${icon("search", { size: 20 })}<span>${escapeHtml(t("pq.search.none", { q: ui.q.trim() }))}</span></div>`;
-  if (!shown.length) return `${chips}<div class="pq-empty">${icon("check", { size: 20 })}<span>${t(ui.status === "all" ? (ui.client ? "pq.cl.emptyAll" : "pq.emptyAll") : "pq.emptyFilter")}</span></div>`;
-  const rows = (list) => ordered(list).map(tileHTML).join("");
+  if (!shown.length) return `${chips}<div class="pq-empty">${icon("check", { size: 20 })}<span>${t(ui.mine ? "pq.mine.empty" : ui.status === "all" ? (ui.client ? "pq.cl.emptyAll" : "pq.emptyAll") : "pq.emptyFilter")}</span></div>`;
+  const tile = (x) => tileHTML({ ...x, mine: ui.mine });
+  const rows = (list) => ordered(list).map(tile).join("");
   if (ui.status === "published") {
     const list = shown.sort((a, b) => (b.c.publishedDate || b.c.scheduleDate || "").localeCompare(a.c.publishedDate || a.c.scheduleDate || ""));
-    return `${chips}<div class="pq-gal">${list.map(tileHTML).join("")}</div>`;
+    return `${chips}<div class="pq-gal">${list.map(tile).join("")}</div>`;
   }
   // One gallery by date (no date last), so what's past its date and still
   // not up leads it, marked late on its tile. It used to wait in a closed
@@ -366,8 +382,20 @@ function uploadCardHTML({ c, state }, ui) {
 function uploadHTML(items, ui) {
   const list = uploadItems(items);
   if (!list.length && ui.q.trim()) return `<div class="pq-empty pqu-empty">${icon("search", { size: 20 })}<span>${escapeHtml(t("pq.search.none", { q: ui.q.trim() }))}</span></div>`;
-  if (!list.length) return `<div class="pq-empty pqu-empty">${icon("check", { size: 20 })}<span>${t(ui.client ? "pqu.emptyClient" : "pqu.empty")}</span></div>`;
+  if (!list.length) return `<div class="pq-empty pqu-empty">${icon("check", { size: 20 })}<span>${t(ui.mine ? "pq.mine.empty" : ui.client ? "pqu.emptyClient" : "pqu.empty")}</span></div>`;
   return `<p class="pqu-lead">${t("pqu.lead", { n: list.length })}</p><div class="pqu-list">${list.map((x) => uploadCardHTML(x, ui)).join("")}</div>`;
+}
+
+// "Tugasmu" | "Semua video". A client still hears about cuts waiting for
+// their check that aren't among their own tasks.
+function scopeHTML(brandId, ui, n) {
+  const tab = (key, on, label, count) => `<button type="button" data-scope="${key}" class="${on ? "active" : ""}" aria-pressed="${on}">${escapeHtml(label)}${count ? ` <b>${count}</b>` : ""}</button>`;
+  const ownIds = new Set(pieces({ brandId, period: "all", mine: true }).map((x) => x.c.id));
+  const check = ui.client && ui.mine ? pieces({ brandId, period: "all" }).filter((x) => x.state === "client" && !ownIds.has(x.c.id)).length : 0;
+  return `<div class="pq-scope">
+      <div class="segmented pq-seg" role="group" aria-label="${escapeHtml(t("pq.mine.aria"))}">${tab("mine", ui.mine, t("tg.home.pill"), n)}${tab("all", !ui.mine, t("pq.mine.all"))}</div>
+      ${check ? `<button type="button" class="pq-scope-check" data-scope="all" data-scope-status="client">${escapeHtml(t("pq.mine.check", { n: check }))}${icon("arrowRight", { size: 13 })}</button>` : ""}
+    </div>`;
 }
 
 export function render(root, { brandId }) {
@@ -377,11 +405,15 @@ export function render(root, { brandId }) {
   try { view = localStorage.getItem(VIEW_KEY) || "list"; } catch { /* default */ }
   // The brand open in the app (its switcher, top left) — no second brand picker here.
   if (client && view !== "upload") view = "list"; // the profile grid reads Wepeka's Instagram connection
-  const ui = { view, period: "all", status: "all", q: "", unmatched: [], client, fbOpen: new Set(), linkOpen: new Set() };
+  const ui = { view, period: "all", status: "all", q: "", unmatched: [], client, fbOpen: new Set(), linkOpen: new Set(), mine: false, scope: null };
 
   const paint = () => {
     if (!client) ensureVideoCodes(); // a piece made in Creator since: it gets its number now
-    const items = found(pieces({ brandId, period: ui.period }), ui.q);
+    // Their own tasks first, until they ask for every video.
+    const own = isOwnBrand(getBrand(brandId)) ? [] : pieces({ brandId, period: "all", mine: true });
+    const ownOpen = own.filter((x) => x.state !== "published").length;
+    ui.mine = !!own.length && (ui.scope ? ui.scope === "mine" : ownOpen > 0);
+    const items = found(pieces({ brandId, period: ui.period, mine: ui.mine }), ui.q);
     // Typing in the search box survives the repaint (and a change landing
     // from the cloud meanwhile): same box, same caret.
     const box = qs("#pq-search", root);
@@ -405,12 +437,13 @@ export function render(root, { brandId }) {
           </div>
         </div>
         ${ui.unmatched.length ? `<div class="pq-warn is-soft">${icon("folder", { size: 15 })}<b>${t("pq.unmatched")}</b><div class="pq-warn-list">${ui.unmatched.map((u) => `<label class="pq-pick"><span>${escapeHtml(u.brandFolder)}</span><select data-folder="${escapeHtml(u.brandFolder)}"><option value="">${t("pq.pickBrand")}</option>${brands.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join("")}</select></label>`).join("")}</div></div>` : ""}
+        ${own.length && SEARCHABLE.includes(ui.view) ? scopeHTML(brandId, ui, ownOpen) : ""}
         <div class="pq-bar">
           <div class="segmented pq-seg">${views.map((v) => `<button data-view="${v}" class="${ui.view === v ? "active" : ""}" aria-pressed="${ui.view === v}">${t(`pq.view.${v}`)}</button>`).join("")}</div>
           ${ui.view === "list" ? `<div class="segmented pq-seg">${["all", "week", "next", "month"].map((v) => `<button data-period="${v}" class="${ui.period === v ? "active" : ""}" aria-pressed="${ui.period === v}">${t(`pq.period.${v}`)}</button>`).join("")}</div>` : ""}
           ${SEARCHABLE.includes(ui.view) ? `<div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="pq-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("pq.search.aria"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /></div>` : ""}
         </div>
-        ${ui.view === "feed" ? feedHTML(brandId) : ui.view === "footage" ? bankHTML(brandId, ui, { whenLabel }) : ui.view === "upload" ? uploadHTML(found(pieces({ brandId, period: "all" }), ui.q), ui) : listHTML(items, ui)}
+        ${ui.view === "feed" ? feedHTML(brandId) : ui.view === "footage" ? bankHTML(brandId, ui, { whenLabel }) : ui.view === "upload" ? uploadHTML(found(pieces({ brandId, period: "all", mine: ui.mine }), ui.q), ui) : listHTML(items, ui)}
       </div>`;
     if (typing !== null) {
       const again = qs("#pq-search", root);
@@ -464,6 +497,7 @@ export function render(root, { brandId }) {
       openPosting({ contentId: b.dataset.open, step: postingState(c) === "published" ? "done" : "edit", from: t("pq.title") });
     }));
     qsa("[data-view]", root).forEach((b) => b.addEventListener("click", () => { ui.view = b.dataset.view; try { localStorage.setItem(VIEW_KEY, ui.view); } catch { /* per tab */ } paint(); }));
+    qsa("[data-scope]", root).forEach((b) => b.addEventListener("click", () => { ui.scope = b.dataset.scope; ui.status = b.dataset.scopeStatus || "all"; paint(); }));
     qsa("[data-period]", root).forEach((b) => b.addEventListener("click", () => { ui.period = b.dataset.period; paint(); }));
     qsa("[data-status]", root).forEach((b) => b.addEventListener("click", () => { ui.status = b.dataset.status; paint(); }));
     qs("#pq-search", root)?.addEventListener("input", (e) => {

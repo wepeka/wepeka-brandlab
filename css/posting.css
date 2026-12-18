@@ -321,6 +321,12 @@
 .pq-seg::-webkit-scrollbar{ display:none; }
 .pq-seg button{ flex:0 0 auto; }
 /* Search (2026-12-14): pushed to the right of the toolbar; a full row on a phone. */
+/* Whoever has work here: their tasks, or every video */
+.pq-scope{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+.pq-scope .segmented b{ margin-left:4px; opacity:.7; }
+.pq-scope-check{ display:inline-flex; align-items:center; gap:6px; padding:6px 0; border:0; background:none; font:inherit; font-size:13px; font-weight:800; color: var(--text); cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.pq-g-mine{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; padding-left:8px; border-left:3px solid #A974FF; font-size:12.5px; line-height:1.4; color: var(--text-muted); }
+.pq-g-info .pq-g-mine b{ display:inline; font-size:inherit; color: var(--text); font-weight:800; }
 .pq-search{ margin-left:auto; min-width:220px; max-width:300px; }
 @media (max-width: 640px){ .pq-search{ margin-left:0; flex:1 1 100%; max-width:none; } }
 .pq-pick select{ font-size:13px; }
