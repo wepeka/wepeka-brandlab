@@ -1,15 +1,17 @@
 // Beranda's big block for someone on a team: their checklist (owner,
 // 2026-12-14: "di widget gede itu to do list nya … checklist otomatis kalau
 // sudah upload footage"). It takes the place of the brand's step-of-the-day
-// for a team member who has work on the brand; the owner keeps that block,
-// since running the brand is theirs. A row per step of each piece they're
+// for a team member who has work on the brand. The owner has both, as two
+// tabs on the block (owner, 2026-12-18: "buat muncul di home page ini …
+// munculin semua yang di assign"): "Tugas tim" — their own and everything
+// handed to the team, with whose it is — and "Hari ini". A row per step of each piece they're
 // on ticks itself (js/tugas.js rowDone: footage in, edited video in,
 // scheduled); their own to-dos they tick here. A row opens the piece at
 // that step in Creator.
 import { getBrand, updateBrand, isOwnBrand } from "./store.js";
 import { isAdmin } from "./account.js";
-import { checklistOf, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
-import { brandHasTeam, myUid } from "./tugas-ui.js";
+import { checklistOf, teamChecklist, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
+import { brandHasTeam, myUid, teamOf, nameOf, personDotHTML } from "./tugas-ui.js";
 import { createArtSVG } from "./create-art.js";
 import { videoCode } from "./video-codes.js";
 import { go } from "./nav-context.js";
@@ -17,7 +19,12 @@ import { escapeHtml as esc, qsa, toast } from "./dom.js";
 import { icon } from "./icons.js";
 import { t, getLang } from "./i18n.js";
 
-const SHOWN = 4;
+const SHOWN = 5;
+// "Tampilkan semua" opens the rest in place, up to this many; the Tugas page has them all.
+const MAX = 40;
+const EXPANDED = new Set();
+// The owner's tab per brand, for this visit ("tugas" | "today").
+const TAB = new Map();
 
 // "Baru": what was handed to this person (or its note changed) since they
 // last opened Beranda on this brand. The mark stays for the whole visit,
@@ -47,12 +54,28 @@ const dayLabel = (iso) => {
 const pieceName = (c) => [videoCode(c), c.title || t("common.untitled")].filter(Boolean).join(" · ");
 
 // The checklist for this person on this brand, or null when the block
-// stays the brand's own (the owner, no team, nothing on them).
+// stays the brand's own (no team, nothing handed out). `show`: whether the
+// block opens on it; a member's always does, the owner's while something is
+// still to do, until they pick the other tab.
 export function tugasHome(brand, content) {
-  if (!brand || isOwnBrand(brand) || !brandHasTeam(brand.id)) return null;
+  if (!brand || !brandHasTeam(brand.id)) return null;
   const usual = usualOf(brand);
-  const list = checklistOf(myUid(), content, brand.todos || {}, { usual });
-  return list.total ? { ...list, footage: footageOn(brand), usual } : null;
+  const owner = isOwnBrand(brand);
+  const todos = brand.todos || {};
+  const list = owner ? teamChecklist(myUid(), teamOf(brand), content, todos, { usual }) : checklistOf(myUid(), content, todos, { usual });
+  if (!list.total) return null;
+  const open = list.rows.filter((r) => !r.done).length;
+  const tab = TAB.get(brand.id) || (open ? "tugas" : "today");
+  return { ...list, footage: footageOn(brand), usual, owner, open, show: !owner || tab === "tugas" };
+}
+
+// The owner's two tabs, where the block's pills stand.
+export function homeTabsHTML(k, todayLabel) {
+  const tab = (key, label, n = 0) => {
+    const on = (key === "tugas") === k.show;
+    return `<button type="button" class="lh-pill lh-tab${on ? " is-strong" : ""}" data-home-tab="${key}" aria-pressed="${on}">${esc(label)}${n ? ` <b>${n}</b>` : ""}</button>`;
+  };
+  return tab("tugas", t("tg.home.pillTeam"), k.open) + tab("today", todayLabel);
 }
 
 function doneNote(r) {
@@ -72,28 +95,34 @@ function waitNote(c) {
 
 // `lead`: the first row of its piece's part here (Syuting before Edit): the
 // note and the "Baru" mark show there once, not on every row of the part.
-function rowHTML(r, footage, since, lead = true, usual = null) {
+function rowHTML(r, footage, since, lead = true, usual = null, brandId = "") {
+  const other = r.who && r.who !== myUid();
+  const name = r.who ? nameOf(brandId, r.who) : "";
+  const whose = r.who ? `<span class="lh-check-who">${personDotHTML(name, { size: 18 })}${esc(name)}${other ? "" : ` (${esc(t("tg.you"))})`}</span>` : "";
   const cls = `lh-check-row${r.done ? " is-done" : ""}${r.turn ? " is-turn" : ""}${!r.done && !r.turn ? " is-wait" : ""}`;
   const tick = icon("check", { size: 14 });
-  const fresh = lead && !r.done && isNew(r, since, usual) ? `<i class="lh-new">${esc(t("tg.new"))}</i>` : "";
+  // The owner handed these out: nothing is news to them.
+  const fresh = !r.who && lead && !r.done && isNew(r, since, usual) ? `<i class="lh-new">${esc(t("tg.new"))}</i>` : "";
   if (r.kind === "todo") {
     const when = dayLabel(r.todo.due);
     return `
       <li class="${cls}">
-        <button type="button" class="lh-tick is-hand" data-tick-todo="${esc(r.todo.id)}" aria-pressed="${r.done}" aria-label="${esc(t("tg.todo.tick"))}">${tick}</button>
+        ${other ? `<span class="lh-tick is-auto">${tick}</span>` : `<button type="button" class="lh-tick is-hand" data-tick-todo="${esc(r.todo.id)}" aria-pressed="${r.done}" aria-label="${esc(t("tg.todo.tick"))}">${tick}</button>`}
         <span class="lh-check-main">
           <b>${esc(r.todo.text)}${fresh}</b>
+          ${whose}
           <span>${esc(t("tg.todo.kind"))}${when ? ` · ${esc(when)}` : ""}</span>
         </span>
       </li>`;
   }
   const note = r.done ? doneNote(r) : r.turn ? autoNote(r, footage) : waitNote(r.c);
-  const word = r.done || !lead ? "" : noteFor(r.c, r.part);
+  const word = lead ? noteFor(r.c, r.part) : "";
   return `
     <li class="${cls}">
       <span class="lh-tick is-auto" title="${esc(t("tg.home.autoTip"))}">${tick}</span>
-      <button type="button" class="lh-check-main" data-go-piece="${esc(r.c.id)}" data-go-step="${r.row}">
+      <button type="button" class="lh-check-main" ${other ? `data-peek-piece="${esc(r.c.id)}"` : `data-go-piece="${esc(r.c.id)}" data-go-step="${r.row}"`}>
         <b>${esc(t(`tg.home.row.${r.row}`))}${fresh}<em>${esc(pieceName(r.c))}</em></b>
+        ${whose}
         <span>${r.turn && !r.done ? icon("refresh", { size: 11 }) : ""}${esc(note)}</span>
         ${word ? `<span class="lh-check-note"><b>${esc(t("tg.note.label"))}</b> ${esc(word)}</span>` : ""}
       </button>
@@ -105,14 +134,14 @@ function leadRows(rows) {
   const seen = new Set();
   return rows.map((r) => {
     if (r.kind !== "piece" || r.done) return { r, lead: true };
-    const key = `${r.c.id}:${r.part}`;
+    const key = `${r.who || ""}:${r.c.id}:${r.part}`;
     const lead = !seen.has(key);
     seen.add(key);
     return { r, lead };
   });
 }
 
-export function tugasHomeHTML(brandId, k) {
+export function tugasHomeHTML(brandId, k, { todayLabel = "" } = {}) {
   const first = k.first;
   const since = seenBefore(brandId);
   let title, why, cta = null;
@@ -126,6 +155,10 @@ export function tugasHomeHTML(brandId, k) {
   } else if (first?.kind === "todo") {
     title = first.todo.text;
     why = t("tg.home.why.todo");
+  } else if (k.owner && k.open) {
+    const n = k.rows.filter((r) => r.turn).length;
+    title = n ? t("tg.home.team.title", { n }) : t("tg.home.team.wait");
+    why = t(n ? "tg.home.team.why" : "tg.home.team.waitWhy");
   } else if (k.rows.some((r) => !r.done)) {
     title = t("tg.home.wait.title");
     why = t("tg.home.wait.why");
@@ -134,7 +167,8 @@ export function tugasHomeHTML(brandId, k) {
     why = t("tg.home.clear.why");
   }
   const turns = k.rows.filter((r) => r.turn).length;
-  const more = k.rows.length - SHOWN;
+  const open = EXPANDED.has(brandId);
+  const rows = k.rows.slice(0, open ? MAX : SHOWN);
   const all = `#/brand/${brandId}/content/tugas`;
   const arrow = `<span class="lh-cta-dot">${icon("arrowRight", { size: 15 })}</span>`;
   const pct = k.total ? Math.round((k.done / k.total) * 100) : 0;
@@ -142,15 +176,16 @@ export function tugasHomeHTML(brandId, k) {
     <section class="lh-today lh-tugas" id="journey-hero" style="--app:#A974FF;--app2:#6A4CF0">
       <span class="lh-today-art" aria-hidden="true">${createArtSVG("tugas")}</span>
       <div class="lh-today-pills">
-        <span class="lh-pill is-strong">${esc(t("tg.home.pill"))}</span>
-        ${turns ? `<span class="lh-pill">${esc(t("tg.card.mine", { n: turns }))}</span>` : ""}
+        ${k.owner ? homeTabsHTML(k, todayLabel) : `<span class="lh-pill is-strong">${esc(t("tg.home.pill"))}</span>
+        ${turns ? `<span class="lh-pill">${esc(t("tg.card.mine", { n: turns }))}</span>` : ""}`}
       </div>
       <h2>${esc(title)}</h2>
       <p class="lh-today-why">${esc(why)}</p>
-      <ul class="lh-check" aria-label="${esc(t("tg.home.pill"))}">${leadRows(k.rows.slice(0, SHOWN)).map(({ r, lead }) => rowHTML(r, k.footage, since, lead, k.usual)).join("")}</ul>
+      <ul class="lh-check" aria-label="${esc(t(k.owner ? "tg.home.pillTeam" : "tg.home.pill"))}">${leadRows(rows).map(({ r, lead }) => rowHTML(r, k.footage, since, lead, k.usual, brandId)).join("")}</ul>
+      ${k.rows.length > SHOWN ? `<button type="button" class="lh-more" data-home-more aria-expanded="${open}">${esc(open ? t("tg.home.less") : t("tg.home.more", { n: k.rows.length }))}${icon("chevronDown", { size: 14 })}</button>` : ""}
       <div class="lh-today-actions">
         ${cta ? `<button type="button" class="lh-cta" data-go-piece="${esc(cta.piece)}" data-go-step="${cta.step}">${esc(cta.label)}${arrow}</button>` : `<a class="lh-cta" href="${all}">${esc(t("tg.home.all"))}${arrow}</a>`}
-        ${cta ? `<a class="lh-plan-link" href="${all}">${esc(more > 0 ? t("tg.home.allMore", { n: more }) : t("tg.home.all"))}</a>` : ""}
+        ${cta ? `<a class="lh-plan-link" href="${all}">${esc(t("tg.home.all"))}</a>` : ""}
       </div>
       <div class="lh-today-foot">
         <div class="lh-prog-title">${esc(t("tg.home.progress", { done: k.done, total: k.total }))}</div>
@@ -159,7 +194,15 @@ export function tugasHomeHTML(brandId, k) {
     </section>`;
 }
 
-export function wireTugasHome(root, brandId) {
+export function wireTugasHome(root, brandId, refresh = () => {}) {
+  qsa("[data-home-tab]", root).forEach((el) => el.addEventListener("click", () => { TAB.set(brandId, el.dataset.homeTab); refresh(); }));
+  qsa("[data-home-more]", root).forEach((el) => el.addEventListener("click", () => { if (!EXPANDED.delete(brandId)) EXPANDED.add(brandId); refresh(); }));
+  // Someone else's: the piece with who does what, to read or change.
+  qsa("[data-peek-piece]", root).forEach((el) => el.addEventListener("click", async () => {
+    const id = el.dataset.peekPiece;
+    const { openPiecePreview } = await import("./piece-preview.js");
+    openPiecePreview({ contentId: id, onChanged: refresh, onOpen: () => go(`#/brand/${brandId}/content/creator/${id}`, { contentId: id, fromLabel: t("tg.home.from") }) });
+  }));
   qsa("[data-go-piece]", root).forEach((el) => el.addEventListener("click", () => {
     const id = el.dataset.goPiece;
     go(`#/brand/${brandId}/content/creator/${id}`, { contentId: id, step: el.dataset.goStep, fromLabel: t("tg.home.from") });

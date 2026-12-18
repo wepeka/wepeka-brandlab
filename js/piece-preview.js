@@ -66,10 +66,13 @@ function teamHTML(c) {
     </aside>`;
 }
 
-function bodyHTML(c) {
+function stepChipHTML(c) {
   const step = stepOfStatus(c.status);
   const n = Math.min(STEP_KEYS.indexOf(step) + 1, 5);
-  const stepName = t(`cw.step.${step}`);
+  return `<span class="pv-step" style="--stage:${STEP_COLOR[step]};--stage2:${STEP_COLOR2[step]};">${escapeHtml(step === "done" ? t("cw.step.done") : t("pv.step", { step: t(`cw.step.${step}`), n }))}</span>`;
+}
+
+function bodyHTML(c) {
   const code = videoCode(c);
   const meta = [c.platform, c.format].filter(Boolean).map(escapeHtml).join(" · ");
   return `
@@ -79,7 +82,7 @@ function bodyHTML(c) {
           ${isImg(c.thumbnail) ? `<span class="pv-thumb" style="background-image:url('${escapeHtml(c.thumbnail.replace(/'/g, "%27"))}')"></span>` : ""}
           <div class="pv-head">
             <div class="pv-chips">
-              <span class="pv-step" style="--stage:${STEP_COLOR[step]};--stage2:${STEP_COLOR2[step]};">${step === "done" ? escapeHtml(t("cw.step.done")) : escapeHtml(t("pv.step", { step: stepName, n }))}</span>
+              ${stepChipHTML(c)}
               ${code ? `<span class="pv-code">${escapeHtml(code)}</span>` : ""}
             </div>
             <p class="pv-when">${icon("calendar", { size: 14 })}<span>${escapeHtml(whenText(c))}</span></p>
@@ -127,7 +130,7 @@ export function openPiecePreview({ contentId, onOpen, onChanged = () => {}, canU
       modal?.setAttribute("aria-label", t("pv.label"));
       wireClips(el);
       const side = el.querySelector(".pv-side");
-      if (side && canAssign(c.brandId)) wireAssignForm(side, contentId, { onSaved: onChanged });
+      if (side && canAssign(c.brandId)) wireAssignForm(side, contentId, { onSaved: onChanged, onStep: () => { el.querySelector(".pv-step").outerHTML = stepChipHTML(getContent(contentId)); } });
       el.querySelector("[data-pv-open]").addEventListener("click", () => { closeOverlay(el); onOpen?.(); });
       el.querySelector("[data-pv-remove]")?.addEventListener("click", async () => {
         const ok = await confirmDialog({ title: t("calendar.removeConfirmTitle"), message: t("calendar.removeConfirmMsg"), confirmLabel: t("common.remove") });

@@ -856,6 +856,11 @@ body.pq-review-open{ overflow:hidden; }
 .tg-inline-part.is-done .tg-field-part small{ color: var(--health-good); }
 .tg-inline .tg-note-input{ min-height:40px; overflow:hidden; resize:none; }
 .tg-note-input[hidden]{ display:none; }
+/* The piece already went past this part: brought back, or it can be */
+.tg-back{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; font-size:12.5px; line-height:1.45; color: var(--text-muted); }
+.tg-back.is-moved{ padding:9px 12px; border-radius:12px; background: color-mix(in srgb, #FFC93C 20%, var(--surface-1, var(--bg-raised))); color: var(--text); font-weight:600; }
+.tg-back button{ padding:3px 0; border:0; background:none; font:inherit; font-weight:800; color:#9B6BFF; cursor:pointer; }
+.tg-back.is-moved button{ color: var(--text); text-decoration:underline; text-underline-offset:3px; }
 
 /* A note left for someone, where they open the work */
 .tg-callout{ display:flex; gap:10px; padding:12px 14px; border-radius:14px; background: color-mix(in srgb, #FFC93C 20%, var(--surface-1, var(--bg-raised))); }

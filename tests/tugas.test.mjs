@@ -2,7 +2,7 @@
 // is, the to-dos, and the search box's matching (js/search-text.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignOf, ownAssignOf, assignPatch, assignChanged, notesOf, assignedAt, standing, tugasOf, newTodo, pruneTodos, peopleOf, hasTeam, isMine, todosFor, rowDone, currentPart, checklistOf, weekStart, groupByPeriod, usualOf, usualPatch, isUsual, NONE } from "../js/tugas.js";
+import { assignOf, ownAssignOf, assignPatch, assignChanged, notesOf, assignedAt, standing, tugasOf, newTodo, pruneTodos, peopleOf, hasTeam, isMine, todosFor, rowDone, currentPart, checklistOf, teamChecklist, reopenStatus, weekStart, groupByPeriod, usualOf, usualPatch, isUsual, NONE } from "../js/tugas.js";
 import { matchesQuery, normText } from "../js/search-text.js";
 
 const NOW = Date.UTC(2026, 11, 14, 5);
@@ -140,8 +140,9 @@ test("checklistOf: one row per step of my parts, ticked or not, my turn first", 
   assert.deepEqual(k0.rows.map((r) => `${r.key}${r.turn ? "*" : ""}`), ["kp3:shoot*", "kp3:edit"]);
   assert.equal(k.first.key, "t:t1");
   assert.deepEqual([k.done, k.total], [2, 6]);
-  // Winson wrote both scripts: kp3 is past his part, kp4 is his turn.
-  assert.deepEqual(checklistOf("win", list, {}, { now: NOW }).rows.map((r) => r.key), ["kp4:script"]);
+  // Winson wrote both scripts: kp4 is his turn; kp3 is past his part and
+  // stays, ticked, until it's posted (kp9 is, so it's gone).
+  assert.deepEqual(checklistOf("win", list, {}, { now: NOW }).rows.map((r) => `${r.key}${r.done ? "✓" : ""}`), ["kp4:script", "kp3:script✓"]);
   assert.equal(checklistOf("rina", list, {}, { now: NOW }).total, 0);
 });
 
@@ -240,4 +241,31 @@ test("a piece posted long ago doesn't come back as just done when its numbers ar
   const g = tugasOf("david", [old, week, fresh], {}, { now: NOW });
   assert.deepEqual(g.done.map((x) => x.c.id), ["f", "w"]);
   assert.deepEqual([...new Set(checklistOf("david", [old, week, fresh], {}, { now: NOW }).rows.map((r) => r.c.id))], ["f"]);
+});
+
+test("reopenStatus: a part passed by its step alone can come back, real work can't", () => {
+  const A = { syuting: "dessy" };
+  assert.equal(reopenStatus(piece("a", "editing", A), "syuting"), "production");
+  assert.equal(reopenStatus(piece("a", "scheduled", A), "edit"), "editing");
+  assert.equal(reopenStatus(piece("a", "production", A), "syuting"), null);
+  assert.equal(reopenStatus(piece("a", "editing", A, { footage: { files: [{ id: "f" }] } }), "syuting"), null);
+  assert.equal(reopenStatus(piece("a", "editing", A, { posting: { versions: [{ id: "v" }] } }), "syuting"), null);
+  assert.equal(reopenStatus(piece("a", "published", A), "syuting"), null);
+  assert.equal(reopenStatus(piece("a", "editing", A, { script: "Halo" }), "naskah"), null);
+  assert.equal(reopenStatus(piece("a", "editing", A), "naskah"), "draft");
+  // Brought back, it's Dessy's turn.
+  assert.equal(standing(piece("a", "production", A), "dessy"), "now");
+});
+
+test("teamChecklist: the owner sees their own turn first, then everyone's, with whose it is", () => {
+  const usual = usualOf({ assignDefault: { upload: "win" } });
+  const list = [
+    piece("q1", "production", { syuting: "dessy", edit: "win" }, { scheduleDate: "2026-12-21" }),
+    piece("q2", "editing", { syuting: "rina", edit: "win" }, { scheduleDate: "2026-12-26" }),
+    piece("q3", "draft", {}, { scheduleDate: "2026-12-28" }),
+  ];
+  const k = teamChecklist("win", [{ uid: "win" }, { uid: "dessy" }, { uid: "rina" }], list, {}, { now: NOW, usual });
+  // q3 (and q1, q2) only have win as the usual person on Upload: not listed before his turn.
+  assert.deepEqual(k.rows.map((r) => `${r.key}${r.done ? "✓" : ""}${r.turn ? "*" : ""}`), ["win/q2:edit*", "dessy/q1:shoot*", "win/q1:edit", "rina/q2:shoot✓"]);
+  assert.equal(k.first.key, "win/q2:edit");
 });

@@ -6,10 +6,11 @@ import { roleOfMember } from "./permissions.js";
 import { getCachedAccount } from "./account.js";
 import { auth } from "./firebase.js";
 import { escapeHtml, toast, initials } from "./dom.js";
-import { openModal, closeOverlay } from "./modals.js";
+import { openModal, closeOverlay, confirmDialog } from "./modals.js";
+import { stepOfStatus } from "./stage-colors.js";
 import { t } from "./i18n.js";
 import { icon } from "./icons.js";
-import { PARTS, STEP_PART, assignOf, assignPatch, assignChanged, notesOf, noteFor, peopleOf, hasTeam, isMine, myPartsOf, usualOf, usualPatch, partDone, currentPart } from "./tugas.js";
+import { PARTS, STEP_PART, assignOf, assignPatch, assignChanged, notesOf, noteFor, peopleOf, hasTeam, isMine, myPartsOf, usualOf, usualPatch, partDone, currentPart, reopenStatus } from "./tugas.js";
 
 export const myUid = () => storeUid() || auth?.currentUser?.uid || null;
 const ownName = () => getCachedAccount()?.displayName || auth?.currentUser?.displayName || (auth?.currentUser?.email || "").split("@")[0] || "";
@@ -92,6 +93,8 @@ export function stepNoteHTML(c, step) {
   return noteBoxHTML(uid === myUid() ? t("tg.note.forMe") : t("tg.note.for", { name: nameOf(c.brandId, uid) }), text);
 }
 
+const partStateHTML = (p, done, now) => (done ? `${icon("check", { size: 11 })}${t("tg.part.done")}` : t(now ? "tg.part.now" : `tg.part.${p}.sub`));
+
 // Who does each part, with their note right under them, inside the piece's
 // own widget (js/piece-preview.js). Every change saves by itself.
 export function assignFormHTML(c) {
@@ -104,20 +107,32 @@ export function assignFormHTML(c) {
   return `<div class="tg-form tg-inline">${PARTS.map((p) => {
     const done = partDone(c, p);
     return `
-    <div class="tg-inline-part ${done ? "is-done" : ""}${p === cur ? " is-now" : ""}">
+    <div class="tg-inline-part ${done ? "is-done" : ""}${p === cur ? " is-now" : ""}" data-inline="${p}">
       <label class="tg-field">
-        <span class="tg-field-part"><b>${t(`tg.part.${p}`)}</b><small>${done ? `${icon("check", { size: 11 })}${t("tg.part.done")}` : t(p === cur ? "tg.part.now" : `tg.part.${p}.sub`)}</small></span>
+        <span class="tg-field-part"><b>${t(`tg.part.${p}`)}</b><small data-part-state>${partStateHTML(p, done, p === cur)}</small></span>
         <select class="input" data-part="${p}">
           <option value="" ${a[p] ? "" : "selected"}>${t("tg.none")}</option>
           ${people.map((x) => `<option value="${escapeHtml(x.uid)}" ${a[p] === x.uid ? "selected" : ""}>${escapeHtml(optionText(x, { me, usual: usual.who[p] === x.uid }))}</option>`).join("")}
         </select>
       </label>
       <textarea class="input tg-note-input" rows="1" maxlength="500" data-note="${p}" ${a[p] ? "" : "hidden"} aria-label="${escapeHtml(t("tg.note.aria", { part: t(`tg.part.${p}`) }))}" placeholder="${escapeHtml(t(`tg.note.ph.${p}`))}">${escapeHtml(notes[p])}</textarea>
+      <div data-back-slot="${p}">${backLineHTML(c, p)}</div>
     </div>`;
   }).join("")}</div>`;
 }
 
-export function wireAssignForm(root, contentId, { onSaved = () => {} } = {}) {
+// Under a person put on a part the piece already went past: it just moved
+// back for them ("Batalkan" puts it where it was), or it can be.
+function backLineHTML(c, p, movedFrom = "") {
+  const uid = assignOf(c, usualOfBrand(c.brandId))[p];
+  if (!uid) return "";
+  const step = (status) => t(`cw.step.${stepOfStatus(status)}`);
+  if (movedFrom) return `<div class="tg-back is-moved"><span>${escapeHtml(t("tg.back.moved", { step: t(`tg.part.${p}`), name: uid === myUid() ? t("tg.you") : nameOf(c.brandId, uid) }))}</span><button type="button" data-back-undo="${p}">${escapeHtml(t("tg.back.undo", { step: step(movedFrom) }))}</button></div>`;
+  if (!reopenStatus(c, p)) return "";
+  return `<div class="tg-back"><span>${escapeHtml(t("tg.back.past", { step: step(c.status) }))}</span><button type="button" data-back="${p}">${escapeHtml(t("tg.back.btn", { step: t(`tg.part.${p}`) }))}</button></div>`;
+}
+
+export function wireAssignForm(root, contentId, { onSaved = () => {}, onStep = () => {} } = {}) {
   const status = root.querySelector("[data-assign-status]");
   const say = (key, cls = "") => { if (status) { status.textContent = t(key); status.className = `tg-autosave ${cls}`; } };
   const timers = {};
@@ -133,12 +148,53 @@ export function wireAssignForm(root, contentId, { onSaved = () => {} } = {}) {
     say("tg.autosave.done", "is-ok");
     onSaved();
   };
+  // What each part says about itself follows the piece's step.
+  let moved = null; // { part, from }: the part that just brought it back
+  const refreshParts = () => {
+    const c = getContent(contentId);
+    if (!c) return;
+    const cur = currentPart(c);
+    root.querySelectorAll("[data-inline]").forEach((box) => {
+      const p = box.dataset.inline;
+      const done = partDone(c, p);
+      box.classList.toggle("is-done", done);
+      box.classList.toggle("is-now", p === cur);
+      box.querySelector("[data-part-state]").innerHTML = partStateHTML(p, done, p === cur);
+      box.querySelector("[data-back-slot]").innerHTML = backLineHTML(c, p, moved?.part === p ? moved.from : "");
+    });
+  };
+  const setStatus = (status) => {
+    if (!updateContent(contentId, { status })) { say("tg.autosave.fail", "is-bad"); return false; }
+    say("tg.autosave.done", "is-ok");
+    return true;
+  };
+  const bringBack = (p) => {
+    const c = getContent(contentId);
+    const to = c && reopenStatus(c, p);
+    const from = c?.status;
+    if (!to || !setStatus(to)) return;
+    moved = { part: p, from };
+    onStep();
+    onSaved();
+  };
+  root.addEventListener("click", (e) => {
+    const back = e.target.closest("[data-back]");
+    const undo = e.target.closest("[data-back-undo]");
+    if (back) bringBack(back.dataset.back);
+    else if (undo && moved && setStatus(moved.from)) { moved = null; onStep(); onSaved(); }
+    else return;
+    refreshParts();
+  });
   const grow = (box) => { box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`; };
   root.querySelectorAll("[data-part]").forEach((s) => s.addEventListener("change", () => {
     const box = root.querySelector(`[data-note="${s.dataset.part}"]`);
     box.hidden = !s.value;
     if (s.value) grow(box);
     save(s.dataset.part);
+    // Handed to someone after the piece went past that part: it comes back
+    // to it, so it lands on their Beranda as their turn.
+    if (s.value) bringBack(s.dataset.part);
+    refreshParts();
   }));
   root.querySelectorAll("[data-note]").forEach((box) => {
     if (!box.hidden) grow(box);
@@ -233,6 +289,15 @@ export function openAssignDialog({ brandId, contentIds, onDone = () => {} }) {
         closeOverlay(el);
         toast(many ? t("tg.assign.savedN", { n: n || pieces.length }) : t("tg.assign.saved"));
         onDone();
+        // Some of them already went past a part just handed out: ask once.
+        const named = PARTS.filter((p) => parts[p]);
+        const back = pieces.map((x) => { const c = getContent(x.id); return { c, to: c && named.map((p) => reopenStatus(c, p)).find(Boolean) }; }).filter((x) => x.to);
+        if (!back.length) return;
+        confirmDialog({ title: t("tg.back.askTitle", { n: back.length }), message: t("tg.back.askMsg"), confirmLabel: t("tg.back.askYes"), cancelLabel: t("tg.back.askNo") }).then((yes) => {
+          if (!yes) return;
+          for (const x of back) updateContent(x.c.id, { status: x.to });
+          onDone();
+        });
       });
     },
   });

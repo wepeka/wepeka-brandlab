@@ -35,7 +35,7 @@ import { weekRecap, weekAhead, weekCardParts, finishedCampaignRecaps, recapCardH
 import { lowCreditNoteHTML, wireLowCreditNote, installLowCreditWatch } from "../ai-low-credit.js";
 import { brandDocFits } from "../brand-doc-size.js";
 import { routinesThisWeek } from "../goal-todo.js";
-import { tugasHome, tugasHomeHTML, wireTugasHome, beginTugasVisit } from "../tugas-home.js";
+import { tugasHome, tugasHomeHTML, homeTabsHTML, wireTugasHome, beginTugasVisit } from "../tugas-home.js";
 
 // The brand's home, one file for both modes. A busy owner should get it in
 // five seconds on a phone, so the page has one fixed shape (2026-10-06):
@@ -1297,7 +1297,7 @@ function launcherProgressHTML({ brandId, content, journey, top, now }) {
     <ol class="lh-prog" style="--n:${items.length}">${li}</ol>`;
 }
 
-function launcherTodayHTML(ctx, step) {
+function launcherTodayHTML(ctx, step, tugas = null) {
   const app = appByKey(step.app) || APPS[0];
   const m = step.model;
   const arrow = `<span class="lh-cta-dot">${icon("arrowRight", { size: 15 })}</span>`;
@@ -1311,7 +1311,7 @@ function launcherTodayHTML(ctx, step) {
     <section class="lh-today" id="journey-hero" style="--app:${app.color};--app2:${app.color2 || app.color}">
       <span class="lh-today-art" aria-hidden="true">${appIconSVG(app.key)}</span>
       <div class="lh-today-pills">
-        <span class="lh-pill is-strong">${esc(step.chip)}</span>
+        ${tugas ? homeTabsHTML(tugas, step.chip) : `<span class="lh-pill is-strong">${esc(step.chip)}</span>`}
         ${step.time ? `<span class="lh-pill">${esc(step.time)}</span>` : ""}
       </div>
       <h2>${esc(step.title)}</h2>
@@ -1393,7 +1393,7 @@ function launcherHTML(ctx) {
   // Someone on the team with work here: the big block is their checklist
   // (js/tugas-home.js), and Create is where they are.
   const tugas = tugasHome(brand, ctx.content);
-  if (tugas) step.app = "content-os";
+  if (tugas?.show) step.app = "content-os";
   const lockGoals = !journey.identityDone;
   const hereLabel = t(journey.currentIndex !== -1 || !journey.identityDone ? "lh.here" : "lh.hereToday");
   // Only the apps this person's role opens (owner: all).
@@ -1421,7 +1421,7 @@ function launcherHTML(ctx) {
       ${notices.length ? `<div class="home-notices">${notices.join("")}</div>` : ""}
       ${billboardPromoSlotHTML()}
       <div class="lh-bento" id="lh-apps">
-        ${tugas ? tugasHomeHTML(brandId, tugas) : launcherTodayHTML(ctx, step)}
+        ${tugas?.show ? tugasHomeHTML(brandId, tugas, { todayLabel: step.chip }) : launcherTodayHTML(ctx, step, tugas)}
         ${cards}
       </div>
       ${recapHTML}
@@ -1454,7 +1454,7 @@ function paintLauncher(root, ctx) {
     import("../role-guide.js").then((m) => m.openRoleGuide({ role }));
   });
   setPageGuide(() => runSpotlightTour(LAUNCHER_TOUR));
-  wireTugasHome(root, brandId);
+  wireTugasHome(root, brandId, refresh);
 
   qs("[data-today-cta]", root)?.addEventListener("click", () => { if (top) runTodayAction(top, { brandId, brand, content, refresh }); });
   const dropEmptyNotices = () => { const box = qs(".home-notices", root); if (box && !box.children.length) box.remove(); };

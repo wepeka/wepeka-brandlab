@@ -170,6 +170,20 @@ export const partDone = (c, part) => PART_ROWS[part].every((r) => rowDone(c, r))
 // The part the piece is at: the first one not done yet (null: all done).
 export const currentPart = (c) => PARTS.find((p) => !partDone(c, p)) || null;
 
+// Someone is put on a part the piece already went past by its step alone (no
+// footage, no cut, not posted): the status that brings it back to that part,
+// so it's really theirs to do (owner, 2026-12-18: "muncul di beranda dessy
+// kalau aku assign di dessy" — the piece stood at Edit, so Syuting counted
+// as done). null when the part is still open, or its work is really there.
+export function reopenStatus(c, part) {
+  if (!c || !partDone(c, part) || postedOf(c) || cutsOf(c)) return null;
+  if (part === "edit") return "editing";
+  if (clipsOf(c)) return null;
+  if (part === "syuting") return "production";
+  if (part === "naskah") return String(c.script || "").trim() ? null : "draft";
+  return null;
+}
+
 // Where a piece stands for one person on it:
 //   "now"   — the piece is at one of their parts: their turn,
 //   "later" — it hasn't reached their part yet (they can read it already),
@@ -280,8 +294,17 @@ export function checklistOf(uid, contents, todos = {}, { now = Date.now(), usual
   // so it doesn't jump away the moment it's done.
   const fresh = (e) => e.parts.some((p) => PART_ROWS[p].some((r) => now - rowDoneAt(e.c, r) <= DAY));
   const recent = g.done.filter((e) => (e.todo ? now - (e.todo.doneAt || 0) <= DAY : fresh(e)));
+  // What was handed to them on the piece itself never drops off before it's
+  // posted (owner, 2026-12-18: "munculin semua yang di assign"): once done it
+  // stands at the end, ticked. A piece they only have as the usual person does.
+  const shown = new Set([...g.now, ...recent, ...g.later].map((e) => e.c?.id).filter(Boolean));
+  const kept = (contents || [])
+    .filter((c) => c && !c.deletedAt && !c.archived && !shown.has(c.id) && !postedOf(c) && standing(c, uid, usual) === "done")
+    .map((c) => ({ c, parts: PARTS.filter((p) => ownAssignOf(c)[p] === uid) }))
+    .filter((e) => e.parts.length)
+    .sort(byDue);
   const rows = [];
-  for (const e of [...[...g.now, ...recent].sort(byWhen), ...g.later]) {
+  for (const e of [...[...g.now, ...recent].sort(byWhen), ...g.later, ...kept]) {
     if (e.todo) { rows.push({ key: `t:${e.todo.id}`, kind: "todo", todo: e.todo, done: !!e.todo.done, turn: !e.todo.done }); continue; }
     // The turn is the first open step of the piece's current part: Edit
     // waits for Syuting even when both are the same person's.
@@ -296,6 +319,21 @@ export function checklistOf(uid, contents, todos = {}, { now = Date.now(), usual
   }
   const first = rows.find((r) => r.turn) || null;
   return { rows, first, done: rows.filter((r) => r.done).length, total: rows.length };
+}
+
+// The owner's list on Beranda: their own rows and everyone else's, each with
+// whose it is (`who`). Their turn first, then the team's turns, then what
+// waits, then what's ticked. Someone who is only the usual person on a piece
+// comes in when it's their turn, so a whole backlog doesn't fill the block.
+export function teamChecklist(uid, people, contents, todos = {}, opts = {}) {
+  const ids = [uid, ...(people || []).map((p) => p.uid).filter((x) => x && x !== uid)];
+  const rows = ids.flatMap((who) => checklistOf(who, contents, todos, opts).rows
+    .filter((r) => r.kind === "todo" || r.turn || ownAssignOf(r.c)[r.part] === who)
+    .map((r) => ({ ...r, key: `${who}/${r.key}`, who })));
+  const day = (r) => (r.kind === "todo" ? r.todo.due : r.c.scheduleDate) || "9999-99-99";
+  const rank = (r) => (r.done ? 3 : !r.turn ? 2 : r.who === uid ? 0 : 1);
+  rows.sort((a, b) => rank(a) - rank(b) || day(a).localeCompare(day(b)));
+  return { rows, first: rows.find((r) => r.turn && r.who === uid) || null, done: rows.filter((r) => r.done).length, total: rows.length };
 }
 
 // ---- the "Semua" list: by week or by month ------------------------------------
