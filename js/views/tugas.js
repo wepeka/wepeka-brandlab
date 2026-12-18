@@ -290,8 +290,9 @@ export function render(root, { brandId }) {
       el.addEventListener("click", (e) => {
         const box = qs(".tg-check", el);
         if (box && e.target === box) return;
-        // A finger that lands next to the small box still means the box.
-        if (box && e.clientX < qs(".calx-card-main", el).getBoundingClientRect().left) { box.click(); return; }
+        // A finger that lands next to the small box still means the box
+        // (detail 0: a click without a pointer, e.g. a screen reader's).
+        if (box && e.detail && e.clientX < qs(".calx-card-main", el).getBoundingClientRect().left) { box.click(); return; }
         open();
       });
       el.addEventListener("keydown", (e) => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
