@@ -23,6 +23,7 @@ import { isCarouselContent } from "../script-format.js";
 import { scriptPartBlocks } from "../script-pdf.js";
 import { downloadPagedPdf, PDF_PAGE_BREAK } from "../pdf-libs.js";
 import { weekPieces, byDay, parseRefs, gearItems, weekGear, youtubeThumb } from "../rencana.js";
+import { stepNoteHTML } from "../tugas-ui.js";
 
 export function canSeePlan(brandId) {
   if (isAdmin(currentUid())) return true;
@@ -53,7 +54,7 @@ function refCardHTML(r) {
   return `
     <a class="rc-ref is-${r.kind}" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">
       <span class="rc-ref-thumb"${thumb ? ` style="background-image:url('${escapeHtml(thumb)}')"` : ""}>
-        <span class="rc-ref-play">${icon(r.kind === "link" ? "link" : r.kind, { size: 16 })}</span>
+        <span class="rc-ref-play">${icon(r.kind === "link" ? "link" : "play", { size: 16 })}</span>
       </span>
       <span class="rc-ref-body">
         <b>${escapeHtml(r.title || t("rc.ref.untitled"))}</b>
@@ -64,7 +65,7 @@ function refCardHTML(r) {
 }
 
 // The video cards and the lines around them ("" when the field is empty).
-function refsBodyHTML(c) {
+export function refsBodyHTML(c) {
   const { refs, notes } = parseRefs(c.reference);
   if (!refs.length && !notes.length) return "";
   const intro = notes.map(refNote).filter(Boolean);
@@ -102,6 +103,7 @@ function pieceHTML(c, { seriesName, canEdit, brandId }) {
         </div>
         <h4>${escapeHtml(c.title || t("common.untitled"))}</h4>
         <p class="rc-when">${icon("calendar", { size: 12 })}${t("rc.post", { when: escapeHtml(dayShort(c.scheduleDate)) })}${time}</p>
+        ${stepNoteHTML(c, "shoot")}
       </header>
       <div class="rc-cols">
         <div class="rc-col">

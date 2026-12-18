@@ -1267,11 +1267,11 @@ function assignToDate(brandId, contentId, dateISO) {
 // pattern used in Content OS's table (content-list.js).
 // Tapping a piece opens its preview (owner, 2026-12-14: "dari kalender saat
 // di klik konten bisa di preview dulu"): where it is, when, the idea,
-// script and caption, who works on it — "Buka konten" for the whole page,
+// script and caption, who works on it — "Buka di Creator" for the whole page,
 // "Hapus dari kalender" at the bottom. It used to be a two-item menu
 // (Edit / Hapus dari kalender).
 function openCalItemMenu(anchorEl, { brandId, contentId, refresh }) {
-  openPiecePreview({ contentId, onOpen: () => openContentEditor({ brandId, contentId, onSaved: refresh }), onChanged: refresh });
+  openPiecePreview({ contentId, onOpen: () => openContentEditor({ brandId, contentId, onSaved: refresh }), onChanged: refresh, canUnschedule: true });
 }
 
 // Tapping an empty spot on a day cell surfaces the same unscheduled backlog

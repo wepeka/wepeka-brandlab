@@ -20,7 +20,7 @@ import { tugasOf, newTodo, pruneTodos, isAssigned, nowCount, PARTS, assignOf, as
 import { teamOf, myUid, canAssign, brandHasTeam, openAssignDialog, personDotHTML, nameOf, noteHTML, usualOfBrand, usualStripHTML, openUsualDialog } from "../tugas-ui.js";
 import { matchesQuery } from "../search-text.js";
 import { openPiecePreview } from "../piece-preview.js";
-import { openContentEditor } from "./content-editor.js";
+import { go } from "../nav-context.js";
 
 const OPEN = new Set(["idea", "draft", "production", "editing", "scheduled"]);
 // "Semua": every piece and who's on it (owner, 2026-12-14: "bisa secara
@@ -123,22 +123,22 @@ function unassignedHTML(brandId, ui) {
       <div class="tg-list">${open.map((c) => {
         const step = stepOfStatus(c.status);
         const on = ui.picked.has(c.id);
-        return `<label class="calx-card tg-card tg-pick ${on ? "is-picked" : ""}" style="--stage:${STEP_COLOR[step]};">
+        return `<div class="calx-card tg-card tg-pick ${on ? "is-picked" : ""}" data-piece="${escapeHtml(c.id)}" role="button" tabindex="0" style="--stage:${STEP_COLOR[step]};">
           <span class="calx-card-bar" aria-hidden="true"></span>
-          <input type="checkbox" class="tg-check" data-pick="${escapeHtml(c.id)}" ${on ? "checked" : ""} />
+          <input type="checkbox" class="tg-check" data-pick="${escapeHtml(c.id)}" ${on ? "checked" : ""} aria-label="${escapeHtml(t("tg.pickOne"))}" />
           <span class="calx-card-main">
             <span class="calx-card-title">${videoCode(c) ? `<span class="tg-code">${escapeHtml(videoCode(c))}</span>` : ""}${escapeHtml(c.title || t("common.untitled"))}</span>
           </span>
           <span class="tg-when">${escapeHtml(dayText(c.scheduleDate))}</span>
           <span class="calx-stage">${escapeHtml(t(`cw.step.${step}`))}</span>
-        </label>`;
+        </div>`;
       }).join("")}</div>
       ${ui.picked.size ? `<div class="tg-pickbar"><button type="button" class="btn btn-primary" data-assign-picked>${icon("users", { size: 15 })}${t("tg.assignPicked", { n: ui.picked.size })}</button></div>` : ""}
     </section>`;
 }
 
 // One piece in "Semua": its code, title, air date and step, and under it
-// who's on each part (a pencil where a note came with it).
+// who's on each part, then the notes that came with them.
 function allRowHTML(c, { brandId, me, editor, picked, usual }) {
   const a = assignOf(c, usual);
   const notes = notesOf(c);
@@ -148,7 +148,7 @@ function allRowHTML(c, { brandId, me, editor, picked, usual }) {
     const uid = a[p];
     const name = uid ? nameOf(brandId, uid) : "";
     return `<span class="tg-who-part ${uid ? "" : "is-none"}"><small>${t(`tg.part.${p}`)}</small>${uid
-      ? `${personDotHTML(name, { size: 18 })}<b>${escapeHtml(name)}${uid === me ? ` <i>(${t("tg.you")})</i>` : ""}</b>${notes[p] ? `<span class="tg-who-note" title="${escapeHtml(notes[p])}">${icon("edit", { size: 11 })}</span>` : ""}`
+      ? `${personDotHTML(name, { size: 18 })}<b>${escapeHtml(name)}${uid === me ? ` <i>(${t("tg.you")})</i>` : ""}</b>`
       : `<b>${t("tg.none")}</b>`}</span>`;
   }).join("");
   return `
@@ -159,6 +159,7 @@ function allRowHTML(c, { brandId, me, editor, picked, usual }) {
         <span class="calx-card-title">${code ? `<span class="tg-code">${escapeHtml(code)}</span>` : ""}${escapeHtml(c.title || t("common.untitled"))}</span>
         <span class="tg-all-meta">${escapeHtml(dayText(airDateOf(c)))} · ${escapeHtml(t(`cw.step.${step}`))}</span>
         <span class="tg-who">${who}</span>
+        ${PARTS.filter((p) => a[p] && notes[p]).map((p) => `<span class="tg-note"><b>${t("tg.note.for", { name: escapeHtml(nameOf(brandId, a[p])) })}:</b> ${escapeHtml(notes[p])}</span>`).join("")}
       </span>
       <span class="tg-when">${escapeHtml(dayText(airDateOf(c)))}</span>
       <span class="calx-stage">${escapeHtml(t(`cw.step.${step}`))}</span>
@@ -285,8 +286,14 @@ export function render(root, { brandId }) {
   const wire = (brand) => {
     qsa("[data-person]", root).forEach((b) => b.addEventListener("click", () => { ui.person = b.dataset.person; paint(); }));
     qsa("[data-piece]", root).forEach((el) => {
-      const open = () => openPiecePreview({ contentId: el.dataset.piece, onOpen: () => openContentEditor({ brandId, contentId: el.dataset.piece, onSaved: () => {} }), onChanged: paint });
-      el.addEventListener("click", (e) => { if (!e.target.closest("[data-all-pick]")) open(); });
+      const open = () => openPiecePreview({ contentId: el.dataset.piece, onOpen: () => go(`#/brand/${brandId}/content/creator/${el.dataset.piece}`, { contentId: el.dataset.piece, fromLabel: t("tg.title") }), onChanged: paint });
+      el.addEventListener("click", (e) => {
+        const box = qs(".tg-check", el);
+        if (box && e.target === box) return;
+        // A finger that lands next to the small box still means the box.
+        if (box && e.clientX < qs(".calx-card-main", el).getBoundingClientRect().left) { box.click(); return; }
+        open();
+      });
       el.addEventListener("keydown", (e) => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
     });
     qsa("[data-all-pick]", root).forEach((box) => box.addEventListener("change", () => {

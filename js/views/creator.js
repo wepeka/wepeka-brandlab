@@ -39,6 +39,7 @@ import { appIconSVG } from "../app-icons.js";
 import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP } from "../stage-colors.js";
 import { canSeePosting, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
+import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
 
 // Mirror twins (one idea posted to Instagram + TikTok, see
@@ -2546,6 +2547,7 @@ function workspaceHTML(c, step, { campaigns, series, state, docked }) {
         <textarea class="cw-title" id="f-title" rows="1" maxlength="160" placeholder="${escapeHtml(t("cw.titlePh"))}" aria-label="${escapeHtml(t("cw.titleAria"))}">${escapeHtml(c.title || "")}</textarea>
         ${metaRowHTML(c, step)}
         ${review ? `<div class="cw-review">${icon("info", { size: 14 })}<span>${t("cw.review", { step: stepLabel(step, c) })}</span><button type="button" class="btn btn-secondary btn-sm" id="cw-review-back">${t("cw.review.back", { step: stepLabel(cur, c) })}${icon("arrowRight", { size: 13 })}</button></div>` : ""}
+        ${stepNoteHTML(c, step)}
         <div class="cw-body">${body}</div>
       </div>
     </div>`;

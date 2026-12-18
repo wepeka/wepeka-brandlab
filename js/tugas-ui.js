@@ -9,7 +9,7 @@ import { escapeHtml, toast, initials } from "./dom.js";
 import { openModal, closeOverlay } from "./modals.js";
 import { t } from "./i18n.js";
 import { icon } from "./icons.js";
-import { PARTS, assignOf, assignPatch, assignChanged, notesOf, peopleOf, hasTeam, isMine, usualOf, usualPatch } from "./tugas.js";
+import { PARTS, STEP_PART, assignOf, assignPatch, assignChanged, notesOf, noteFor, peopleOf, hasTeam, isMine, myPartsOf, usualOf, usualPatch, partDone, currentPart } from "./tugas.js";
 
 export const myUid = () => storeUid() || auth?.currentUser?.uid || null;
 const ownName = () => getCachedAccount()?.displayName || auth?.currentUser?.displayName || (auth?.currentUser?.email || "").split("@")[0] || "";
@@ -58,7 +58,8 @@ export const noteHTML = (text, cls = "tg-note") => (text ? `<span class="${cls}"
 
 // "Dikerjakan oleh": one line per part, for a piece's preview, each with
 // the note that came with it.
-export function assignRowsHTML(c) {
+// `hideMine`: my own note already stands on top of the piece (myNotesHTML).
+export function assignRowsHTML(c, { hideMine = false } = {}) {
   const a = assignOf(c, usualOfBrand(c.brandId));
   const notes = notesOf(c);
   const me = myUid();
@@ -68,9 +69,86 @@ export function assignRowsHTML(c) {
     return `<div class="tg-row">
       <span class="tg-row-part"><b>${t(`tg.part.${p}`)}</b><small>${t(`tg.part.${p}.sub`)}</small></span>
       <span class="tg-row-who ${uid ? "" : "is-none"}">${uid ? `${personDotHTML(name)}<span>${escapeHtml(name)}${uid === me ? ` <small>(${t("tg.you")})</small>` : ""}</span>` : t("tg.none")}</span>
-      ${uid && notes[p] ? noteHTML(notes[p], "tg-note tg-row-note") : ""}
+      ${uid && notes[p] && !(hideMine && uid === me) ? noteHTML(notes[p], "tg-note tg-row-note") : ""}
     </div>`;
   }).join("")}</div>`;
+}
+
+// "Catatan buat kamu": what was left for the person looking at the piece,
+// on top of it (owner, 2026-12-18: the one who shoots knows it's theirs from
+// their login, but not who to film: "Christine tahu harus nyari Miss Maria").
+const noteBoxHTML = (head, text) => `<div class="tg-callout">${icon("edit", { size: 15 })}<div><b>${escapeHtml(head)}</b><p>${escapeHtml(text)}</p></div></div>`;
+export function myNotesHTML(c) {
+  const parts = myPartsOf(c, myUid(), usualOfBrand(c.brandId)).filter((p) => noteFor(c, p));
+  return parts.map((p) => noteBoxHTML(`${t("tg.note.forMe")} · ${t(`tg.part.${p}`)}`, noteFor(c, p))).join("");
+}
+// The same note on the piece's step in Creator and in Rencana, for whoever
+// opens it there ("Catatan buat Christine").
+export function stepNoteHTML(c, step) {
+  const part = STEP_PART[step];
+  const text = part && brandHasTeam(c.brandId) ? noteFor(c, part) : "";
+  const uid = text ? assignOf(c, usualOfBrand(c.brandId))[part] : null;
+  if (!uid) return "";
+  return noteBoxHTML(uid === myUid() ? t("tg.note.forMe") : t("tg.note.for", { name: nameOf(c.brandId, uid) }), text);
+}
+
+// Who does each part, with their note right under them, inside the piece's
+// own widget (js/piece-preview.js). Every change saves by itself.
+export function assignFormHTML(c) {
+  const people = teamOf(c.brandId);
+  const usual = usualOfBrand(c.brandId);
+  const me = myUid();
+  const a = assignOf(c, usual);
+  const notes = notesOf(c);
+  const cur = currentPart(c);
+  return `<div class="tg-form tg-inline">${PARTS.map((p) => {
+    const done = partDone(c, p);
+    return `
+    <div class="tg-inline-part ${done ? "is-done" : ""}${p === cur ? " is-now" : ""}">
+      <label class="tg-field">
+        <span class="tg-field-part"><b>${t(`tg.part.${p}`)}</b><small>${done ? `${icon("check", { size: 11 })}${t("tg.part.done")}` : t(p === cur ? "tg.part.now" : `tg.part.${p}.sub`)}</small></span>
+        <select class="input" data-part="${p}">
+          <option value="" ${a[p] ? "" : "selected"}>${t("tg.none")}</option>
+          ${people.map((x) => `<option value="${escapeHtml(x.uid)}" ${a[p] === x.uid ? "selected" : ""}>${escapeHtml(optionText(x, { me, usual: usual.who[p] === x.uid }))}</option>`).join("")}
+        </select>
+      </label>
+      <textarea class="input tg-note-input" rows="1" maxlength="500" data-note="${p}" ${a[p] ? "" : "hidden"} aria-label="${escapeHtml(t("tg.note.aria", { part: t(`tg.part.${p}`) }))}" placeholder="${escapeHtml(t(`tg.note.ph.${p}`))}">${escapeHtml(notes[p])}</textarea>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+export function wireAssignForm(root, contentId, { onSaved = () => {} } = {}) {
+  const status = root.querySelector("[data-assign-status]");
+  const say = (key, cls = "") => { if (status) { status.textContent = t(key); status.className = `tg-autosave ${cls}`; } };
+  const timers = {};
+  const save = (p) => {
+    clearTimeout(timers[p]);
+    const c = getContent(contentId);
+    if (!c) return;
+    const who = root.querySelector(`[data-part="${p}"]`).value;
+    const note = root.querySelector(`[data-note="${p}"]`).value;
+    const patch = assignPatch(c, { [p]: who || null }, { notes: { [p]: note }, usual: usualOfBrand(c.brandId) });
+    if (!assignChanged(c, patch)) return;
+    if (!updateContent(contentId, patch)) { say("tg.autosave.fail", "is-bad"); return; }
+    say("tg.autosave.done", "is-ok");
+    onSaved();
+  };
+  const grow = (box) => { box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`; };
+  root.querySelectorAll("[data-part]").forEach((s) => s.addEventListener("change", () => {
+    const box = root.querySelector(`[data-note="${s.dataset.part}"]`);
+    box.hidden = !s.value;
+    if (s.value) grow(box);
+    save(s.dataset.part);
+  }));
+  root.querySelectorAll("[data-note]").forEach((box) => {
+    if (!box.hidden) grow(box);
+    box.addEventListener("input", () => {
+      grow(box);
+      clearTimeout(timers[box.dataset.note]);
+      timers[box.dataset.note] = setTimeout(() => save(box.dataset.note), 700);
+    });
+    box.addEventListener("blur", () => save(box.dataset.note));
+  });
 }
 
 // The dialog: one select per part. With several pieces, a part they don't

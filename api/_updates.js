@@ -29,6 +29,25 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-18-tugas-widget",
+    kind: "feature",
+    title: "Tugas Tim: lihat isi kontennya dulu, baru pilih orangnya",
+    body: "Klik konten di **Tugas Tim** dan semuanya ada di satu jendela: ide, script, video referensi, lalu siapa yang mengerjakan. Di bawah tiap nama ada tempat untuk catatan, jadi orangnya tahu persis harus apa, misalnya siapa yang tampil di video.\n\n- Script bisa dibaca lengkap dan referensi bisa langsung ditonton\n- Pilihan orang dan catatan tersimpan sendiri\n- Orang yang ditugaskan melihat catatannya di Beranda, di atas script, dan di Creator\n- Satu tombol untuk membuka konten itu di Creator",
+    steps: [
+      "Buka **Create**, lalu **Tugas**, dan klik salah satu konten.",
+      "Baca ide dan script-nya. Tekan **Lihat semua** untuk script lengkap, atau klik video referensinya untuk menonton.",
+      "Di **Siapa yang mengerjakan?**, pilih orang untuk tiap bagian.",
+      "Tulis catatan di bawah namanya. Untuk **Syuting**, tulis siapa yang tampil di video.",
+      "Tekan **Buka di Creator** kalau mau mengubah isi kontennya.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-18/tugas-isi.jpg", caption: "Isi konten di kiri, orang dan catatannya di kanan." },
+      { src: "/assets/announcements/2026-12-18/tugas-isi-hp.jpg", caption: "Yang dilihat orang yang ditugaskan: catatannya ada paling atas." },
+    ],
+    link: "#/go/content/tugas",
+    linkLabel: "Buka Tugas Tim",
+  },
+  {
     id: "2026-12-18-tugas-tim",
     kind: "feature",
     title: "Tugas Tim: siapa mengerjakan apa, langsung kelihatan",
@@ -58,7 +77,7 @@ export const UPDATES = [
     steps: [
       "Buka **Create**, lalu **Kalender**.",
       "Klik salah satu konten. Ringkasannya muncul di tengah layar.",
-      "Tekan **Buka konten** untuk mengubah isinya, atau **Hapus dari kalender** kalau batal tayang.",
+      "Tekan **Buka di Creator** untuk mengubah isinya, atau **Hapus dari kalender** kalau batal tayang.",
     ],
     images: [{ src: "/assets/announcements/2026-12-18/kalender-preview.jpg", caption: "Ringkasan konten dari Kalender: tahap, tanggal, isi, dan siapa yang mengerjakan." }],
     link: "#/go/content/calendar",
