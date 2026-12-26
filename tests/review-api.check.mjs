@@ -218,6 +218,62 @@ test("footage: the crew sends raw clips into the piece's Footage folder in the c
   assert.equal((await call(review, "footage-start", ADMIN, { contentId: "c2", code: "QN-2", files: [clips[1]] })).names[0], "IMG_0413 (2).MOV");
 });
 
+// Wepeka's own brand, no Klien (owner, 2026-12-26): into Wepeka's own Drive.
+test("footage on a brand without a client: Wepeka's own Drive, for Wepeka and its team", async () => {
+  docs.set("brands/pm", { ownerId: ADMIN, name: "Pinter Mandarin", members: { nave: { role: "editor", tim: true, name: "Nave" }, dodi: { role: "editor", name: "Dodi" } }, memberIds: ["nave", "dodi"] });
+  docs.set("content/p1", { ownerId: ADMIN, brandId: "pm", title: "Kantor Cina", status: "production" });
+  const clips = [{ name: "IMG_0001.MOV", type: "video/quicktime", size: 2 * 1024 ** 3 }];
+  const start = (uid, list = clips) => call(review, "footage-start", uid, { contentId: "p1", code: "PM-64", files: list });
+  assert.deepEqual([(await start(ADMIN)).error, (await start("dodi")).error, (await start("stranger")).error], ["drive-off", "not-team", "not-team"]);
+
+  docs.set(`driveConnections/${ADMIN}`, { refresh: seal("1//w"), email: "w@gmail.test" });
+  const st = await start(ADMIN);
+  assert.deepEqual([st.status, st.accessToken, st.names], [200, "tok", ["IMG_0001.MOV"]]);
+  const path = [];
+  for (let f = drive.get(st.folderId); f && f.id !== "root"; f = drive.get(f.parents[0])) path.unshift(f.name);
+  assert.deepEqual(path, ["Brandlab", "Pinter Mandarin", "PM-64 · Kantor Cina", "Footage"]);
+  let c = docs.get("content/p1");
+  assert.deepEqual([c.footage.folderId, c.footage.drive, c.posting, docs.get("brands/pm").clientDrive], [st.folderId, ADMIN, undefined, undefined], "nothing half-made on the piece or the brand");
+  const a = browserUpload(st.folderId, "IMG_0001.MOV");
+  assert.equal((await call(review, "footage-add", ADMIN, { contentId: "p1", ids: [a] })).added, 1);
+  assert.equal(docs.get("content/p1").footage.files[0].drive, ADMIN);
+
+  // The title changed since: same folder. Its team member sends one more.
+  docs.get("content/p1").title = "Kantor Cina (baru)";
+  const st2 = await start("nave");
+  assert.deepEqual([st2.folderId, st2.names], [st.folderId, ["IMG_0001 (2).MOV"]]);
+  assert.ok(![...drive.values()].some((f) => f.name === "PM-64 · Kantor Cina (baru)"), "no empty second folder");
+  const b = browserUpload(st2.folderId, st2.names[0]);
+  await call(review, "footage-add", "nave", { contentId: "p1", ids: [b] });
+  assert.deepEqual(docs.get("content/p1").footage.files.map((f) => f.who), ["Wepeka", "Nave"]);
+  assert.equal((await call(review, "footage-add", "dodi", { contentId: "p1", ids: [b] })).error, "not-team");
+
+  // The key for the laptop and the player; a plain editor gets none.
+  for (const uid of [ADMIN, "nave"]) assert.equal((await call(review, "footage-key", uid, { contentId: "p1", own: true })).accessToken, "tok", uid);
+  for (const uid of ["dodi", "stranger"]) assert.equal((await call(review, "footage-key", uid, { contentId: "p1", own: true })).error, "private", uid);
+  // On a client's brand the client and a plain editor can't ask for Wepeka's own.
+  for (const uid of ["rina", "dodi"]) assert.ok((await call(review, "footage-key", uid, { contentId: "c2", own: true })).error, uid);
+
+  // A wrong take: out of the list and out of Wepeka's Drive.
+  assert.equal((await call(review, "footage-remove", ADMIN, { contentId: "p1", id: b })).status, 200);
+  assert.ok(!drive.has(b) && drive.has(a));
+
+  // A Klien joins later: new clips go to theirs; the old one stays put and
+  // is still deleted from Wepeka's.
+  Object.assign(docs.get("brands/pm").members, { lala: { role: "viewer", klien: true, name: "Lala" } });
+  assert.equal((await start(ADMIN)).error, "drive-off", "theirs isn't connected yet");
+  docs.set("driveConnections/lala", { refresh: seal("1//l"), email: "lala@gmail.test" });
+  docs.get("brands/pm").clientDrive = { uid: "lala", email: "lala@gmail.test", at: 1 };
+  const st3 = await start("lala");
+  assert.notEqual(st3.folderId, st.folderId);
+  const d = browserUpload(st3.folderId, st3.names[0]);
+  await call(review, "footage-add", "lala", { contentId: "p1", ids: [d] });
+  c = docs.get("content/p1");
+  assert.deepEqual([c.footage.drive || "", c.footage.files.map((f) => f.drive || "")], ["", [ADMIN, ""]]);
+  assert.equal((await call(review, "footage-remove", ADMIN, { contentId: "p1", id: a })).status, 200);
+  assert.ok(!drive.has(a) && drive.has(d));
+});
+
 test("access taken away in Google: the brand forgets the client's Drive", async () => {
   revoked = true;
   const r = await call(review, "upload", ADMIN, { contentId: "c1", versionId: "b", code: "QN-1", files });

@@ -16,8 +16,15 @@
 // copies every clip into the piece's Outbox folder by itself
 // (js/footage.js), where the edit starts.
 //
+// A brand of Wepeka's own, with no Klien on it (owner, 2026-12-26: "aku
+// langsung syuting di brandlab, terus aku biar langsung upload di sana"):
+// the clips go into Wepeka's own Drive instead, next to its cuts —
+//   Brandlab / <brand> / <code · title> / Footage / IMG_0412.MOV
+// — and each clip says so (`drive`: whose Drive holds it; none = the
+// client's), so a Klien joining or leaving later never loses one.
+//
 // Plain functions, so the preview harness runs these same ones.
-import { fail } from "./_review.js";
+import { fail, timOn } from "./_review.js";
 import { driveName } from "./_clientDrive.js";
 
 export const FOOTAGE_FOLDER = "Footage";
@@ -37,6 +44,18 @@ export function footageMember(brand, uid, isAdminUid) {
   if (!m || m.disabled || !(m.klien || (m.role === "editor" && !m.seatPaused))) throw fail(403, "not-team");
   return m;
 }
+
+// Whose Drive a brand's new clips go into: "" = the client's, else the uid
+// whose own Drive it is (the brand's owner). That key reaches everything
+// Brandlab made in Wepeka's Drive, so only Wepeka's account and its marked
+// team get it — the same people as for its cuts (deskDriveOf).
+export const hasClient = (brand) => Object.values(brand?.members || {}).some((m) => m?.klien && !m.disabled);
+export function ownFootageDrive(brand, uid, isAdminUid) {
+  if (!brand || !isAdminUid(brand.ownerId)) throw fail(403, "not-team");
+  if (uid !== brand.ownerId && !timOn(brand, uid, isAdminUid)) throw fail(403, "not-team");
+  return brand.ownerId;
+}
+export const footageDriveFor = (brand, uid, isAdminUid) => (hasClient(brand) ? "" : ownFootageDrive(brand, uid, isAdminUid));
 
 // The clips as the browser describes them before sending: video, photo or
 // sound (a lavalier's own recorder), not too many, not too big.
@@ -65,24 +84,27 @@ export function clipNames(files, taken = []) {
   });
 }
 
-const footageOf = (c) => ({ folderId: c?.footage?.folderId || "", files: Array.isArray(c?.footage?.files) ? c.footage.files : [] });
+// `drive` on the piece: whose Drive its folderId is in, as on each clip.
+const footageOf = (c) => ({ folderId: c?.footage?.folderId || "", ...(c?.footage?.drive ? { drive: c.footage.drive } : {}), files: Array.isArray(c?.footage?.files) ? c.footage.files : [] });
 
 // Clips that are really in the piece's Footage folder (checkFiles) join
 // the list; one already listed is left as it was.
-export function applyFootageAdd(c, { files, folderId, by, who, now = Date.now() }) {
+export function applyFootageAdd(c, { files, folderId, drive = "", by, who, now = Date.now() }) {
   if (!c) throw fail(404, "content");
   const cur = footageOf(c);
   const have = new Set(cur.files.map((f) => f.id));
-  const fresh = files.filter((f) => !have.has(f.id)).map((f) => ({ id: f.id, name: clean(f.name, 120), size: Number(f.size) || 0, type: clean(f.type, 60), at: now, by: clean(by, 128), who: clean(who, 60) }));
+  const fresh = files.filter((f) => !have.has(f.id)).map((f) => ({ id: f.id, name: clean(f.name, 120), size: Number(f.size) || 0, type: clean(f.type, 60), at: now, by: clean(by, 128), who: clean(who, 60), ...(drive ? { drive } : {}) }));
   if (cur.files.length + fresh.length > MAX_CLIPS) throw fail(400, "full");
-  return { patch: { footage: { folderId: folderId || cur.folderId, files: [...cur.files, ...fresh] } }, added: fresh };
+  return { patch: { footage: { ...cur, folderId: folderId || cur.folderId, files: [...cur.files, ...fresh] } }, added: fresh };
 }
 
 // One clip taken back (the wrong take): out of the list, and out of the
-// client's Drive. The copy on Wepeka's Mac, if it got there, stays.
+// Drive that holds it (`from`: "" = the client's). The copy on Wepeka's
+// Mac, if it got there, stays.
 export function applyFootageRemove(c, id) {
   if (!c) throw fail(404, "content");
   const cur = footageOf(c);
-  if (!cur.files.some((f) => f.id === id)) throw fail(404, "clip");
-  return { patch: { footage: { ...cur, files: cur.files.filter((f) => f.id !== id) } }, removeDrive: [id] };
+  const clip = cur.files.find((f) => f.id === id);
+  if (!clip) throw fail(404, "clip");
+  return { patch: { footage: { ...cur, files: cur.files.filter((f) => f.id !== id) } }, removeDrive: [id], from: clip.drive || "" };
 }

@@ -1,7 +1,7 @@
 // Raw footage from the client's crew (api/_footage.js, 2026-11-09).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { footageMember, checkClips, clipNames, applyFootageAdd, applyFootageRemove, MAX_CLIP } from "../api/_footage.js";
+import { footageMember, footageDriveFor, ownFootageDrive, checkClips, clipNames, applyFootageAdd, applyFootageRemove, MAX_CLIP } from "../api/_footage.js";
 
 const ADMIN = "wpk";
 const isAdminUid = (uid) => uid === ADMIN;
@@ -49,4 +49,24 @@ test("the list on the piece: added once, removed one by one", () => {
   assert.deepEqual([rm.patch.footage.files.map((f) => f.id), rm.removeDrive, rm.patch.footage.folderId], [["f2"], ["f1"], "F1"]);
   assert.throws(() => applyFootageRemove({ footage: out.patch.footage }, "nope"), { code: "clip" });
   assert.deepEqual(applyFootageAdd({}, { files: [{ id: "a", name: "x" }], folderId: "F9", by: "u", who: "" }).patch.footage.folderId, "F9");
+});
+
+// Wepeka's own brands, no Klien (owner, 2026-12-26).
+test("whose Drive: the client's while there is one, else Wepeka's own — for Wepeka and its marked team only", () => {
+  assert.equal(footageDriveFor(brand, ADMIN, isAdminUid), "", "a client is on it: theirs");
+  const solo = { ownerId: ADMIN, members: { nave: { role: "editor", tim: true, name: "Nave" }, dodi: { role: "editor", name: "Dodi" }, ex: { role: "viewer", klien: true, disabled: true } } };
+  assert.equal(footageDriveFor(solo, ADMIN, isAdminUid), ADMIN, "the only client was turned off");
+  assert.equal(footageDriveFor(solo, "nave", isAdminUid), ADMIN);
+  for (const uid of ["dodi", "ex", "nobody"]) assert.throws(() => footageDriveFor(solo, uid, isAdminUid), { code: "not-team" });
+  assert.throws(() => ownFootageDrive({ ownerId: "customer", members: {} }, "customer", isAdminUid), { code: "not-team" }, "someone else's account");
+});
+
+test("a clip in Wepeka's own Drive says so, and is deleted from there", () => {
+  const c = { footage: { folderId: "F1", drive: ADMIN, files: [{ id: "old", name: "IMG_1.MOV", size: 5 }] } };
+  const { patch } = applyFootageAdd(c, { files: [{ id: "new", name: "IMG_2.MOV", size: 7, type: "video/quicktime" }], folderId: "F1", drive: ADMIN, by: ADMIN, who: "Wepeka", now: 3 });
+  assert.deepEqual([patch.footage.drive, patch.footage.files.map((f) => f.drive)], [ADMIN, [undefined, ADMIN]], "the client's clip stays the client's");
+  assert.equal(applyFootageRemove({ footage: patch.footage }, "new").from, ADMIN);
+  const rm = applyFootageRemove({ footage: patch.footage }, "old");
+  assert.deepEqual([rm.from, rm.patch.footage.drive], ["", ADMIN]);
+  assert.ok(!("drive" in applyFootageAdd({}, { files: [{ id: "a", name: "x" }], folderId: "F9", by: "u", who: "" }).patch.footage.files[0]), "nothing new on a client's piece");
 });

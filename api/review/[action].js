@@ -4,15 +4,16 @@
 // approves the cut sent to them; view-key — the same people read the cuts
 // from the client's Drive; /api/review/footage-{start|add|remove} — the crew (Klien or
 // editor) sends the shoot's raw clips, footage-key — Wepeka's Mac copies
-// them. The cuts and the clips live in the client's own Google Drive. See
+// them. The cuts and the clips live in the client's own Google Drive (the
+// clips of a brand with no client: in Wepeka's own). See
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
 import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, timOn, editorOn, clientFolderPatch, sendableCut, fail } from "../_review.js";
 import { isReadOnlyAccount } from "../_aiQuota.js";
 import { driveConfigured, refreshAccess } from "../_drive.js";
-import { pieceFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
-import { FOOTAGE_FOLDER, footageMember, clipNames, applyFootageAdd, applyFootageRemove } from "../_footage.js";
+import { pieceFolder, ownFootageFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
+import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove } from "../_footage.js";
 
 async function readDoc(db, path) {
   const snap = await db.doc(path).get();
@@ -37,6 +38,20 @@ async function driveAccess(db, brand) {
       throw fail(409, "drive-off");
     }
     throw fail(502, "google");
+  }
+}
+
+// A short-lived key to one person's own Drive, by uid (the caller checked
+// who may have it: deskDriveOf, ownFootageDrive).
+async function personDrive(db, uid) {
+  if (!driveConfigured()) throw fail(503, "setup");
+  const conn = await readDoc(db, `driveConnections/${uid}`);
+  if (!conn?.refresh) throw fail(409, "drive-off");
+  try {
+    const { accessToken, expiresIn } = await refreshAccess(conn.refresh);
+    return { accessToken, expiresIn };
+  } catch (e) {
+    throw fail(e.code === "reconnect" ? 409 : 502, e.code === "reconnect" ? "drive-off" : "google");
   }
 }
 
@@ -72,6 +87,18 @@ async function tidy(db, brand, out) {
   }
 }
 
+// The same for a clip kept in Wepeka's own Drive.
+async function tidyOwn(db, brand, out) {
+  if (out.from !== brand.ownerId) return;
+  try {
+    const { accessToken } = await personDrive(db, out.from);
+    const left = await deleteFiles(accessToken, out.removeDrive);
+    if (left.length) console.warn("[review] own drive files not deleted", left.length);
+  } catch (e) {
+    console.warn("[review] own drive tidy", e.code || e.message);
+  }
+}
+
 async function forClient(req, db, uid) {
   const b = req.body || {};
   const contentId = String(b.contentId || "");
@@ -94,16 +121,7 @@ async function forViewer(req, db, uid) {
   if (!brand) throw fail(404, "brand");
   // { of: uid }: the editor's own Drive, where their cuts are copied.
   if (req.body?.of) {
-    const of = deskDriveOf(brand, String(req.body.of), uid, isAdminUid);
-    if (!driveConfigured()) throw fail(503, "setup");
-    const conn = await readDoc(db, `driveConnections/${of}`);
-    if (!conn?.refresh) throw fail(409, "drive-off");
-    try {
-      const { accessToken, expiresIn } = await refreshAccess(conn.refresh);
-      return { accessToken, expiresIn };
-    } catch (e) {
-      throw fail(e.code === "reconnect" ? 409 : 502, e.code === "reconnect" ? "drive-off" : "google");
-    }
+    return personDrive(db, deskDriveOf(brand, String(req.body.of), uid, isAdminUid));
   }
   if (uid !== brand.ownerId) clientOn(brand, uid, isAdminUid);
   else if (!isAdminUid(uid)) throw fail(403, "private");
@@ -115,7 +133,8 @@ async function forViewer(req, db, uid) {
 // folder in the client's Drive, the names, and a key for this browser to
 // send the clips straight there; add: the ones that arrived; remove: a
 // wrong take; key (Wepeka only): to copy them to the Mac. The key only
-// reaches what Brandlab made in that Drive (scope drive.file).
+// reaches what Brandlab made in that Drive (scope drive.file). On a brand
+// with no client, "that Drive" is Wepeka's own (footageDriveFor).
 async function forFootage(action, req, db, uid) {
   const b = req.body || {};
   const contentId = String(b.contentId || "");
@@ -127,6 +146,8 @@ async function forFootage(action, req, db, uid) {
     // Wepeka's Mac, its team, or the brand's editor's laptop: the one that edits it.
     const editor = brand.editor?.uid === uid && !!brand.members?.[uid] && !brand.members[uid].disabled && !brand.members[uid].seatPaused;
     if (!isAdminUid(brand.ownerId) || !(uid === brand.ownerId || timOn(brand, uid, isAdminUid) || editor)) throw fail(403, "private");
+    // { own: true }: clips kept in Wepeka's own Drive (footage.files[].drive).
+    if (b.own) return { ...(await personDrive(db, ownFootageDrive(brand, uid, isAdminUid))), folderId: c.footage?.folderId || "" };
     const { accessToken, expiresIn } = await driveAccess(db, brand);
     return { accessToken, expiresIn, folderId: c.footage?.folderId || "" };
   }
@@ -135,17 +156,26 @@ async function forFootage(action, req, db, uid) {
   if (action === "footage-start") {
     const taken = (c.footage?.files || []).map((f) => f.name);
     const names = clipNames(b.files, taken);
+    const code = String(b.code || "").slice(0, 16);
+    const held = c.footage?.drive || "";
+    const own = footageDriveFor(brand, uid, isAdminUid);
+    if (own) {
+      const { accessToken, expiresIn } = await personDrive(db, own);
+      const folderId = await ownFootageFolder(accessToken, { name: FOOTAGE_FOLDER, brandName: brand.name, code, title: c.title, known: held === own ? c.footage.folderId : "" });
+      if (folderId !== c.footage?.folderId || held !== own) await db.doc(`content/${contentId}`).update({ "footage.folderId": folderId, "footage.drive": own });
+      return { accessToken, expiresIn, folderId, names };
+    }
     const access = await driveAccess(db, brand);
     const cache = brand.clientDrive.folders || {};
-    const code = String(b.code || "").slice(0, 16);
     const folders = await pieceFolder(access.accessToken, { brandName: brand.name, code, title: c.title, cache: { ...cache, folderId: c.posting?.clientFolder } });
-    const folderId = await ensureFolder(access.accessToken, { name: FOOTAGE_FOLDER, parent: folders.folderId, known: c.footage?.folderId });
+    const folderId = await ensureFolder(access.accessToken, { name: FOOTAGE_FOLDER, parent: folders.folderId, known: held ? "" : c.footage?.folderId });
     if (folders.rootId !== cache.rootId || folders.brandFolderId !== cache.brandFolderId) {
       await db.doc(`brands/${brand.id}`).update({ "clientDrive.folders": { rootId: folders.rootId, brandFolderId: folders.brandFolderId } });
     }
     const patch = {};
     if (folders.folderId !== c.posting?.clientFolder) Object.assign(patch, clientFolderPatch(c, folders.folderId));
     if (folderId !== c.footage?.folderId) patch["footage.folderId"] = folderId;
+    if (held) patch["footage.drive"] = "";
     if (Object.keys(patch).length) await db.doc(`content/${contentId}`).update(patch);
     return { accessToken: access.accessToken, expiresIn: access.expiresIn, folderId, names };
   }
@@ -154,14 +184,17 @@ async function forFootage(action, req, db, uid) {
     if (!folderId) throw fail(400, "missing");
     const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
     if (!ids.length || ids.length > 50) throw fail(400, "files");
-    const { accessToken } = await driveAccess(db, brand);
+    // Where the folder these clips were just sent into is.
+    const drive = c.footage.drive || "";
+    const { accessToken } = drive ? await personDrive(db, ownFootageDrive(brand, uid, isAdminUid)) : await driveAccess(db, brand);
     const files = await checkFiles(accessToken, ids, folderId);
-    const out = await changePiece(db, contentId, (cur) => applyFootageAdd(cur, { files, folderId, by: uid, who }));
+    const out = await changePiece(db, contentId, (cur) => applyFootageAdd(cur, { files, folderId, drive, by: uid, who }));
     return { ok: true, added: out.added.length };
   }
   if (action === "footage-remove") {
     const out = await changePiece(db, contentId, (cur) => applyFootageRemove(cur, String(b.id || "")));
-    await tidy(db, brand, out);
+    if (out.from) await tidyOwn(db, brand, out);
+    else await tidy(db, brand, out);
     return { ok: true };
   }
   throw fail(404, "action");

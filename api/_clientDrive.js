@@ -12,6 +12,9 @@
 const API = "https://www.googleapis.com/drive/v3";
 const FOLDER = "application/vnd.google-apps.folder";
 export const ROOT_FOLDER = "Wepeka Brandlab";
+// In the owner's own Drive everything Brandlab makes sits in "Brandlab"
+// (js/posting.js driveFolderPath): the cuts, and their own brands' footage.
+export const OWN_ROOT = "Brandlab";
 export const FILE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 
 export class ClientDriveError extends Error {
@@ -52,11 +55,22 @@ export async function ensureFolder(token, { name, parent = "root", known = "" },
 }
 
 // The piece's folder, and the ids worth remembering for next time.
-export async function pieceFolder(token, { brandName, code, title, cache = {} }, fetchImpl = fetch) {
-  const rootId = await ensureFolder(token, { name: ROOT_FOLDER, known: cache.rootId }, fetchImpl);
+export async function pieceFolder(token, { brandName, code, title, cache = {}, root = ROOT_FOLDER }, fetchImpl = fetch) {
+  const rootId = await ensureFolder(token, { name: root, known: cache.rootId }, fetchImpl);
   const brandFolderId = await ensureFolder(token, { name: driveName(brandName, 60), parent: rootId, known: cache.brandFolderId }, fetchImpl);
   const folderId = await ensureFolder(token, { name: driveName([code, title].filter(Boolean).join(" · ")), parent: brandFolderId, known: cache.folderId }, fetchImpl);
   return { rootId, brandFolderId, folderId };
+}
+
+// A piece's Footage folder in the owner's own Drive. The one it already has
+// stays its folder, whatever the piece or the brand is called by now.
+export async function ownFootageFolder(token, { name, brandName, code, title, known = "" }, fetchImpl = fetch) {
+  if (known && FILE_ID_RE.test(known)) {
+    const f = await call(token, `/files/${encodeURIComponent(known)}?fields=id,trashed`, {}, fetchImpl);
+    if (f && !f.trashed) return known;
+  }
+  const { folderId } = await pieceFolder(token, { brandName, code, title, root: OWN_ROOT }, fetchImpl);
+  return ensureFolder(token, { name, parent: folderId }, fetchImpl);
 }
 
 // The files the owner's browser says it uploaded: really there, in the

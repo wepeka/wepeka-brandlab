@@ -8,7 +8,7 @@
 // on ticks itself (js/tugas.js rowDone: footage in, edited video in,
 // scheduled); their own to-dos they tick here. A row opens the piece at
 // that step in Creator.
-import { getBrand, updateBrand, isOwnBrand, listBrands, listContent, onChange } from "./store.js";
+import { getBrand, updateBrand, isOwnBrand, isTimOn, listBrands, listContent, onChange } from "./store.js";
 import { isAdmin } from "./account.js";
 import { checklistOf, teamChecklist, pruneTodos, currentPart, rowDone, clipsOf, postedOf, PART_ROWS, noteFor, assignedAt, usualOf } from "./tugas.js";
 import { brandHasTeam, myUid, teamOf, nameOf, personDotHTML } from "./tugas-ui.js";
@@ -42,10 +42,12 @@ export function beginTugasVisit(brandId) {
 const seenBefore = (brandId) => visits.get(brandId) ?? Date.now();
 const isNew = (r, since, usual) => (r.kind === "todo" ? r.todo.by !== myUid() && (r.todo.at || 0) > since : assignedAt(r.c, r.part, usual) > since);
 
-// Raw footage goes up from Brandlab only on a brand Wepeka runs for a
-// client (js/footage.js canSendFootage); anywhere else "Selesai syuting"
-// is what ticks Syuting.
-const footageOn = (brand) => !!brand && isAdmin(brand.ownerId) && Object.values(brand.members || {}).some((m) => m?.klien && !m.disabled);
+// Raw footage goes up from Brandlab only on a brand of Wepeka's: with a
+// client on it by anyone who works there, without one by Wepeka and its
+// team (js/footage.js canSendFootage); anywhere else "Selesai syuting" is
+// what ticks Syuting.
+const footageOn = (brand) => !!brand && isAdmin(brand.ownerId)
+  && (Object.values(brand.members || {}).some((m) => m?.klien && !m.disabled) || isOwnBrand(brand) || isTimOn(brand));
 
 const dayLabel = (iso) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return "";

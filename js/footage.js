@@ -13,10 +13,15 @@
 // in that Drive; "Salin ke Mac" brings a piece's clips into its Outbox folder
 // on Wepeka's Mac when it's about to be edited (js/footage-mac.js; owner,
 // 2026-11-13: "Copy pas mau edit").
+//
+// Wepeka's own brands, with no Klien (owner, 2026-12-26: "aku langsung
+// syuting di brandlab, terus aku biar langsung upload di sana"): the same
+// box for Wepeka's account and its team, into Wepeka's own Google Drive
+// (Brandlab / <brand> / <code · title> / Footage).
 import { auth } from "./firebase.js";
-import { getBrand, getContent, brandRole, isClientMember } from "./store.js";
+import { getBrand, getContent, brandRole, isClientMember, isOwnBrand } from "./store.js";
 import { isAdmin, currentUid } from "./account.js";
-import { clientsOf, clientDriveLine, connectOwnDrive, macFootage, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
+import { teamOn, clientsOf, clientDriveLine, connectOwnDrive, driveInfo, ensureDrive, macFootage, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
 import { macStateOf, onMacProgress } from "./footage-mac.js";
 import { FOOTAGE_DIR } from "./outbox.js";
 import { videoCode } from "./video-codes.js";
@@ -30,10 +35,14 @@ const CHUNK = 16 * 1024 * 1024; // a multiple of 256 KiB, as Google asks
 const ACCEPT = "video/*,image/*,audio/*,.mov,.mp4,.m4v,.mts,.wav,.m4a,.mp3";
 
 // ---- who sees it --------------------------------------------------------------
-// A brand of Wepeka's with a client on it; Wepeka, the client, or an editor.
+// A brand of Wepeka's. With a client on it: Wepeka, the client, or an
+// editor. Without: Wepeka and its team only — the clips go into Wepeka's
+// own Drive, and the key to it is theirs alone (api/_footage.js).
+const ownDrive = (b) => !clientsOf(b).length;
 export function canSendFootage(c) {
   const b = c && getBrand(c.brandId);
-  if (!b || !isAdmin(b.ownerId) || !clientsOf(b).length) return false;
+  if (!b || !isAdmin(b.ownerId)) return false;
+  if (ownDrive(b)) return teamOn(b);
   return isAdmin(currentUid()) || isClientMember(b) || brandRole(b) === "editor";
 }
 
@@ -139,8 +148,11 @@ async function run(contentId) {
       try {
         key = await review("footage-start", { contentId, code: videoCode(c), files: waiting.map((x) => ({ name: x.file.name, size: x.size, type: typeOf(x.file) })) });
       } catch (e) {
-        waiting.forEach((x) => { x.state = "fail"; x.error = e.code; });
-        toast(errorText(e.code), "error");
+        const code = e.code === "drive-off" ? driveOffCode(c) : e.code;
+        waiting.forEach((x) => { x.state = "fail"; x.error = code; });
+        toast(errorText(code), "error");
+        // Their own Drive let go meanwhile: the box offers to connect it again.
+        if (code === "own-off") ensureDrive(true).then(() => paint(contentId));
         break;
       }
       const exp = Date.now() + (key.expiresIn || 3600) * 1000;
@@ -174,9 +186,15 @@ async function run(contentId) {
   }
 }
 
+// Whose Drive isn't connected: the client's, one's own, or Wepeka's.
+function driveOffCode(c) {
+  const b = c && getBrand(c.brandId);
+  if (!b || !ownDrive(b)) return "drive-off";
+  return isOwnBrand(b) ? "own-off" : "team-off";
+}
 function errorText(code) {
   return t({
-    "drive-off": "ft.err.driveOff", "drive-full": "ft.err.full", "not-team": "ft.err.notTeam", size: "ft.err.size", type: "ft.err.type",
+    "drive-off": "ft.err.driveOff", "own-off": "ft.err.ownOff", "team-off": "ft.err.teamOff", "drive-full": "ft.err.full", "not-team": "ft.err.notTeam", size: "ft.err.size", type: "ft.err.type",
     full: "ft.err.tooMany", network: "ft.err.network", expired: "ft.err.network", setup: "post.drive.setup",
   }[code] || "ft.err.other");
 }
@@ -213,10 +231,10 @@ function macLineHTML(c) {
   if (o.connected && !p) return `<p class="ft-mac">${icon("folder", { size: 14 })}<span>${t("ft.mac.checking")}</span></p>`;
   if (p?.name) return `<p class="ft-mac is-busy">${icon("download", { size: 14 })}<span>${t("ft.mac.copying", { done: p.done, total: p.total, name: escapeHtml(p.name), pct: Math.round(p.pct * 100) })}</span></p>`;
   if (p && p.total && p.done >= p.total) return `<p class="ft-mac is-on">${icon("check", { size: 14 })}<span>${t("ft.mac.done", { done: p.done, total: p.total, where: `<code>${escapeHtml(`${p.key}/${FOOTAGE_DIR}`)}</code>` })}</span></p>`;
-  // Only in the client's Drive (or part of it on the Mac): copied when asked.
+  // Only in Drive (or part of it on the Mac): copied when asked.
   const left = p ? p.left : (c.footage?.files || []).reduce((s, f) => s + (Number(f.size) || 0), 0);
   const some = p && p.done > 0;
-  const say = p?.error ? t("ft.mac.failed", { done: p.done, total: p.total }) : some ? t("ft.mac.part", { done: p.done, total: p.total }) : t("ft.mac.drive");
+  const say = p?.error ? t("ft.mac.failed", { done: p.done, total: p.total }) : some ? t("ft.mac.part", { done: p.done, total: p.total }) : t((c.footage?.files || []).every((f) => f.drive) ? "ft.mac.driveOwn" : "ft.mac.drive");
   return `<div class="ft-mac ft-mac-ask">${icon("cloud", { size: 14 })}<span>${say}</span>
       <button type="button" class="btn btn-secondary btn-sm" data-ft-tomac>${icon("download", { size: 13 })}${t(some ? "ft.mac.copyRest" : "ft.mac.copy", { size: mb(left) })}</button>
     </div>`;
@@ -226,18 +244,23 @@ function innerHTML(c) {
   const b = getBrand(c.brandId);
   const files = c.footage?.files || [];
   const total = files.reduce((s, f) => s + (Number(f.size) || 0), 0);
-  const drive = clientDriveLine(b);
-  const on = drive.tone === "on";
+  const own = ownDrive(b);
+  const mine = own && isOwnBrand(b);
+  // Wepeka's account knows its own Drive; its team hears it from the server.
+  const me = driveInfo();
+  const checking = mine && !me.checked;
+  const on = own ? !mine || me.connected : clientDriveLine(b).tone === "on";
   const amClient = isClientMember(b);
   const job = JOBS.get(c.id);
-  const cd = b.clientDrive || {};
-  const folder = ["Wepeka Brandlab", b.name, [videoCode(c), c.title].filter(Boolean).join(" · "), "Footage"].map((x) => escapeHtml(x)).join(" › ");
-  const pick = on ? `
+  const email = own ? (mine ? me.email : "Wepeka") : b.clientDrive?.email || "";
+  const lead = own ? (mine ? "ft.lead.own" : "ft.lead.ownTeam") : amClient ? "ft.lead.client" : "ft.lead.team";
+  const folder = [own ? "Brandlab" : "Wepeka Brandlab", b.name, [videoCode(c), c.title].filter(Boolean).join(" · "), "Footage"].map((x) => escapeHtml(x)).join(" › ");
+  const pick = checking ? `<p class="ft-muted ft-wait">${icon("cloud", { size: 14 })}<span>${t("ft.own.checking")}</span></p>` : on ? `
       <label class="ft-drop" data-ft-drop>
         <input type="file" multiple accept="${ACCEPT}" data-ft-input hidden />
         ${icon("upload", { size: 20 })}
         <span><b>${t("ft.pick")}</b><small>${t("ft.pickHint")}</small></span>
-      </label>` : amClient ? `
+      </label>` : amClient || mine ? `
       <div class="ft-connect">
         <p>${t("ft.connect.body")}</p>
         <button type="button" class="btn btn-primary btn-sm" data-ft-connect>${icon("link", { size: 14 })}${t("post.drive.cta")}</button>
@@ -247,7 +270,7 @@ function innerHTML(c) {
         <b>${icon("play", { size: 15 })}${t("ft.title")}</b>
         ${files.length ? `<span class="ft-count">${t(files.length === 1 ? "ft.countOne" : "ft.count", { n: files.length, size: mb(total) })}</span>` : ""}
       </div>
-      <p class="ft-lead">${t(amClient ? "ft.lead.client" : "ft.lead.team")}</p>
+      <p class="ft-lead">${t(lead)}</p>
       ${pick}
       ${job?.items.some((x) => x.state !== "done") ? `<ul class="ft-list ft-jobs">${job.items.map((x, i) => (x.state === "done" ? "" : rowHTML(x, i))).join("")}</ul>${job.running ? `<p class="ft-muted ft-keep">${icon("info", { size: 13 })}<span>${t("ft.keepOpen")}</span></p>` : ""}` : ""}
       ${files.length ? `
@@ -259,7 +282,7 @@ function innerHTML(c) {
           <span class="ft-state">${icon("check", { size: 14 })}<button type="button" class="icon-btn ft-del" data-ft-del="${escapeHtml(f.id)}" aria-label="${escapeHtml(t("ft.remove"))}" title="${escapeHtml(t("ft.remove"))}">${icon("trash", { size: 14 })}</button></span>
         </li>`).join("")}
       </ul>` : ""}
-      ${on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${t("ft.where", { email: escapeHtml(cd.email || ""), folder })}</span></p>` : ""}
+      ${on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${t("ft.where", { email: escapeHtml(email), folder })}</span></p>` : ""}
       ${files.length ? macLineHTML(c) : ""}`;
 }
 
@@ -284,25 +307,44 @@ function paintRow(contentId, item) {
 function paint(contentId) {
   const box = document.querySelector(`[data-ft="${CSS.escape(contentId)}"]`);
   const c = getContent(contentId);
-  if (box && c) box.innerHTML = innerHTML(c);
+  if (!box || !c) return;
+  box.innerHTML = innerHTML(c);
+  keepPicker(box);
 }
 if (typeof window !== "undefined") onMacProgress((id) => paint(id));
+
+// The file picker is one element per piece, put back after every redraw: a
+// phone's gallery can stay open for a minute, and the box is redrawn
+// meanwhile (a clip done, Drive checked) — a picker that had been thrown
+// away would lose what was chosen in it.
+const PICKERS = new Map();
+function keepPicker(box) {
+  const slot = qs("[data-ft-input]", box);
+  if (!slot) return;
+  const id = box.dataset.ft;
+  const kept = PICKERS.get(id);
+  if (kept) { if (kept !== slot) slot.replaceWith(kept); return; }
+  PICKERS.set(id, slot);
+  slot.addEventListener("change", () => {
+    const c = getContent(id);
+    if (c) take(c, slot.files);
+    slot.value = "";
+  });
+}
+function take(c, list) {
+  const files = [...(list || [])].filter((f) => f.size > 0);
+  if (files.length) addClips(c, files);
+}
 
 // One listener per box, on the box itself (its insides are redrawn).
 export function wireFootage(root, getPiece) {
   const box = qs("[data-ft]", root);
   if (!box || box.dataset.wired) return;
   box.dataset.wired = "1";
+  keepPicker(box);
   if (macFootage() && !outboxInfo().checked) ensureOutbox().then(() => paint(box.dataset.ft));
-  const take = (list) => {
-    const files = [...(list || [])].filter((f) => f.size > 0);
-    if (files.length) addClips(getPiece(), files);
-  };
-  box.addEventListener("change", (e) => {
-    if (!e.target.matches("[data-ft-input]")) return;
-    take(e.target.files);
-    e.target.value = "";
-  });
+  const brand = getBrand(getPiece()?.brandId);
+  if (brand && ownDrive(brand) && isOwnBrand(brand) && !driveInfo().checked) ensureDrive().then(() => paint(box.dataset.ft));
   box.addEventListener("dragover", (e) => {
     const drop = e.target.closest("[data-ft-drop]");
     if (!drop) return;
@@ -315,7 +357,7 @@ export function wireFootage(root, getPiece) {
     if (!drop) return;
     e.preventDefault();
     drop.classList.remove("is-over");
-    take(e.dataTransfer?.files);
+    take(getPiece(), e.dataTransfer?.files);
   });
   box.addEventListener("click", async (e) => {
     const c = getPiece();
