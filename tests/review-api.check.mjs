@@ -298,7 +298,18 @@ test("footage from a Drive folder link: read, read again, copied, let go — wit
   drive.get(FID).public = true;
   const a = browserUpload(FID, "IMG_1.MOV"), b = browserUpload(FID, "IMG_2.MOV");
   assert.equal((await link("dodi")).error, "not-team");
-  assert.equal((await call(review, "footage-link", ADMIN, { contentId: "c2", url })).error, "link-client", "a client's brand");
+  // A client's brand: Wepeka may, the client's side may not; Quatro's never.
+  docs.set("brands/pm", { ownerId: ADMIN, name: "Pinter Mandarin", members: { budi: { role: "viewer", klien: true, name: "Budi" } }, memberIds: ["budi"] });
+  docs.set("content/p1", { ownerId: ADMIN, brandId: "pm", title: "Tato", status: "production" });
+  assert.equal((await call(review, "footage-link", "budi", { contentId: "p1", url })).error, "not-team");
+  assert.equal((await call(review, "footage-link", ADMIN, { contentId: "p1", url })).count, 2);
+  assert.equal((await call(review, "footage-key", ADMIN, { contentId: "p1", link: true })).accessToken, "robot");
+  assert.equal((await call(review, "footage-key", "budi", { contentId: "p1", link: true })).error, "private");
+  assert.equal((await call(review, "footage-unlink", "budi", { contentId: "p1" })).error, "not-team");
+  assert.equal((await call(review, "footage-unlink", ADMIN, { contentId: "p1" })).status, 200);
+  docs.get("brands/pm").name = "Quatro Kids Club";
+  assert.equal((await call(review, "footage-link", ADMIN, { contentId: "p1", url })).error, "link-off");
+  for (const k of ["brands/pm", "content/p1"]) docs.delete(k);
   assert.equal((await link(ADMIN, {})).error, "link-none", "nothing to read again yet");
   const on = await link("nave");
   assert.deepEqual([on.status, on.link, on.name, on.count], [200, FID, "Syuting vlog", 2]);

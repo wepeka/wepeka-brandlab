@@ -110,7 +110,7 @@ export default {
   "ft.link.err.many": { en: "There's too much in this folder (max 300 clips). Use a folder with only this piece's footage.", id: "Isi foldernya terlalu banyak (maks 300 klip). Pakai folder yang isinya cuma footage konten ini." },
   "ft.link.err.setup": { en: "Google turned Brandlab's server away. Try again later.", id: "Google menolak server Brandlab. Coba lagi nanti." },
   "ft.link.err.none": { en: "The link was already removed.", id: "Link-nya sudah dilepas." },
-  "ft.link.err.client": { en: "A brand with a client uses the client's own Google Drive.", id: "Brand yang punya klien memakai Google Drive klien." },
+  "ft.link.err.off": { en: "Folder links are off for this brand. Its footage goes into the client's Google Drive.", id: "Link folder dimatikan untuk brand ini. Footage-nya masuk ke Google Drive klien." },
   "ft.link.err.google": { en: "Google Drive isn't answering. Try again in a moment.", id: "Google Drive sedang tidak merespons. Coba lagi sebentar lagi." },
   "ft.link.err.other": { en: "Couldn't read the folder. Try again.", id: "Folder gagal dibaca. Coba lagi." },
   "ft.mac.checking": { en: "Checking the laptop folder…", id: "Mengecek folder laptop…" },

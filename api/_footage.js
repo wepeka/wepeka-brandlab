@@ -23,8 +23,9 @@
 // — and each clip says so (`drive`: whose Drive holds it; none = the
 // client's), so a Klien joining or leaving later never loses one.
 //
-// Or, on such a brand, no Drive connected at all (owner, 2026-12-28): a link
-// to a folder anyone with it can open (api/_driveLink.js). The piece keeps
+// Or no Drive connected at all (owner, 2026-12-28), on any brand of Wepeka's
+// but Quatro's (linkAllowed): a link to a folder anyone with it can open
+// (api/_driveLink.js). The piece keeps
 //   footage.link { id, name, at, by, who }
 // and its clips in the same list, each with `link: true`. They follow that
 // folder: what's added or taken out there changes here when it's read again,
@@ -119,11 +120,16 @@ export function applyFootageRemove(c, id) {
 }
 
 // ---- a folder by its link ---------------------------------------------------
-// Who may: Wepeka and its marked team, on a brand with no Klien. A client's
-// shoot stays in the client's own Drive, which only they and Wepeka can open;
-// a folder open to anyone with the link isn't the place for it.
+// Every brand but Quatro's (owner, 2026-12-28: "Semua selain Quatro"): its
+// shoots are of children, and a folder anyone with the link can open isn't
+// the place for them. By id, and by name for one of theirs added later.
+// js/footage.js has the same two lines for the screen.
+export const NO_LINK_BRANDS = ["20f14022-4a6b-41b3-8942-34fdd052af24", "831a9c89-6037-4837-8757-1afdc09a2a01"];
+export const linkAllowed = (brand) => !!brand && !NO_LINK_BRANDS.includes(brand.id) && !/quatro/i.test(brand.name || "");
+// Who may: Wepeka and its marked team. A client and their crew send clips
+// into the client's own Drive, as before.
 export function linkMember(brand, uid, isAdminUid) {
-  if (hasClient(brand)) throw fail(403, "link-client");
+  if (!linkAllowed(brand)) throw fail(403, "link-off");
   ownFootageDrive(brand, uid, isAdminUid);
   return footageMember(brand, uid, isAdminUid);
 }

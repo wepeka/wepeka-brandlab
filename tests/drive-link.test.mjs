@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { folderFromLink, readFolder } from "../api/_driveLink.js";
 import { robotAccess } from "../api/_drive.js";
-import { linkMember, applyFootageLink, applyFootageUnlink, applyFootageAdd, applyFootageRemove, MAX_CLIPS } from "../api/_footage.js";
+import { linkMember, linkAllowed, NO_LINK_BRANDS, applyFootageLink, applyFootageUnlink, applyFootageAdd, applyFootageRemove, MAX_CLIPS } from "../api/_footage.js";
 
 const ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
 const FOLDER = "application/vnd.google-apps.folder";
@@ -137,12 +138,26 @@ test("a linked clip is never deleted from here; the link lets go of them all, up
   assert.throws(() => applyFootageUnlink({}), { code: "link-none" });
 });
 
-test("who may link: Wepeka and its team, never on a brand with a client", () => {
+test("who may link: Wepeka and its team, on every brand but Quatro's", async () => {
   const isAdminUid = (u) => u === "wpk";
   const solo = { ownerId: "wpk", members: { nave: { role: "editor", tim: true, name: "Nave" }, dodi: { role: "editor" } } };
   assert.equal(linkMember(solo, "wpk", isAdminUid).name, "Wepeka");
   assert.equal(linkMember(solo, "nave", isAdminUid).name, "Nave");
   for (const uid of ["dodi", "nobody"]) assert.throws(() => linkMember(solo, uid, isAdminUid), { code: "not-team" });
-  assert.throws(() => linkMember({ ...solo, members: { rina: { role: "viewer", klien: true } } }, "wpk", isAdminUid), { code: "link-client" });
+  // A brand with a client too, but not by the client or their crew.
+  const pinter = { ...solo, id: "p", name: "Pinter Mandarin", members: { ...solo.members, rina: { role: "viewer", klien: true } } };
+  assert.equal(linkMember(pinter, "wpk", isAdminUid).name, "Wepeka");
+  assert.equal(linkMember(pinter, "nave", isAdminUid).name, "Nave");
+  for (const uid of ["rina", "dodi"]) assert.throws(() => linkMember(pinter, uid, isAdminUid), { code: "not-team" });
+  // Quatro's: by id whatever it's called, by name whatever its id, client or not.
+  for (const b of [...NO_LINK_BRANDS.map((id) => ({ ...solo, id, name: "QKC" })), { ...solo, id: "new", name: "QUATRO Holiday Club" }, { ...pinter, name: "Quatro Kids Club" }]) {
+    assert.throws(() => linkMember(b, "wpk", isAdminUid), { code: "link-off" });
+  }
+  assert.equal(linkAllowed(null), false);
+  // The screen and the server keep the same rule.
+  const lines = (s) => s.split("\n").filter((l) => /^export const (NO_LINK_BRANDS|linkAllowed) /.test(l));
+  const [a, b] = await Promise.all(["../api/_footage.js", "../js/footage.js"].map((p) => readFile(new URL(p, import.meta.url), "utf8")));
+  assert.equal(lines(a).length, 2);
+  assert.deepEqual(lines(a), lines(b));
   assert.throws(() => linkMember({ ownerId: "customer", members: {} }, "customer", isAdminUid), { code: "not-team" });
 });

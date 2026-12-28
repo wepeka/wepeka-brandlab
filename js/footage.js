@@ -51,9 +51,11 @@ export function canSendFootage(c) {
   return isAdmin(currentUid()) || isClientMember(b) || brandRole(b) === "editor";
 }
 
-// A folder by its link: on Wepeka's own brands only (api/_footage.js
-// linkMember). A client's shoot stays in the client's own Drive.
-const canLink = (c) => { const b = getBrand(c.brandId); return ownDrive(b) && canSendFootage(c); };
+// A folder by its link: Wepeka and its team, on every brand but Quatro's
+// (children on camera; api/_footage.js linkAllowed, the same two lines).
+export const NO_LINK_BRANDS = ["20f14022-4a6b-41b3-8942-34fdd052af24", "831a9c89-6037-4837-8757-1afdc09a2a01"];
+export const linkAllowed = (brand) => !!brand && !NO_LINK_BRANDS.includes(brand.id) && !/quatro/i.test(brand.name || "");
+const canLink = (c) => { const b = getBrand(c.brandId); return linkAllowed(b) && teamOn(b) && canSendFootage(c); };
 
 // ---- the server ---------------------------------------------------------------
 async function review(action, body) {
@@ -212,7 +214,7 @@ function errorText(code) {
 // What this tab knows per piece: { value: the text typed, busy, error }.
 const LINKS = new Map();
 const linkState = (id) => { if (!LINKS.has(id)) LINKS.set(id, { value: "", busy: false, error: "" }); return LINKS.get(id); };
-const LINK_ERRORS = { "link-bad": "bad", "link-file": "file", "link-private": "private", "link-locked": "locked", "link-many": "many", "link-setup": "setup", "link-none": "none", "link-client": "client", google: "google" };
+const LINK_ERRORS = { "link-bad": "bad", "link-file": "file", "link-private": "private", "link-locked": "locked", "link-many": "many", "link-setup": "setup", "link-none": "none", "link-off": "off", google: "google" };
 const linkErrorText = (code) => t(LINK_ERRORS[code] ? `ft.link.err.${LINK_ERRORS[code]}` : code === "not-team" ? "ft.err.notTeam" : "ft.link.err.other");
 
 // The server wrote the piece; this browser hears it from Firestore a moment
