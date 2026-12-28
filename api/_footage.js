@@ -31,6 +31,10 @@
 // folder: what's added or taken out there changes here when it's read again,
 // and Brandlab never deletes anything in it.
 //
+// A client who gave a folder link instead of connecting their Drive
+// (api/_clientFolder.js): the clips Wepeka uploads go into that folder. The
+// files are Wepeka's own (`drive`), and footage.folderIn says which folder.
+//
 // Plain functions, so the preview harness runs these same ones.
 import { fail, timOn } from "./_review.js";
 import { driveName } from "./_clientDrive.js";
@@ -94,7 +98,7 @@ function freeName(raw, used) {
 }
 
 // `drive` on the piece: whose Drive its folderId is in, as on each clip.
-const footageOf = (c) => ({ folderId: c?.footage?.folderId || "", ...(c?.footage?.drive ? { drive: c.footage.drive } : {}), ...(c?.footage?.link ? { link: c.footage.link } : {}), files: Array.isArray(c?.footage?.files) ? c.footage.files : [] });
+const footageOf = (c) => ({ folderId: c?.footage?.folderId || "", ...(c?.footage?.drive ? { drive: c.footage.drive } : {}), ...(c?.footage?.folderIn ? { folderIn: c.footage.folderIn } : {}), ...(c?.footage?.link ? { link: c.footage.link } : {}), files: Array.isArray(c?.footage?.files) ? c.footage.files : [] });
 
 // Clips that are really in the piece's Footage folder (checkFiles) join
 // the list; one already listed is left as it was.

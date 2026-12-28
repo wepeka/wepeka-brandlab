@@ -78,12 +78,12 @@ globalThis.fetch = async (url, init = {}) => {
   const method = init.method || "GET";
   if (m) {
     const f = drive.get(decodeURIComponent(m[1]));
-    if (!f) return json(404, {});
+    if (!f || f.theirs) return json(404, {});
     if (method === "DELETE") { drive.delete(f.id); return json(204, {}); }
     if (method === "PATCH") { Object.assign(f, JSON.parse(init.body)); return json(200, { id: f.id }); }
     return json(200, f);
   }
-  if (method === "POST") { const id = `fold${String(++n).padStart(8, "0")}`; drive.set(id, { id, ...JSON.parse(init.body) }); return json(200, { id }); }
+  if (method === "POST") { const into = drive.get(JSON.parse(init.body).parents[0]); if (into?.theirs && !into.editable) return json(404, {}); const id = `fold${String(++n).padStart(8, "0")}`; drive.set(id, { id, ...JSON.parse(init.body) }); return json(200, { id }); }
   const q = u.searchParams.get("q");
   const name = q.match(/name='([^']*)'/)[1], parent = q.match(/and '([^']*)' in parents/)[1];
   return json(200, { files: [...drive.values()].filter((f) => f.name === name && f.parents?.includes(parent)).map((f) => ({ id: f.id })) });
@@ -335,6 +335,108 @@ test("footage from a Drive folder link: read, read again, copied, let go — wit
   assert.equal((await call(review, "footage-unlink", "dodi", { contentId: "l1" })).error, "not-team");
   assert.equal((await call(review, "footage-unlink", ADMIN, { contentId: "l1" })).status, 200);
   assert.deepEqual([docs.get("content/l1").footage.files, docs.get("content/l1").footage.link, drive.has(b)], [[], undefined, true]);
+  if (had) docs.set(`driveConnections/${ADMIN}`, had);
+});
+
+// The client gives one folder link and connects nothing (owner, 2026-12-28).
+test("the client's folder by link: cuts and footage land in it, and Wepeka's key stays with Wepeka", async () => {
+  const had = docs.get(`driveConnections/${ADMIN}`);
+  docs.delete(`driveConnections/${ADMIN}`);
+  const CF = "1ClientFolder0001", url = `https://drive.google.com/drive/folders/${CF}?usp=drive_link`;
+  docs.set("brands/pf", { ownerId: ADMIN, name: "Pinter Mandarin", editor: { uid: "dodi", name: "Dodi" }, members: { lao: { role: "viewer", klien: true, name: "Lao" }, nave: { role: "editor", tim: true, name: "Nave" }, dodi: { role: "editor", name: "Dodi" }, sari: { role: "viewer" } }, memberIds: ["lao", "nave", "dodi", "sari"] });
+  docs.set("content/f1", { ownerId: ADMIN, brandId: "pf", title: "Nyari bank", status: "editing", posting: { versions: [{ id: "a", n: 0, status: "pending", kind: "video" }, { id: "b", n: 1, status: "pending", kind: "video" }], notes: [] } });
+  const link = (uid, u = url) => call(review, "client-link", uid, { brandId: "pf", url: u });
+  const upload = (uid, versionId = "a") => call(review, "upload", uid, { contentId: "f1", versionId, code: "PM-68", files });
+  drive.set(CF, { id: CF, name: "Dari Wepeka", mimeType: "application/vnd.google-apps.folder", parents: [], theirs: true });
+
+  // Who, and each way the folder can be wrong. Nothing is saved until it works.
+  for (const uid of ["lao", "dodi", "sari", "stranger"]) assert.equal((await link(uid)).error, "not-team", uid);
+  assert.equal((await link(ADMIN, "https://drive.google.com/file/d/1abcdefghijklmnop/view")).error, "link-file");
+  assert.equal((await link(ADMIN)).error, "link-private", "not shared by link");
+  drive.get(CF).public = true;
+  assert.equal((await link(ADMIN)).error, "own-off", "Wepeka's own Drive isn't connected");
+  docs.set(`driveConnections/${ADMIN}`, { refresh: seal("1//w"), email: "w@gmail.test" });
+  assert.equal((await link(ADMIN)).error, "link-view", "shared to look at, not to edit");
+  drive.get(CF).driveId = "0ACompany";
+  assert.equal((await link(ADMIN)).error, "link-company");
+  delete drive.get(CF).driveId;
+  assert.equal(docs.get("brands/pf").clientFolder, undefined);
+  assert.equal((await upload(ADMIN)).error, "drive-off", "still nowhere to send to");
+  drive.get(CF).editable = true;
+  assert.deepEqual([(await link("nave")).name, docs.get("brands/pf").clientFolder.id, docs.get("brands/pf").clientFolder.by], ["Dari Wepeka", CF, "nave"]);
+  assert.ok(![...drive.values()].some((f) => f.parents?.includes(CF)), "nothing left behind from trying");
+
+  // A cut: straight into a folder of the piece, in the client's folder.
+  assert.equal((await upload("dodi")).error, "link-team", "the brand's editor doesn't get Wepeka's key");
+  const up = await upload(ADMIN);
+  assert.deepEqual([up.status, up.accessToken, drive.get(up.folderId).name, drive.get(up.folderId).parents], [200, "tok", "PM-68 · Nyari bank", [CF]]);
+  assert.deepEqual([docs.get("content/f1").posting.clientFolder, docs.get("content/f1").posting.clientFolderIn], [up.folderId, CF]);
+  const fa = browserUpload(up.folderId, up.names[0]);
+  assert.equal((await call(review, "send", ADMIN, { contentId: "f1", versionId: "a", kind: "video", code: "PM-68", drive: [fa] })).status, 200);
+  assert.equal(docs.get("content/f1").posting.client.status, "waiting");
+
+  // The client watches as anyone with the link does: never with Wepeka's key.
+  for (const uid of ["lao", "dodi", ADMIN]) assert.equal((await call(review, "view-key", uid, { brandId: "pf" })).accessToken, "robot", uid);
+  assert.equal((await call(review, "view-key", "sari", { brandId: "pf" })).error, "not-client");
+
+  // The next cut into the same folder, also after the client moved it; approved: the older one goes.
+  drive.get(up.folderId).parents = ["elsewhere"];
+  const up2 = await upload("nave", "b");
+  assert.equal(up2.folderId, up.folderId);
+  const fb = browserUpload(up2.folderId, up2.names[0]);
+  await call(review, "send", "nave", { contentId: "f1", versionId: "b", kind: "video", code: "PM-68", drive: [fb] });
+  assert.equal((await call(review, "decide", "lao", { contentId: "f1", versionId: "b", verdict: "approve" })).status, 200);
+  assert.deepEqual([drive.has(fa), drive.get(fb).name], [false, "PM-68 · FINAL.mp4"]);
+
+  // The shoot's clips: beside the cuts, on Wepeka's key; the client and an editor can't get it.
+  const clips = [{ name: "IMG_1.MOV", type: "video/quicktime", size: 2 * 1024 ** 3 }];
+  docs.set("content/f2", { ownerId: ADMIN, brandId: "pf", title: "Tebak gabungan", status: "production" });
+  const start = (uid) => call(review, "footage-start", uid, { contentId: "f2", code: "PM-69", files: clips });
+  for (const uid of ["lao", "dodi", "sari"]) assert.equal((await start(uid)).error, "not-team", uid);
+  const st = await start(ADMIN);
+  const path = [];
+  for (let f = drive.get(st.folderId); f; f = drive.get(f.parents[0])) path.unshift(f.name);
+  assert.deepEqual(path, ["Dari Wepeka", "PM-69 · Tebak gabungan", "Footage"]);
+  const clip = browserUpload(st.folderId, st.names[0]);
+  assert.equal((await call(review, "footage-add", ADMIN, { contentId: "f2", ids: [clip] })).added, 1);
+  let c = docs.get("content/f2");
+  assert.deepEqual([c.footage.folderIn, c.footage.files[0].drive, c.posting.clientFolderIn], [CF, ADMIN, CF]);
+  assert.equal((await start(ADMIN)).folderId, st.folderId, "same folder next time");
+  assert.equal((await call(review, "footage-key", "nave", { contentId: "f2", own: true })).accessToken, "tok");
+  for (const uid of ["lao", "dodi"]) assert.ok((await call(review, "footage-key", uid, { contentId: "f2", own: true })).error, uid);
+  assert.equal((await call(review, "footage-remove", ADMIN, { contentId: "f2", id: clip })).status, 200);
+  assert.ok(!drive.has(clip));
+
+  // The client takes the folder back: said plainly, the brand keeps its setting.
+  drive.get(CF).editable = false;
+  docs.set("content/f3", { ownerId: ADMIN, brandId: "pf", title: "Baru", status: "production" });
+  assert.equal((await call(review, "footage-start", ADMIN, { contentId: "f3", code: "PM-70", files: clips })).error, "folder-off");
+  drive.get(CF).editable = true;
+
+  // Another folder: the piece gets a new one there.
+  const CF2 = "1ClientFolder0002";
+  drive.set(CF2, { id: CF2, name: "Folder baru", mimeType: "application/vnd.google-apps.folder", parents: [], theirs: true, public: true, editable: true });
+  assert.equal((await link(ADMIN, `https://drive.google.com/drive/folders/${CF2}`)).folder, CF2);
+  const moved = await start(ADMIN);
+  assert.equal(drive.get(drive.get(moved.folderId).parents[0]).parents[0], CF2);
+
+  // Let go, by Wepeka only; the client then connects their Drive: theirs, as before.
+  assert.equal((await call(review, "client-unlink", "lao", { brandId: "pf" })).error, "not-team");
+  assert.equal((await call(review, "client-unlink", ADMIN, { brandId: "pf" })).status, 200);
+  assert.equal((await start(ADMIN)).error, "drive-off");
+  docs.set("driveConnections/lao", { refresh: seal("1//l"), email: "lao@gmail.test" });
+  docs.get("brands/pf").clientDrive = { uid: "lao", email: "lao@gmail.test", at: 1 };
+  assert.equal((await link(ADMIN)).error, "drive-on");
+  const theirs = await start("lao");
+  c = docs.get("content/f2");
+  assert.deepEqual([theirs.status, c.footage.drive, c.footage.folderIn], [200, "", ""]);
+
+  // Quatro never, even with a folder left on the brand.
+  Object.assign(docs.get("brands/pf"), { name: "Quatro Kids Club", clientDrive: null, clientFolder: { id: CF, name: "x" } });
+  assert.equal((await link(ADMIN)).error, "link-off");
+  assert.equal((await upload(ADMIN)).error, "drive-off");
+  assert.equal((await call(review, "view-key", "lao", { brandId: "pf" })).error, "drive-off");
+  for (const k of ["brands/pf", "content/f1", "content/f2", "content/f3", "driveConnections/lao"]) docs.delete(k);
   if (had) docs.set(`driveConnections/${ADMIN}`, had);
 });
 

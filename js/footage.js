@@ -22,13 +22,16 @@
 // Or without connecting a Drive (owner, 2026-12-28: "aku lebih prefer lek isa
 // aku cuma kasih 1 folder link aja"): the link of a folder shared as "Anyone
 // with the link" — its clips join the piece's list (api/_driveLink.js) and
-// are watched and copied to the laptop like the uploaded ones.
+// are watched and copied to the laptop like the uploaded ones. On a brand
+// with a client the link is the client's folder instead, once for the whole
+// brand, and the clips uploaded here go INTO it (js/client-folder.js).
 import { auth } from "./firebase.js";
 import { getBrand, getContent, brandRole, isClientMember, isOwnBrand } from "./store.js";
 import { isAdmin, currentUid } from "./account.js";
 import { teamOn, clientsOf, clientDriveLine, connectOwnDrive, driveInfo, ensureDrive, macFootage, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
 import { macStateOf, onMacProgress } from "./footage-mac.js";
 import { FOOTAGE_DIR } from "./outbox.js";
+import { clientFolderOf, clientFolderHTML, folderURL, linkAllowed, wireClientFolder } from "./client-folder.js";
 import { videoCode } from "./video-codes.js";
 import { confirmDialog } from "./modals.js";
 import { icon } from "./icons.js";
@@ -44,6 +47,8 @@ const ACCEPT = "video/*,image/*,audio/*,.mov,.mp4,.m4v,.mts,.wav,.m4a,.mp3";
 // editor. Without: Wepeka and its team only — the clips go into Wepeka's
 // own Drive, and the key to it is theirs alone (api/_footage.js).
 const ownDrive = (b) => !clientsOf(b).length;
+// Sent with Wepeka's own key: its own Drive, or the folder a client gave by link.
+const wepekaSends = (b) => ownDrive(b) || !!clientFolderOf(b);
 export function canSendFootage(c) {
   const b = c && getBrand(c.brandId);
   if (!b || !isAdmin(b.ownerId)) return false;
@@ -51,11 +56,9 @@ export function canSendFootage(c) {
   return isAdmin(currentUid()) || isClientMember(b) || brandRole(b) === "editor";
 }
 
-// A folder by its link: Wepeka and its team, on every brand but Quatro's
-// (children on camera; api/_footage.js linkAllowed, the same two lines).
-export const NO_LINK_BRANDS = ["20f14022-4a6b-41b3-8942-34fdd052af24", "831a9c89-6037-4837-8757-1afdc09a2a01"];
-export const linkAllowed = (brand) => !!brand && !NO_LINK_BRANDS.includes(brand.id) && !/quatro/i.test(brand.name || "");
-const canLink = (c) => { const b = getBrand(c.brandId); return linkAllowed(b) && teamOn(b) && canSendFootage(c); };
+// A folder to read clips from, by its link: Wepeka and its team, on a brand
+// with no client (or a piece that has one already), never on Quatro's.
+const canLink = (c) => { const b = getBrand(c.brandId); return linkAllowed(b) && teamOn(b) && canSendFootage(c) && (ownDrive(b) || !!c.footage?.link); };
 
 // ---- the server ---------------------------------------------------------------
 async function review(action, body) {
@@ -159,7 +162,7 @@ async function run(contentId) {
       try {
         key = await review("footage-start", { contentId, code: videoCode(c), files: waiting.map((x) => ({ name: x.file.name, size: x.size, type: typeOf(x.file) })) });
       } catch (e) {
-        const code = e.code === "drive-off" ? driveOffCode(c) : e.code;
+        const code = e.code === "drive-off" || e.code === "own-off" ? driveOffCode(c) : e.code;
         waiting.forEach((x) => { x.state = "fail"; x.error = code; });
         toast(errorText(code), "error");
         // Their own Drive let go meanwhile: the box offers to connect it again.
@@ -200,13 +203,13 @@ async function run(contentId) {
 // Whose Drive isn't connected: the client's, one's own, or Wepeka's.
 function driveOffCode(c) {
   const b = c && getBrand(c.brandId);
-  if (!b || !ownDrive(b)) return "drive-off";
+  if (!b || !wepekaSends(b)) return "drive-off";
   return isOwnBrand(b) ? "own-off" : "team-off";
 }
 function errorText(code) {
   return t({
     "drive-off": "ft.err.driveOff", "own-off": "ft.err.ownOff", "team-off": "ft.err.teamOff", "drive-full": "ft.err.full", "not-team": "ft.err.notTeam", size: "ft.err.size", type: "ft.err.type",
-    full: "ft.err.tooMany", network: "ft.err.network", expired: "ft.err.network", setup: "post.drive.setup",
+    full: "ft.err.tooMany", "folder-off": "ft.err.folderOff", network: "ft.err.network", expired: "ft.err.network", setup: "post.drive.setup",
   }[code] || "ft.err.other");
 }
 
@@ -331,36 +334,38 @@ function innerHTML(c) {
   const b = getBrand(c.brandId);
   const files = c.footage?.files || [];
   const total = files.reduce((s, f) => s + (Number(f.size) || 0), 0);
-  const own = ownDrive(b);
+  const cf = clientFolderOf(b);
+  const own = wepekaSends(b);
   const mine = own && isOwnBrand(b);
   // Wepeka's account knows its own Drive; its team hears it from the server.
   const me = driveInfo();
   const checking = mine && !me.checked;
-  const on = own ? !mine || me.connected : clientDriveLine(b).tone === "on";
+  const on = own ? (mine ? me.connected : teamOn(b)) : clientDriveLine(b).tone === "on";
   const amClient = isClientMember(b);
   const job = JOBS.get(c.id);
   const email = own ? (mine ? me.email : "Wepeka") : b.clientDrive?.email || "";
-  const lead = own ? (mine ? "ft.lead.own" : "ft.lead.ownTeam") : amClient ? "ft.lead.client" : "ft.lead.team";
-  const folder = [own ? "Brandlab" : "Wepeka Brandlab", b.name, [videoCode(c), c.title].filter(Boolean).join(" · "), "Footage"].map((x) => escapeHtml(x)).join(" › ");
+  const lead = cf ? (amClient ? "ft.lead.folderClient" : "ft.lead.folder") : own ? (mine ? "ft.lead.own" : "ft.lead.ownTeam") : amClient ? "ft.lead.client" : "ft.lead.team";
+  const folder = [...(cf ? [cf.name] : [own ? "Brandlab" : "Wepeka Brandlab", b.name]), [videoCode(c), c.title].filter(Boolean).join(" · "), "Footage"].map((x) => escapeHtml(x)).join(" › ");
+  const byFolder = teamOn(b) ? clientFolderHTML(b) : "";
   const pick = checking ? `<p class="ft-muted ft-wait">${icon("cloud", { size: 14 })}<span>${t("ft.own.checking")}</span></p>` : on ? `
       <label class="ft-drop" data-ft-drop>
         <input type="file" multiple accept="${ACCEPT}" data-ft-input hidden />
         ${icon("upload", { size: 20 })}
         <span><b>${t("ft.pick")}</b><small>${t("ft.pickHint")}</small></span>
-      </label>` : c.footage?.link ? "" : amClient || mine ? `
+      </label>` : c.footage?.link || (cf && !mine) ? "" : amClient || mine ? `
       <div class="ft-connect">
-        <p>${t("ft.connect.body")}</p>
+        <p>${t(cf ? "ft.connect.folder" : "ft.connect.body")}</p>
         <button type="button" class="btn btn-primary btn-sm" data-ft-connect>${icon("link", { size: 14 })}${t("post.drive.cta")}</button>
-      </div>` : `<p class="ft-muted ft-wait">${icon("info", { size: 14 })}<span>${t("ft.connect.wait")}</span></p>`;
+      </div>` : `<p class="ft-muted ft-wait">${icon("info", { size: 14 })}<span>${t(byFolder ? "ft.connect.waitLink" : "ft.connect.wait")}</span></p>${byFolder}`;
   // Where the uploads go: said right under them when the link box follows.
-  const where = on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${t("ft.where", { email: escapeHtml(email), folder })}</span></p>` : "";
+  const where = on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${cf ? t("ft.where.folder", { folder }) : t("ft.where", { email: escapeHtml(email), folder })}</span>${cf ? `<a href="${escapeHtml(folderURL(cf))}" target="_blank" rel="noopener">${t("cf.open")}</a>` : ""}</p>` : "";
   const byLink = linkHTML(c);
   return `
       <div class="ft-head">
         <b>${icon("play", { size: 15 })}${t("ft.title")}</b>
         ${files.length ? `<span class="ft-count">${t(files.length === 1 ? "ft.countOne" : "ft.count", { n: files.length, size: mb(total) })}</span>` : ""}
       </div>
-      ${pick ? `<p class="ft-lead">${t(lead)}</p>` : ""}
+      ${pick || cf ? `<p class="ft-lead">${t(lead)}</p>` : ""}
       ${pick}
       ${byLink ? where + byLink : ""}
       ${job?.items.some((x) => x.state !== "done") ? `<ul class="ft-list ft-jobs">${job.items.map((x, i) => (x.state === "done" ? "" : rowHTML(x, i))).join("")}</ul>${job.running ? `<p class="ft-muted ft-keep">${icon("info", { size: 13 })}<span>${t("ft.keepOpen")}</span></p>` : ""}` : ""}
@@ -403,6 +408,7 @@ function paint(contentId) {
   const typing = document.activeElement?.matches?.("[data-ft-url]") && box.contains(document.activeElement) ? document.activeElement.selectionStart : null;
   box.innerHTML = innerHTML(c);
   keepPicker(box);
+  wireFolder(box);
   const url = typing === null ? null : qs("[data-ft-url]", box);
   if (url && !url.disabled) { url.focus(); url.setSelectionRange(typing, typing); }
 }
@@ -431,6 +437,13 @@ function take(c, list) {
   if (files.length) addClips(c, files);
 }
 
+// The client's folder pasted or taken off: Wepeka's own Drive is what sends
+// into it, so that is looked at before the upload field shows.
+const wireFolder = (box) => wireClientFolder(box, () => {
+  const b = getBrand(getContent(box.dataset.ft)?.brandId);
+  (b && clientFolderOf(b) && isOwnBrand(b) && !driveInfo().checked ? ensureDrive() : Promise.resolve()).then(() => paint(box.dataset.ft));
+});
+
 const linkSeen = new Set(); // pieces whose linked folder this tab read already
 
 // One listener per box, on the box itself (its insides are redrawn).
@@ -439,9 +452,10 @@ export function wireFootage(root, getPiece) {
   if (!box || box.dataset.wired) return;
   box.dataset.wired = "1";
   keepPicker(box);
+  wireFolder(box);
   if (macFootage() && !outboxInfo().checked) ensureOutbox().then(() => paint(box.dataset.ft));
   const brand = getBrand(getPiece()?.brandId);
-  if (brand && ownDrive(brand) && isOwnBrand(brand) && !driveInfo().checked) ensureDrive().then(() => paint(box.dataset.ft));
+  if (brand && wepekaSends(brand) && isOwnBrand(brand) && !driveInfo().checked) ensureDrive().then(() => paint(box.dataset.ft));
   // Opened again: what was put in the linked folder since comes along.
   const piece = getPiece();
   if (piece?.footage?.link && canLink(piece) && !linkSeen.has(piece.id)) { linkSeen.add(piece.id); checkLink(piece.id, true); }

@@ -27,6 +27,7 @@ import { driveVideoURL, driveImageURL } from "../drive.js";
 import { listRecentMedia, thumbnailFromMedia, testConnection, igRef } from "../instagram.js";
 import { canUseInstagramApi, currentUid, isAdmin } from "../account.js";
 import { showsFootage, bankHTML, wireBank, footageCount } from "../footage-bank.js";
+import { clientFolderOf, clientFolderHTML, folderURL, wireClientFolder } from "../client-folder.js";
 import { matchesQuery } from "../search-text.js";
 import { isMine, myPartsOf, noteFor, usualOf } from "../tugas.js";
 import { myUid } from "../tugas-ui.js";
@@ -267,12 +268,15 @@ function openClientMenu(btn, brandId) {
   menu.innerHTML = `<div class="pq-client-pop">
       <b>${t("pq.client.head")}</b>
       <p>${t("pq.client.what")}</p>
-      <p class="pst-client-drive is-${line.tone}"><i></i>${line.text}</p>
+      ${clientFolderOf(brand) ? "" : `<p class="pst-client-drive is-${line.tone}"><i></i>${line.text}</p>`}
+      ${clientFolderHTML(brand)}
       <div class="pq-client-row">
         ${people.length ? `<button type="button" class="btn btn-primary btn-sm" data-client-copy>${icon("link", { size: 14 })}${t("post.client.copy")}</button>
         <a class="btn btn-secondary btn-sm" href="https://wa.me/?text=${encodeURIComponent(t("post.client.waText", { brand: brand?.name || "", url }))}" target="_blank" rel="noopener">${icon("chat", { size: 14 })}WhatsApp</a>` : ""}
         <button type="button" class="btn ${people.length ? "btn-ghost" : "btn-primary"} btn-sm" data-client-invite>${icon("users", { size: 14 })}${t(people.length ? "pq.client.more" : "post.client.invite")}</button>
       </div></div>`;
+  // Pasted: the button's dot and this menu both say so, from a fresh look.
+  wireClientFolder(menu, () => { if (menu.isConnected) { closeMenu(); document.getElementById("pq-client")?.click(); } });
   qs("[data-client-copy]", menu)?.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(url); } catch { /* the WhatsApp button has it too */ }
     toast(t("post.client.copied"));
@@ -322,6 +326,8 @@ function openEditorMenu(btn, brandId) {
 // connected yet — only the client connects it.
 function clientDriveHTML(brandId) {
   const brand = getBrand(brandId);
+  const cf = clientFolderOf(brand);
+  if (cf) return `<a class="pq-source" href="${escapeHtml(folderURL(cf))}" target="_blank" rel="noopener">${icon("folder", { size: 14 })}<span>${t("pq.cl.folder", { name: escapeHtml(cf.name || "") })}</span></a>`;
   if (clientDriveGap(brand) === "wait") return `<span class="pq-source">${icon("folder", { size: 14 })}<span>${t("pq.cl.driveTeamOff")}</span></span>`;
   if (brand?.clientDrive?.uid && !(isClientMember(brand) && brand.clientDrive.uid === currentUid())) {
     return `<span class="pq-source">${icon("folder", { size: 14 })}<span>${t("pq.cl.driveTeam", { email: escapeHtml(brand.clientDrive.email || "") })}</span></span>`;

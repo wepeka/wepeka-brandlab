@@ -156,7 +156,7 @@ test("who may link: Wepeka and its team, on every brand but Quatro's", async () 
   assert.equal(linkAllowed(null), false);
   // The screen and the server keep the same rule.
   const lines = (s) => s.split("\n").filter((l) => /^export const (NO_LINK_BRANDS|linkAllowed) /.test(l));
-  const [a, b] = await Promise.all(["../api/_footage.js", "../js/footage.js"].map((p) => readFile(new URL(p, import.meta.url), "utf8")));
+  const [a, b] = await Promise.all(["../api/_footage.js", "../js/client-folder.js"].map((p) => readFile(new URL(p, import.meta.url), "utf8")));
   assert.equal(lines(a).length, 2);
   assert.deepEqual(lines(a), lines(b));
   assert.throws(() => linkMember({ ownerId: "customer", members: {} }, "customer", isAdminUid), { code: "not-team" });

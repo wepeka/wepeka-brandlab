@@ -688,6 +688,12 @@ body.pq-review-open{ overflow:hidden; }
 .ft-link{ margin:14px 0 0; }
 .ft-link label{ display:block; font-size:14px; font-weight:800; }
 .ft-link p{ margin:3px 0 0; line-height:1.5; }
+.cf-box p{ margin-top:8px; }
+.pst-client .cf-box, .pq-client-pop .cf-box{ margin-top:0; }
+.pq-client-pop .cf-box .btn{ width:auto; justify-content:center; }
+.pq-client-pop .cf-box .btn-primary, .pq-client-pop .cf-box .btn-primary:hover{ background: var(--brand-tint); color: var(--brand-tint-text); font-weight:700; }
+a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
+.ft-where a{ flex:none; margin-left:auto; color: var(--text); font-weight:800; text-underline-offset:3px; }
 .ft-link-form{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .ft-link-form .input{ flex:1 1 240px; min-width:0; }
 .ft-link-form .btn{ flex:none; }

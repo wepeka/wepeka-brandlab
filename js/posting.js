@@ -32,6 +32,7 @@ import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileU
 import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
 import { ensureCodes, videoCode, codedPiece, trialFields, nextTrialLetter, brandCodePrefix } from "./video-codes.js";
 import { outboxFile } from "./outbox.js";
+import { clientFolderOf, clientFolderHTML, folderURL, linkAllowed, wireClientFolder } from "./client-folder.js";
 import { syncFootageToMac, macName, wantsMac, wishMac, freshLook } from "./footage-mac.js";
 import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey, editorViewKey } from "./review-share.js";
 import { flushPendingWrites } from "./firebase.js";
@@ -189,7 +190,9 @@ export const isClientOnly = (x) => isClientView(x) && !canEditBrand(brandOfC(x))
 // with their own token (js/drive.js); anyone else on the team (an editor, a
 // second Klien) with a short-lived key from the server (api/review view-key).
 // null = their own Drive.
-const ownsClientDrive = (b) => isClientMember(b) && (!b.clientDrive?.uid || b.clientDrive.uid === currentUid());
+// In a folder the client gave by link (js/client-folder.js) the cuts are
+// Wepeka's files: always with a key, also for the client.
+const ownsClientDrive = (b) => !clientFolderOf(b) && isClientMember(b) && (!b.clientDrive?.uid || b.clientDrive.uid === currentUid());
 const VIEW_KEYS = new Map(); // brandId (or brandId|editor) → { get, drop }
 function keyFrom(id, ask) {
   if (!VIEW_KEYS.has(id)) {
@@ -1577,7 +1580,7 @@ function paintClient(root, c, ui, repaint) {
     ${v && !gap ? `<section class="pst-block pst-more">
       ${versionsHTML(p, v, null, { add: false })}
       <div class="pst-cl-dl">${clientDownloadHTML(v)}</div>
-      ${clientDriveKey(c) ? `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.cl.whereTeam")}</b> Wepeka Brandlab › ${escapeHtml(getBrand(c.brandId)?.name || "")}</span></p>` : `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.cl.where")}</b> Wepeka Brandlab › ${escapeHtml(getBrand(c.brandId)?.name || "")}</span><a href="https://drive.google.com/file/d/${escapeHtml(v.drive.id)}/view" target="_blank" rel="noopener">${t("post.drive.open")}</a></p>`}
+      ${clientFolderOf(getBrand(c.brandId)) ? `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.cl.whereFolder")}</b> ${escapeHtml(clientFolderOf(getBrand(c.brandId)).name || "")}</span><a href="${escapeHtml(folderURL(clientFolderOf(getBrand(c.brandId))))}" target="_blank" rel="noopener">${t("cf.open")}</a></p>` : clientDriveKey(c) ? `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.cl.whereTeam")}</b> Wepeka Brandlab › ${escapeHtml(getBrand(c.brandId)?.name || "")}</span></p>` : `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.cl.where")}</b> Wepeka Brandlab › ${escapeHtml(getBrand(c.brandId)?.name || "")}</span><a href="https://drive.google.com/file/d/${escapeHtml(v.drive.id)}/view" target="_blank" rel="noopener">${t("post.drive.open")}</a></p>`}
     </section>` : ""}
     </div>
     </div>`;
@@ -2392,9 +2395,11 @@ export const clientsOf = (brand) => Object.entries(brand?.members || {}).filter(
 export function clientDriveLine(brand) {
   const people = clientsOf(brand);
   if (!people.length) return { tone: "off", text: t("post.client.noClient") };
+  const cf = clientFolderOf(brand);
+  if (cf) return { tone: "on", text: t("post.client.folder", { name: escapeHtml(cf.name || "") }) };
   const cd = brand.clientDrive;
   const who = cd?.uid && people.find((x) => x.uid === cd.uid);
-  if (!who) return { tone: "wait", text: t("post.client.noDrive", { name: escapeHtml(people.map((x) => x.name || x.email).join(", ")) }) };
+  if (!who) return { tone: "wait", text: t(linkAllowed(brand) && teamOn(brand) ? "post.client.noDriveLink" : "post.client.noDrive", { name: escapeHtml(people.map((x) => x.name || x.email).join(", ")) }) };
   return { tone: "on", text: t("post.client.drive", { name: escapeHtml(who.name || who.email || ""), email: escapeHtml(cd.email || "") }) };
 }
 // The client's way in: the brand's Antrean Video in Brandlab.
@@ -2417,7 +2422,11 @@ function clientHTML(c, p, v, key) {
   // Wepeka's team and the brand's editor send drafts too, as Wepeka's
   // account does: nobody has to approve first (owner, 2026-12-07).
   const teamOk = teamOn(c) || deskOn(c) || v.status === "approved";
-  const canSend = (local || fromDrive) && teamOk && drive.tone === "on" && !["scheduled", "published"].includes(key);
+  // Into a folder by link only Wepeka's account and its team send (the key is
+  // to Wepeka's own Drive, api/review upload).
+  const cf = clientFolderOf(brand);
+  const mayFolder = !cf || teamOn(c);
+  const canSend = (local || fromDrive) && teamOk && mayFolder && drive.tone === "on" && !["scheduled", "published"].includes(key);
   let line;
   if (!cl || !sent) line = t("post.client.intro");
   else if (cl.status === "waiting") line = t("post.client.waiting", { label: escapeHtml(versionLabel(sent)), when: escapeHtml(timeLabel(cl.sentAt)) });
@@ -2429,13 +2438,15 @@ function clientHTML(c, p, v, key) {
     <section class="pst-block pst-client ${tone}">
       <div class="pst-client-head"><span class="pst-client-ic">${icon("users", { size: 15 })}</span><b>${t("post.client.title")}</b>${cl ? `<span class="pst-badge" style="--pst:${cl.status === "approved" ? STATE_COLOR.ready : cl.status === "revision" ? STATE_COLOR.revision : STATE_COLOR.client}">${t(`post.client.st.${cl.status}`)}</span>` : ""}</div>
       <p class="pst-client-line">${line}</p>
-      <p class="pst-client-drive is-${drive.tone}"><i></i>${drive.text}</p>
+      ${cf && teamOn(c) ? "" : `<p class="pst-client-drive is-${drive.tone}"><i></i>${drive.text}</p>`}
+      ${teamOn(c) ? clientFolderHTML(brand) : ""}
       ${sending ? `<div class="pst-progress" role="status"><div class="pst-progress-row">${icon("upload", { size: 14 })}<span>${t("post.client.sending")}</span><b id="pst-client-pct">${Math.round(sending.pct * 100)}%</b></div><div class="pst-progress-bar"><i id="pst-client-fill" style="width:${Math.round(sending.pct * 100)}%"></i></div></div>` : `
       <div class="pst-decide">
         ${resend ? `<button type="button" class="cl-cta pst-cta" id="pst-client-send"><span>${t(sent ? "post.client.sendThis" : "post.client.send", { label: escapeHtml(versionLabel(v)) })}</span><span class="cl-cta-dot pst-dot-client">${icon("send", { size: 16 })}</span></button>` : ""}
         ${people.length ? `<button type="button" class="btn btn-secondary btn-sm" id="pst-client-copy">${icon("link", { size: 14 })}${t("post.client.copy")}</button>` : `<button type="button" class="btn btn-secondary btn-sm" id="pst-client-invite">${icon("users", { size: 14 })}${t("post.client.invite")}</button>`}
       </div>`}
       ${!local && !fromDrive && !cl && v.local ? `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.client.needFolder")}</p>` : ""}
+      ${!mayFolder ? `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.client.folderTeam")}</p>` : ""}
       ${!teamOk ? `<p class="pst-hint">${icon("lock", { size: 13 })}${t("post.client.needApproval")}</p>` : ""}
       ${people.length ? `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.client.rule")}</p>` : ""}
     </section>`;
@@ -2461,7 +2472,7 @@ export const notOnServer = (e) => e?.action === "upload" && e.status === 404 && 
 export function sendFailureKey(e) {
   if (e?.code === "unsaved") return "post.client.unsaved";
   if (notOnServer(e)) return "post.client.missing";
-  return { setup: "post.client.setup", "drive-off": "post.client.driveOff", "drive-full": "post.client.driveFull" }[e?.code] || (e?.status === 503 ? "post.client.setup" : "post.client.failed");
+  return { setup: "post.client.setup", "drive-off": "post.client.driveOff", "drive-full": "post.client.driveFull", "own-off": "cf.err.ownOff", "own-full": "cf.err.ownFull", "folder-off": "post.client.folderOff", "link-team": "post.client.folderTeam" }[e?.code] || (e?.status === 503 ? "post.client.setup" : "post.client.failed");
 }
 
 async function sendCut(contentId, versionId, repaint) {
@@ -2525,7 +2536,8 @@ async function sendCut(contentId, versionId, repaint) {
     toast(t("post.client.sent", { label: versionLabel(v) }));
   } catch (e) {
     console.warn("[posting] send to client failed", e);
-    const msg = sendFailureKey(e);
+    // In a folder by link the files are on Wepeka's storage: that one is full.
+    const msg = sendFailureKey(e?.code === "drive-full" && clientFolderOf(getBrand(c.brandId)) ? { code: "own-full" } : e);
     toast(t(msg), "error");
   } finally {
     SENDING.delete(contentId);
@@ -3095,6 +3107,7 @@ function wire(root, contentId, ui, repaint) {
     toast(t("post.ig.linkSaved"));
     repaint();
   });
+  wireClientFolder(root, repaint);
   qs("#pst-client-send", root)?.addEventListener("click", () => sendCut(contentId, ui.vid, repaint));
   qs("#pst-client-copy", root)?.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(clientQueueURL(c.brandId)); } catch { /* shown below */ }

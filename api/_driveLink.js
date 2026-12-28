@@ -58,13 +58,22 @@ async function get(path, { token, rk, fetchImpl }) {
 }
 
 const DRIVE_ALL = "supportsAllDrives=true";
-// The folder's name and every file in it, folders inside included. All of it
-// or an error: a half-read folder would look like clips taken out of it.
-export async function readFolder({ id, rk = "" }, { token, fetchImpl = fetch }) {
-  const opts = { token, rk: rk ? `${id}/${rk}` : "", fetchImpl };
-  const top = await get(`/files/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed&${DRIVE_ALL}`, opts);
+const optsFor = ({ id, rk = "" }, { token, fetchImpl = fetch }) => ({ token, rk: rk ? `${id}/${rk}` : "", fetchImpl });
+// The folder itself: that anyone with the link can open it, and its name.
+// `shared`: it's in a company's shared drive, not in someone's own.
+export async function openFolder(folder, via) {
+  const top = await get(`/files/${encodeURIComponent(folder.id)}?fields=id,name,mimeType,trashed,driveId&${DRIVE_ALL}`, optsFor(folder, via));
   if (top.trashed) throw fail(404, "link-private");
   if (top.mimeType !== FOLDER) throw fail(400, "link-file");
+  return { name: String(top.name || ""), shared: !!top.driveId };
+}
+
+// The folder's name and every file in it, folders inside included. All of it
+// or an error: a half-read folder would look like clips taken out of it.
+export async function readFolder(folder, via) {
+  const { id } = folder;
+  const opts = optsFor(folder, via);
+  const { name } = await openFolder(folder, via);
   const files = [];
   let level = [id];
   let seen = 1;
@@ -92,5 +101,5 @@ export async function readFolder({ id, rk = "" }, { token, fetchImpl = fetch }) 
     if (files.length > MAX_FILES || seen > MAX_FOLDERS) throw fail(400, "link-many");
     level = next;
   }
-  return { name: String(top.name || ""), files };
+  return { name, files };
 }

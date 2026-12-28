@@ -5,7 +5,8 @@
 // from the client's Drive; /api/review/footage-{start|add|remove} — the crew (Klien or
 // editor) sends the shoot's raw clips, footage-key — Wepeka's Mac copies
 // them, footage-{link|unlink} — or they come from a Drive folder by its link
-// (api/_driveLink.js). The cuts and the clips live in the client's own Google Drive (the
+// (api/_driveLink.js); /api/review/client-{link|unlink} — the client gave a
+// folder link instead of connecting their Drive (api/_clientFolder.js). The cuts and the clips live in the client's own Google Drive (the
 // clips of a brand with no client: in Wepeka's own). See
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
@@ -14,8 +15,9 @@ import { checkUploads, driveNames, finalName, applySend, applyDecision, applyCle
 import { isReadOnlyAccount } from "../_aiQuota.js";
 import { driveConfigured, refreshAccess, robotAccess } from "../_drive.js";
 import { pieceFolder, ownFootageFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
-import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove, linkMember, applyFootageLink, applyFootageUnlink } from "../_footage.js";
-import { folderFromLink, readFolder } from "../_driveLink.js";
+import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove, linkMember, linkAllowed, hasClient, applyFootageLink, applyFootageUnlink } from "../_footage.js";
+import { folderFromLink, openFolder, readFolder } from "../_driveLink.js";
+import { clientFolderOf, tryFolder, linkedPieceFolder } from "../_clientFolder.js";
 
 async function readDoc(db, path) {
   const snap = await db.doc(path).get();
@@ -57,6 +59,40 @@ async function personDrive(db, uid) {
   }
 }
 
+// Wepeka's own key, for the folder a client gave by its link. Its own words
+// when that Drive isn't connected: it isn't the client's to fix.
+async function folderKey(db, brand) {
+  try {
+    return await personDrive(db, brand.ownerId);
+  } catch (e) {
+    throw e.code === "drive-off" ? fail(409, "own-off") : e;
+  }
+}
+// The key to where a brand's cuts are: the client's folder by link, or the
+// Drive they connected. For the server itself; `upload` says who may hold it.
+const cutsKey = (db, brand) => (clientFolderOf(brand, isAdminUid) ? folderKey(db, brand) : driveAccess(db, brand));
+
+// The folder a client gave by its link, set on the brand by Wepeka or its team.
+async function forClientFolder(action, req, db, uid) {
+  const b = req.body || {};
+  const brand = await readDoc(db, `brands/${String(b.brandId || "")}`);
+  if (!brand) throw fail(404, "brand");
+  ownFootageDrive(brand, uid, isAdminUid);
+  if (action === "client-unlink") {
+    await db.doc(`brands/${brand.id}`).update({ clientFolder: null });
+    return { ok: true };
+  }
+  if (!linkAllowed(brand)) throw fail(403, "link-off");
+  if (!hasClient(brand)) throw fail(409, "no-client");
+  if (clientDriveOf(brand)) throw fail(409, "drive-on");
+  const folder = folderFromLink(b.url);
+  const { name, shared } = await openFolder(folder, { token: (await robotAccess()).accessToken });
+  if (shared) throw fail(400, "link-company");
+  await tryFolder((await folderKey(db, brand)).accessToken, folder);
+  await db.doc(`brands/${brand.id}`).update({ clientFolder: { id: folder.id, ...(folder.rk ? { rk: folder.rk } : {}), name: name.slice(0, 120), by: uid, at: Date.now() } });
+  return { ok: true, folder: folder.id, name };
+}
+
 // One piece, read and rewritten in a transaction.
 async function changePiece(db, id, fn) {
   const ref = db.collection("content").doc(id);
@@ -76,9 +112,9 @@ async function tidy(db, brand, out) {
     const bucket = await adminBucket();
     await Promise.all(out.removePaths.map((p) => bucket.file(p).delete({ ignoreNotFound: true }).catch((e) => console.warn("[review] delete", p, e.message))));
   }
-  if (!(out.removeDrive?.length || out.finalize) || !clientDriveOf(brand)) return;
+  if (!(out.removeDrive?.length || out.finalize) || !(clientDriveOf(brand) || clientFolderOf(brand, isAdminUid))) return;
   try {
-    const { accessToken } = await driveAccess(db, brand);
+    const { accessToken } = await cutsKey(db, brand);
     if (out.removeDrive?.length) {
       const left = await deleteFiles(accessToken, out.removeDrive);
       if (left.length) console.warn("[review] drive files not deleted", left.length);
@@ -127,6 +163,9 @@ async function forViewer(req, db, uid) {
   }
   if (uid !== brand.ownerId) clientOn(brand, uid, isAdminUid);
   else if (!isAdminUid(uid)) throw fail(403, "private");
+  // In a folder by link the cuts are Wepeka's files: that key stays here, and
+  // the client reads them as anyone with the link does.
+  if (clientFolderOf(brand, isAdminUid)) return robotAccess();
   const { accessToken, expiresIn } = await driveAccess(db, brand);
   return { accessToken, expiresIn };
 }
@@ -183,11 +222,25 @@ async function forFootage(action, req, db, uid) {
     const names = clipNames(b.files, taken);
     const code = String(b.code || "").slice(0, 16);
     const held = c.footage?.drive || "";
+    const linked = clientFolderOf(brand, isAdminUid);
+    if (linked) {
+      const own = ownFootageDrive(brand, uid, isAdminUid);
+      const { accessToken, expiresIn } = await folderKey(db, brand);
+      const pieceId = await linkedPieceFolder(accessToken, linked, { code, title: c.title, known: c.posting?.clientFolderIn === linked.id ? c.posting.clientFolder : "" });
+      const folderId = await ensureFolder(accessToken, { name: FOOTAGE_FOLDER, parent: pieceId, known: c.footage?.folderIn === linked.id ? c.footage.folderId : "" });
+      const patch = {};
+      if (pieceId !== c.posting?.clientFolder || c.posting.clientFolderIn !== linked.id) Object.assign(patch, clientFolderPatch(c, pieceId, linked.id));
+      if (folderId !== c.footage?.folderId || held !== own || c.footage.folderIn !== linked.id) Object.assign(patch, { "footage.folderId": folderId, "footage.drive": own, "footage.folderIn": linked.id });
+      if (Object.keys(patch).length) await db.doc(`content/${contentId}`).update(patch);
+      return { accessToken, expiresIn, folderId, names };
+    }
+    // Not in the folder a client once gave by link (it was taken off since).
+    const left = !!c.footage?.folderIn;
     const own = footageDriveFor(brand, uid, isAdminUid);
     if (own) {
       const { accessToken, expiresIn } = await personDrive(db, own);
-      const folderId = await ownFootageFolder(accessToken, { name: FOOTAGE_FOLDER, brandName: brand.name, code, title: c.title, known: held === own ? c.footage.folderId : "" });
-      if (folderId !== c.footage?.folderId || held !== own) await db.doc(`content/${contentId}`).update({ "footage.folderId": folderId, "footage.drive": own });
+      const folderId = await ownFootageFolder(accessToken, { name: FOOTAGE_FOLDER, brandName: brand.name, code, title: c.title, known: held === own && !left ? c.footage.folderId : "" });
+      if (folderId !== c.footage?.folderId || held !== own) await db.doc(`content/${contentId}`).update({ "footage.folderId": folderId, "footage.drive": own, ...(left ? { "footage.folderIn": "" } : {}) });
       return { accessToken, expiresIn, folderId, names };
     }
     const access = await driveAccess(db, brand);
@@ -201,6 +254,7 @@ async function forFootage(action, req, db, uid) {
     if (folders.folderId !== c.posting?.clientFolder) Object.assign(patch, clientFolderPatch(c, folders.folderId));
     if (folderId !== c.footage?.folderId) patch["footage.folderId"] = folderId;
     if (held) patch["footage.drive"] = "";
+    if (left) patch["footage.folderIn"] = "";
     if (Object.keys(patch).length) await db.doc(`content/${contentId}`).update(patch);
     return { accessToken: access.accessToken, expiresIn: access.expiresIn, folderId, names };
   }
@@ -250,8 +304,18 @@ async function forOwner(action, req, db, uid) {
     // owner's own Drive).
     const version = sendableCut(c, String(b.versionId || ""), { teamFirst: !desk });
     checkUploads(b.files);
-    const access = await driveAccess(db, brand);
     const code = String(b.code || "").slice(0, 16);
+    const linked = clientFolderOf(brand, isAdminUid);
+    if (linked) {
+      // The key goes to this browser: Wepeka's account and its team only,
+      // not the brand's editor (deskDriveOf has the same rule).
+      if (uid !== brand.ownerId && !timOn(brand, uid, isAdminUid)) throw fail(403, "link-team");
+      const { accessToken, expiresIn } = await folderKey(db, brand);
+      const folderId = await linkedPieceFolder(accessToken, linked, { code, title: c.title, known: c.posting?.clientFolderIn === linked.id ? c.posting.clientFolder : "" });
+      if (folderId !== c.posting?.clientFolder || c.posting.clientFolderIn !== linked.id) await db.doc(`content/${contentId}`).update(clientFolderPatch(c, folderId, linked.id));
+      return { accessToken, expiresIn, folderId, ...driveNames({ code, version, files: b.files }) };
+    }
+    const access = await driveAccess(db, brand);
     const cache = brand.clientDrive.folders || {};
     const folders = await pieceFolder(access.accessToken, { brandName: brand.name, code, title: c.title, cache: { ...cache, folderId: c.posting?.clientFolder } });
     if (folders.rootId !== cache.rootId || folders.brandFolderId !== cache.brandFolderId) {
@@ -262,7 +326,7 @@ async function forOwner(action, req, db, uid) {
   }
   if (action === "send") {
     sendableCut(c, String(b.versionId || ""), { teamFirst: !desk });
-    const { accessToken } = await driveAccess(db, brand);
+    const { accessToken } = await cutsKey(db, brand);
     const folderId = c.posting?.clientFolder;
     if (!folderId) throw fail(400, "missing");
     const ids = Array.isArray(b.drive) ? b.drive.map(String) : [];
@@ -296,6 +360,7 @@ export default async function handler(req, res) {
   try {
     if (action === "decide") return res.status(200).json(await forClient(req, db, user.uid));
     if (action === "view-key") return res.status(200).json(await forViewer(req, db, user.uid));
+    if (action === "client-link" || action === "client-unlink") return res.status(200).json(await forClientFolder(action, req, db, user.uid));
     if (action.startsWith("footage-")) return res.status(200).json(await forFootage(action, req, db, user.uid));
     // upload/send/clean/keep: the piece's owner (checked in forOwner).
     return res.status(200).json(await forOwner(action, req, db, user.uid));

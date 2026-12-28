@@ -41,15 +41,16 @@ export const driveName = (s, n = 90) => String(s ?? "").replace(/[\u0000-\u001f\
 
 // One folder: the one remembered (if the client didn't delete it), else the
 // one with that name under its parent, else a new one.
-export async function ensureFolder(token, { name, parent = "root", known = "" }, fetchImpl = fetch) {
+// `headers`: a very old shared folder wants its key along (api/_clientFolder.js).
+export async function ensureFolder(token, { name, parent = "root", known = "", headers = {} }, fetchImpl = fetch) {
   if (known && FILE_ID_RE.test(known)) {
     const f = await call(token, `/files/${encodeURIComponent(known)}?fields=id,trashed`, {}, fetchImpl);
     if (f && !f.trashed) return known;
   }
   const query = `mimeType='${FOLDER}' and name='${q(name)}' and trashed=false and '${q(parent)}' in parents`;
-  const found = await call(token, `/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1&spaces=drive`, {}, fetchImpl);
+  const found = await call(token, `/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1&spaces=drive`, { headers }, fetchImpl);
   if (found?.files?.[0]?.id) return found.files[0].id;
-  const made = await call(token, "/files?fields=id", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) }, fetchImpl);
+  const made = await call(token, "/files?fields=id", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) }, fetchImpl);
   if (!made?.id) throw new ClientDriveError(502, "google");
   return made.id;
 }

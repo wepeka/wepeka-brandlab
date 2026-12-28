@@ -159,9 +159,11 @@ export function applyClean(c) {
 // yet has no `posting`; a bare "posting.clientFolder" would make one holding
 // only the folder, with no versions or notes (2026-11-10: footage started on
 // QKC-30 and the owner's Create page stopped loading).
-export const clientFolderPatch = (c, folderId) => (c?.posting
-  ? { "posting.clientFolder": folderId }
-  : { posting: { versions: [], notes: [], clientFolder: folderId } });
+// `inside`: the client's folder by link it was made in (api/_clientFolder.js),
+// so another folder, or a connected Drive, later gets one of its own.
+export const clientFolderPatch = (c, folderId, inside = "") => (c?.posting
+  ? { "posting.clientFolder": folderId, ...(inside || c.posting.clientFolderIn ? { "posting.clientFolderIn": inside } : {}) }
+  : { posting: { versions: [], notes: [], clientFolder: folderId, ...(inside ? { clientFolderIn: inside } : {}) } });
 
 // The checks every owner action shares: the piece is the caller's own.
 export function ownPiece(c, uid) {
