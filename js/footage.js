@@ -18,6 +18,11 @@
 // syuting di brandlab, terus aku biar langsung upload di sana"): the same
 // box for Wepeka's account and its team, into Wepeka's own Google Drive
 // (Brandlab / <brand> / <code · title> / Footage).
+//
+// Or without connecting a Drive (owner, 2026-12-28: "aku lebih prefer lek isa
+// aku cuma kasih 1 folder link aja"): the link of a folder shared as "Anyone
+// with the link" — its clips join the piece's list (api/_driveLink.js) and
+// are watched and copied to the laptop like the uploaded ones.
 import { auth } from "./firebase.js";
 import { getBrand, getContent, brandRole, isClientMember, isOwnBrand } from "./store.js";
 import { isAdmin, currentUid } from "./account.js";
@@ -45,6 +50,10 @@ export function canSendFootage(c) {
   if (ownDrive(b)) return teamOn(b);
   return isAdmin(currentUid()) || isClientMember(b) || brandRole(b) === "editor";
 }
+
+// A folder by its link: on Wepeka's own brands only (api/_footage.js
+// linkMember). A client's shoot stays in the client's own Drive.
+const canLink = (c) => { const b = getBrand(c.brandId); return ownDrive(b) && canSendFootage(c); };
 
 // ---- the server ---------------------------------------------------------------
 async function review(action, body) {
@@ -199,6 +208,82 @@ function errorText(code) {
   }[code] || "ft.err.other");
 }
 
+// ---- a folder by its link ------------------------------------------------------
+// What this tab knows per piece: { value: the text typed, busy, error }.
+const LINKS = new Map();
+const linkState = (id) => { if (!LINKS.has(id)) LINKS.set(id, { value: "", busy: false, error: "" }); return LINKS.get(id); };
+const LINK_ERRORS = { "link-bad": "bad", "link-file": "file", "link-private": "private", "link-locked": "locked", "link-many": "many", "link-setup": "setup", "link-none": "none", "link-client": "client", google: "google" };
+const linkErrorText = (code) => t(LINK_ERRORS[code] ? `ft.link.err.${LINK_ERRORS[code]}` : code === "not-team" ? "ft.err.notTeam" : "ft.link.err.other");
+
+// The server wrote the piece; this browser hears it from Firestore a moment
+// later. Until then the box keeps saying it's busy, not the old state.
+async function heard(contentId, test) {
+  for (let i = 0; i < 40 && !test(getContent(contentId)?.footage?.link); i++) await sleep(150);
+}
+async function linkCall(contentId, fn) {
+  const st = linkState(contentId);
+  if (st.busy) return;
+  Object.assign(st, { busy: true, error: "" });
+  paint(contentId);
+  try {
+    await fn(st);
+  } catch (e) {
+    st.error = e.code || "network";
+  }
+  st.busy = false;
+  paint(contentId);
+}
+const pasteLink = (contentId) => linkCall(contentId, async (st) => {
+  const url = st.value.trim();
+  if (!url) throw fail("link-bad");
+  const r = await review("footage-link", { contentId, url });
+  await heard(contentId, (l) => l?.id === r.link);
+  st.value = "";
+  toast(t(r.count ? "ft.link.toast.on" : "ft.link.toast.empty", { n: r.count, name: r.name }));
+});
+// Read again: by hand it says what came of it; on opening the box, quietly.
+const checkLink = (contentId, quiet = false) => linkCall(contentId, async () => {
+  const r = await review("footage-link", { contentId });
+  if (!quiet || r.added) toast(t(r.added ? "ft.link.toast.new" : "ft.link.toast.same", { n: r.added }));
+});
+const dropLink = (contentId) => linkCall(contentId, async () => {
+  await review("footage-unlink", { contentId });
+  await heard(contentId, (l) => !l);
+});
+
+function linkHTML(c) {
+  const link = c.footage?.link;
+  const can = canLink(c);
+  if (!link && !can) return "";
+  const st = linkState(c.id);
+  const err = st.error ? `<p class="ft-link-err" role="alert">${icon("info", { size: 14 })}<span>${escapeHtml(linkErrorText(st.error))}</span></p>` : "";
+  if (link) {
+    const n = (c.footage.files || []).filter((f) => f.link).length;
+    return `
+      <div class="ft-link is-on">
+        <div class="ft-link-row">
+          <span class="ft-ico">${icon("folder", { size: 15 })}</span>
+          <span class="ft-name"><b>${escapeHtml(link.name || t("ft.link.folder"))}</b><small>${st.busy ? t("ft.link.busy") : t(n ? "ft.link.from" : "ft.link.fromEmpty", { n })}</small></span>
+          ${teamOn(getBrand(c.brandId)) ? `<span class="ft-link-acts">
+            ${can ? `<button type="button" class="btn btn-secondary btn-sm" data-ft-relink ${st.busy ? "disabled" : ""}>${icon("refresh", { size: 13 })}${t("ft.link.check")}</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-ft-unlink ${st.busy ? "disabled" : ""}>${t("ft.link.off")}</button>
+          </span>` : ""}
+        </div>
+        ${err || (can ? `<p class="ft-muted">${t("ft.link.follow")}</p>` : "")}
+      </div>`;
+  }
+  return `
+      <form class="ft-link" data-ft-linkform novalidate>
+        <label for="ft-link-url">${t("ft.link.title")}</label>
+        <p class="ft-muted">${t("ft.link.body")}</p>
+        <div class="ft-link-form">
+          <input class="input" id="ft-link-url" data-ft-url type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="drive.google.com/drive/folders/…" value="${escapeHtml(st.value)}" ${st.busy ? "disabled" : ""} />
+          <button type="submit" class="btn btn-secondary" ${st.busy ? "disabled" : ""}>${t(st.busy ? "ft.link.busy" : "ft.link.cta")}</button>
+        </div>
+        ${err}
+      </form>`;
+}
+
 // ---- on screen -----------------------------------------------------------------
 const mb = (n) => {
   const v = Number(n) || 0;
@@ -234,7 +319,7 @@ function macLineHTML(c) {
   // Only in Drive (or part of it on the Mac): copied when asked.
   const left = p ? p.left : (c.footage?.files || []).reduce((s, f) => s + (Number(f.size) || 0), 0);
   const some = p && p.done > 0;
-  const say = p?.error ? t("ft.mac.failed", { done: p.done, total: p.total }) : some ? t("ft.mac.part", { done: p.done, total: p.total }) : t((c.footage?.files || []).every((f) => f.drive) ? "ft.mac.driveOwn" : "ft.mac.drive");
+  const say = p?.error ? t("ft.mac.failed", { done: p.done, total: p.total }) : some ? t("ft.mac.part", { done: p.done, total: p.total }) : t((c.footage?.files || []).every((f) => f.drive || f.link) ? "ft.mac.driveOwn" : "ft.mac.drive");
   return `<div class="ft-mac ft-mac-ask">${icon("cloud", { size: 14 })}<span>${say}</span>
       <button type="button" class="btn btn-secondary btn-sm" data-ft-tomac>${icon("download", { size: 13 })}${t(some ? "ft.mac.copyRest" : "ft.mac.copy", { size: mb(left) })}</button>
     </div>`;
@@ -260,18 +345,22 @@ function innerHTML(c) {
         <input type="file" multiple accept="${ACCEPT}" data-ft-input hidden />
         ${icon("upload", { size: 20 })}
         <span><b>${t("ft.pick")}</b><small>${t("ft.pickHint")}</small></span>
-      </label>` : amClient || mine ? `
+      </label>` : c.footage?.link ? "" : amClient || mine ? `
       <div class="ft-connect">
         <p>${t("ft.connect.body")}</p>
         <button type="button" class="btn btn-primary btn-sm" data-ft-connect>${icon("link", { size: 14 })}${t("post.drive.cta")}</button>
       </div>` : `<p class="ft-muted ft-wait">${icon("info", { size: 14 })}<span>${t("ft.connect.wait")}</span></p>`;
+  // Where the uploads go: said right under them when the link box follows.
+  const where = on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${t("ft.where", { email: escapeHtml(email), folder })}</span></p>` : "";
+  const byLink = linkHTML(c);
   return `
       <div class="ft-head">
         <b>${icon("play", { size: 15 })}${t("ft.title")}</b>
         ${files.length ? `<span class="ft-count">${t(files.length === 1 ? "ft.countOne" : "ft.count", { n: files.length, size: mb(total) })}</span>` : ""}
       </div>
-      <p class="ft-lead">${t(lead)}</p>
+      ${pick ? `<p class="ft-lead">${t(lead)}</p>` : ""}
       ${pick}
+      ${byLink ? where + byLink : ""}
       ${job?.items.some((x) => x.state !== "done") ? `<ul class="ft-list ft-jobs">${job.items.map((x, i) => (x.state === "done" ? "" : rowHTML(x, i))).join("")}</ul>${job.running ? `<p class="ft-muted ft-keep">${icon("info", { size: 13 })}<span>${t("ft.keepOpen")}</span></p>` : ""}` : ""}
       ${files.length ? `
       <ul class="ft-list">
@@ -279,10 +368,10 @@ function innerHTML(c) {
         <li class="ft-row is-done">
           <span class="ft-ico">${icon(kindIcon(f.type, f.name), { size: 15 })}</span>
           <span class="ft-name"><b>${escapeHtml(f.name)}</b><small>${mb(f.size)} · ${escapeHtml(f.who || "")}${f.at ? ` · ${when(f.at)}` : ""}</small></span>
-          <span class="ft-state">${icon("check", { size: 14 })}<button type="button" class="icon-btn ft-del" data-ft-del="${escapeHtml(f.id)}" aria-label="${escapeHtml(t("ft.remove"))}" title="${escapeHtml(t("ft.remove"))}">${icon("trash", { size: 14 })}</button></span>
+          <span class="ft-state">${icon("check", { size: 14 })}${f.link ? "" : `<button type="button" class="icon-btn ft-del" data-ft-del="${escapeHtml(f.id)}" aria-label="${escapeHtml(t("ft.remove"))}" title="${escapeHtml(t("ft.remove"))}">${icon("trash", { size: 14 })}</button>`}</span>
         </li>`).join("")}
       </ul>` : ""}
-      ${on ? `<p class="ft-where">${icon("folder", { size: 13 })}<span>${t("ft.where", { email: escapeHtml(email), folder })}</span></p>` : ""}
+      ${byLink ? "" : where}
       ${files.length ? macLineHTML(c) : ""}`;
 }
 
@@ -308,8 +397,12 @@ function paint(contentId) {
   const box = document.querySelector(`[data-ft="${CSS.escape(contentId)}"]`);
   const c = getContent(contentId);
   if (!box || !c) return;
+  // A redraw while the link is being typed keeps the caret where it was.
+  const typing = document.activeElement?.matches?.("[data-ft-url]") && box.contains(document.activeElement) ? document.activeElement.selectionStart : null;
   box.innerHTML = innerHTML(c);
   keepPicker(box);
+  const url = typing === null ? null : qs("[data-ft-url]", box);
+  if (url && !url.disabled) { url.focus(); url.setSelectionRange(typing, typing); }
 }
 if (typeof window !== "undefined") onMacProgress((id) => paint(id));
 
@@ -336,6 +429,8 @@ function take(c, list) {
   if (files.length) addClips(c, files);
 }
 
+const linkSeen = new Set(); // pieces whose linked folder this tab read already
+
 // One listener per box, on the box itself (its insides are redrawn).
 export function wireFootage(root, getPiece) {
   const box = qs("[data-ft]", root);
@@ -345,6 +440,19 @@ export function wireFootage(root, getPiece) {
   if (macFootage() && !outboxInfo().checked) ensureOutbox().then(() => paint(box.dataset.ft));
   const brand = getBrand(getPiece()?.brandId);
   if (brand && ownDrive(brand) && isOwnBrand(brand) && !driveInfo().checked) ensureDrive().then(() => paint(box.dataset.ft));
+  // Opened again: what was put in the linked folder since comes along.
+  const piece = getPiece();
+  if (piece?.footage?.link && canLink(piece) && !linkSeen.has(piece.id)) { linkSeen.add(piece.id); checkLink(piece.id, true); }
+  box.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-ft-url]")) return;
+    linkState(box.dataset.ft).value = e.target.value;
+  });
+  box.addEventListener("submit", (e) => {
+    if (!e.target.matches("[data-ft-linkform]")) return;
+    e.preventDefault();
+    linkSeen.add(box.dataset.ft);
+    pasteLink(box.dataset.ft);
+  });
   box.addEventListener("dragover", (e) => {
     const drop = e.target.closest("[data-ft-drop]");
     if (!drop) return;
@@ -362,6 +470,14 @@ export function wireFootage(root, getPiece) {
   box.addEventListener("click", async (e) => {
     const c = getPiece();
     if (e.target.closest("[data-ft-connect]")) { connectOwnDrive(); return; }
+    if (e.target.closest("[data-ft-relink]")) { checkLink(c.id); return; }
+    if (e.target.closest("[data-ft-unlink]")) {
+      const n = (c.footage?.files || []).filter((f) => f.link).length;
+      // An empty folder has nothing to lose: no question.
+      const ok = !n || await confirmDialog({ title: t("ft.link.off.title"), message: t("ft.link.off.body", { n, name: escapeHtml(c.footage?.link?.name || "") }), confirmLabel: t("ft.link.off") });
+      if (ok) dropLink(c.id);
+      return;
+    }
     const toMac = e.target.closest("[data-ft-tomac]");
     if (toMac) {
       toMac.disabled = true;

@@ -4,16 +4,18 @@
 // approves the cut sent to them; view-key — the same people read the cuts
 // from the client's Drive; /api/review/footage-{start|add|remove} — the crew (Klien or
 // editor) sends the shoot's raw clips, footage-key — Wepeka's Mac copies
-// them. The cuts and the clips live in the client's own Google Drive (the
+// them, footage-{link|unlink} — or they come from a Drive folder by its link
+// (api/_driveLink.js). The cuts and the clips live in the client's own Google Drive (the
 // clips of a brand with no client: in Wepeka's own). See
 // api/_review.js, api/_footage.js and api/_clientDrive.js.
 import { adminDb, adminBucket, requireAuth } from "../_firebaseAdmin.js";
 import { isAdminUid } from "../_aiQuota.js";
 import { checkUploads, driveNames, finalName, applySend, applyDecision, applyClean, applyKeepFinal, ownPiece, clientOn, clientDriveOf, deskDriveOf, timOn, editorOn, clientFolderPatch, sendableCut, fail } from "../_review.js";
 import { isReadOnlyAccount } from "../_aiQuota.js";
-import { driveConfigured, refreshAccess } from "../_drive.js";
+import { driveConfigured, refreshAccess, robotAccess } from "../_drive.js";
 import { pieceFolder, ownFootageFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
-import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove } from "../_footage.js";
+import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove, linkMember, applyFootageLink, applyFootageUnlink } from "../_footage.js";
+import { folderFromLink, readFolder } from "../_driveLink.js";
 
 async function readDoc(db, path) {
   const snap = await db.doc(path).get();
@@ -146,10 +148,33 @@ async function forFootage(action, req, db, uid) {
     // Wepeka's Mac, its team, or the brand's editor's laptop: the one that edits it.
     const editor = brand.editor?.uid === uid && !!brand.members?.[uid] && !brand.members[uid].disabled && !brand.members[uid].seatPaused;
     if (!isAdminUid(brand.ownerId) || !(uid === brand.ownerId || timOn(brand, uid, isAdminUid) || editor)) throw fail(403, "private");
+    // { link: true }: clips in a folder shared by link (footage.files[].link),
+    // read the way they were listed: it opens what anyone with a link can.
+    if (b.link) return robotAccess();
     // { own: true }: clips kept in Wepeka's own Drive (footage.files[].drive).
     if (b.own) return { ...(await personDrive(db, ownFootageDrive(brand, uid, isAdminUid))), folderId: c.footage?.folderId || "" };
     const { accessToken, expiresIn } = await driveAccess(db, brand);
     return { accessToken, expiresIn, folderId: c.footage?.folderId || "" };
+  }
+  if (action === "footage-link") {
+    // A pasted link, or (none sent) the folder already on the piece, read again.
+    const m = linkMember(brand, uid, isAdminUid);
+    const again = !b.url;
+    const folder = again ? c.footage?.link : folderFromLink(b.url);
+    if (!folder?.id) throw fail(404, "link-none");
+    const { accessToken } = await robotAccess();
+    const { name, files } = await readFolder(folder, { token: accessToken });
+    const out = await changePiece(db, contentId, (cur) => {
+      // Unlinked, or another folder pasted, while this one was being read.
+      if (again && cur?.footage?.link?.id !== folder.id) throw fail(409, "link-none");
+      return applyFootageLink(cur, { folder: { id: folder.id, rk: folder.rk, name }, files, by: uid, who: m.name || m.email || "" });
+    });
+    return { ok: true, link: folder.id, name, count: out.count, added: out.added, skipped: out.skipped };
+  }
+  if (action === "footage-unlink") {
+    ownFootageDrive(brand, uid, isAdminUid); // Wepeka and its team, also once a Klien joined
+    await changePiece(db, contentId, applyFootageUnlink);
+    return { ok: true };
   }
   const member = footageMember(brand, uid, isAdminUid);
   const who = member.name || member.email || "";

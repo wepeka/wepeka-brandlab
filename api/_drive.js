@@ -115,6 +115,37 @@ export async function refreshAccess(sealed, { env = process.env, fetchImpl = fet
   return { accessToken: tok.access_token, expiresIn: tok.expires_in || 3600 };
 }
 
+// Brandlab's own Google identity: the service account the server already
+// signs in to Firebase with (api/_firebaseAdmin.js). It has no Drive of its
+// own and is no one's account, so it opens what anyone with the link can, and
+// nothing else — for a shoot's folder pasted by its link (api/_driveLink.js).
+// Read only. No new key to make or keep.
+const ROBOT_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+let robot = null; // { email, accessToken, exp }: good for an hour, reused until near its end
+export async function robotAccess({ env = process.env, fetchImpl = fetch, now = Date.now() } = {}) {
+  const email = String(env.FIREBASE_ADMIN_CLIENT_EMAIL || "").trim();
+  const privateKey = String(env.FIREBASE_ADMIN_PRIVATE_KEY || "").replace(/\\n/g, "\n");
+  if (!email || !privateKey) throw new DriveError(503, "link-setup");
+  if (robot?.email !== email || robot.exp < now + 10 * 60_000) {
+    const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const iat = Math.floor(now / 1000);
+    const claim = `${part({ alg: "RS256", typ: "JWT" })}.${part({ iss: email, scope: ROBOT_SCOPE, aud: "https://oauth2.googleapis.com/token", iat, exp: iat + 3600 })}`;
+    const sign = crypto.createSign("RSA-SHA256").update(claim).sign(privateKey, "base64url");
+    const res = await fetchImpl("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${claim}.${sign}` }).toString(),
+    });
+    const tok = await res.json().catch(() => ({}));
+    if (!res.ok || !tok.access_token) {
+      console.warn("[drive link] token", res.status, tok.error || "");
+      throw new DriveError(res.status >= 500 ? 502 : 503, res.status >= 500 ? "google" : "link-setup");
+    }
+    robot = { email, accessToken: tok.access_token, exp: now + (tok.expires_in || 3600) * 1000 };
+  }
+  return { accessToken: robot.accessToken, expiresIn: Math.floor((robot.exp - now) / 1000) };
+}
+
 // A client (owner, 2026-11-09: Quatro opens Brandlab itself) is a team
 // member invited as "Klien" on a brand of Wepeka's (memberships/{uid}
 // brands[id].klien). Their own Drive keeps the cuts sent to them, so the

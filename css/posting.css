@@ -684,6 +684,22 @@ body.pq-review-open{ overflow:hidden; }
 .ft-connect p{ flex:1 1 220px; margin:0; font-size:13px; line-height:1.45; }
 .ft-connect .btn{ gap:6px; }
 .ft-muted{ color: var(--text-muted); font-size:12.5px; }
+/* A Drive folder by its link, instead of uploading here. */
+.ft-link{ margin:14px 0 0; }
+.ft-link label{ display:block; font-size:14px; font-weight:800; }
+.ft-link p{ margin:3px 0 0; line-height:1.5; }
+.ft-link-form{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.ft-link-form .input{ flex:1 1 240px; min-width:0; }
+.ft-link-form .btn{ flex:none; }
+.ft-link-err{ display:flex; align-items:flex-start; gap:7px; font-size:12.5px; font-weight:700; color:#D9442B; }
+.ft-link .ft-link-err{ margin-top:8px; }
+.ft-link-err svg{ flex:none; margin-top:2px; }
+.ft-link.is-on{ padding:10px 12px 12px; border:1px solid var(--border); border-radius: var(--radius-md, 12px); }
+.ft-link-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; }
+.ft-link-row .ft-name{ flex:1 1 150px; }
+.ft-link-acts{ display:flex; gap:4px; }
+.ft-link-acts .btn{ gap:5px; }
+.ft-link.is-on p{ margin-top:8px; }
 .ft-wait, .ft-keep, .ft-where, .ft-mac{ display:flex; align-items:flex-start; gap:7px; margin:10px 0 0; font-size:12.5px; line-height:1.45; color: var(--text-muted); }
 .ft-wait svg, .ft-keep svg, .ft-where svg, .ft-mac svg{ flex:none; margin-top:2px; }
 .ft-where span, .ft-mac span{ min-width:0; overflow-wrap:anywhere; }

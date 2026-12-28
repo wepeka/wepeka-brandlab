@@ -201,8 +201,9 @@ export function bankHTML(brandId, ui, { whenLabel }) {
   const waiting = waitingForFootage(contents);
   const sum = footageTotals(pieces);
   const o = outboxInfo();
-  // Every clip in Wepeka's own Drive (a brand with no client): no "klien".
-  const own = pieces.length > 0 && pieces.every((c) => clipsOf(c).every((f) => f.drive)) ? "Own" : "";
+  // Every clip in Wepeka's own Drive, or a folder by link (a brand with no
+  // client): no "klien".
+  const own = pieces.length > 0 && pieces.every((c) => clipsOf(c).every((f) => f.drive || f.link)) ? "Own" : "";
   const mac = !macFootage() ? "" : o.connected
     ? `<span class="fb-sum-src">${icon("cloud", { size: 13 })}${t(`pq.ft.srcMac${own}`, { name: escapeHtml(o.name) })}</span>`
     : `<span class="fb-sum-src is-off">${icon("cloud", { size: 13 })}${t(`pq.ft.srcDrive${own}`)}</span>`;
@@ -460,7 +461,7 @@ function openClip(contentId, start) {
         own = true;
       } else if (teamOn(c)) {
         const load = qs("[data-load] span", el);
-        src = await footageDriveURL(c, f, (p) => { if (me === turn && load) load.textContent = t(f.drive ? "pq.ft.fromDriveOwn" : "pq.ft.fromDrive", { pct: Math.round(p * 100) }); });
+        src = await footageDriveURL(c, f, (p) => { if (me === turn && load) load.textContent = t(f.drive || f.link ? "pq.ft.fromDriveOwn" : "pq.ft.fromDrive", { pct: Math.round(p * 100) }); });
       }
     } catch (e) {
       console.warn("[footage] play", f.name, e.code || e.message);

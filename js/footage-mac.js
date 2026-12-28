@@ -56,21 +56,25 @@ async function review(action, body) {
 }
 
 // A key to the Drive a clip is in, per brand, for the hour it lasts: the
-// client's, or Wepeka's own (the clip says so: f.drive).
+// client's, or Wepeka's own (the clip says so: f.drive). A clip in a folder
+// shared by link (f.link): Brandlab's own, which opens what anyone can.
 const keys = new Map();
-const keyId = (c, f) => `${c.brandId}${f.drive ? "|own" : ""}`;
+const keyId = (c, f) => `${c.brandId}${f.link ? "|link" : f.drive ? "|own" : ""}`;
 async function keyFor(c, f) {
   const k = keys.get(keyId(c, f));
   if (k && k.exp > Date.now() + 5 * 60_000) return k.token;
-  const r = await review("footage-key", { contentId: c.id, ...(f.drive ? { own: true } : {}) });
+  const r = await review("footage-key", { contentId: c.id, ...(f.link ? { link: true } : f.drive ? { own: true } : {}) });
   keys.set(keyId(c, f), { token: r.accessToken, exp: Date.now() + (r.expiresIn || 3600) * 1000 });
   return r.accessToken;
 }
+const openClip = async (c, f) => fetch(`${API}/files/${encodeURIComponent(f.id)}?alt=media${f.link ? "&supportsAllDrives=true" : ""}`, { headers: { authorization: `Bearer ${await keyFor(c, f)}` } });
 
 async function copyClip(c, key, f, onPct) {
-  const res = await fetch(`${API}/files/${encodeURIComponent(f.id)}?alt=media`, { headers: { authorization: `Bearer ${await keyFor(c, f)}` } });
+  const res = await openClip(c, f);
   if (res.status === 401) keys.delete(keyId(c, f));
-  if (res.status === 404) return "gone"; // deleted from their Drive meanwhile
+  // Deleted from their Drive meanwhile. In a folder by link it may also be
+  // that the folder isn't shared any more: said, not passed over.
+  if (res.status === 404 && !f.link) return "gone";
   if (!res.ok || !res.body) throw Object.assign(new Error("drive"), { code: "drive", status: res.status });
   const total = Number(res.headers.get("content-length")) || f.size || 0;
   const out = await outboxClipWriter(key, macName(f.name));
@@ -98,10 +102,10 @@ async function copyClip(c, key, f, onPct) {
 const played = new Map();
 export async function footageDriveURL(c, f, onPct) {
   if (played.has(f.id)) return played.get(f.id);
-  let res = await fetch(`${API}/files/${encodeURIComponent(f.id)}?alt=media`, { headers: { authorization: `Bearer ${await keyFor(c, f)}` } });
+  let res = await openClip(c, f);
   if (res.status === 401) {
     keys.delete(keyId(c, f));
-    res = await fetch(`${API}/files/${encodeURIComponent(f.id)}?alt=media`, { headers: { authorization: `Bearer ${await keyFor(c, f)}` } });
+    res = await openClip(c, f);
   }
   if (!res.ok) throw Object.assign(new Error("drive"), { code: res.status === 404 ? "gone" : "drive", status: res.status });
   const total = Number(res.headers.get("content-length")) || f.size || 0;

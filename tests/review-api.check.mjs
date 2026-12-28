@@ -61,8 +61,17 @@ const json = (status, body) => ({ status, ok: status < 300, headers: new Map(), 
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   if (u.host === "oauth2.googleapis.com") {
+    // Brandlab's own identity (a signed claim), not someone's connected Drive.
+    if (String(init.body).includes("jwt-bearer")) return json(200, { access_token: "robot", expires_in: 3600 });
     if (revoked) return json(400, { error: "invalid_grant" });
     return json(200, { access_token: "tok", expires_in: 3600 });
+  }
+  // Brandlab's own identity: public files only.
+  if (init.headers?.authorization === "Bearer robot") {
+    const one = u.pathname.match(/\/files\/([^/]+)$/);
+    if (one) { const f = drive.get(one[1]); return f?.public ? json(200, f) : json(404, {}); }
+    const parent = u.searchParams.get("q").match(/^'([^']*)' in parents/)[1];
+    return json(200, { files: [...drive.values()].filter((f) => f.parents?.includes(parent)) });
   }
   if (init.headers?.authorization !== "Bearer tok") return json(401, {});
   const m = u.pathname.match(/\/drive\/v3\/files\/([^/]+)$/);
@@ -272,6 +281,50 @@ test("footage on a brand without a client: Wepeka's own Drive, for Wepeka and it
   assert.deepEqual([c.footage.drive || "", c.footage.files.map((f) => f.drive || "")], ["", [ADMIN, ""]]);
   assert.equal((await call(review, "footage-remove", ADMIN, { contentId: "p1", id: a })).status, 200);
   assert.ok(!drive.has(a) && drive.has(d));
+});
+
+// A folder by its link (owner, 2026-12-28): no Drive connected at all.
+test("footage from a Drive folder link: read, read again, copied, let go — with Brandlab's own Google identity", async () => {
+  docs.set("brands/lk", { ownerId: ADMIN, name: "Wepeka Daily", members: { nave: { role: "editor", tim: true, name: "Nave" }, dodi: { role: "editor", name: "Dodi" } }, memberIds: ["nave", "dodi"] });
+  docs.set("content/l1", { ownerId: ADMIN, brandId: "lk", title: "Vlog", status: "production" });
+  const had = docs.get(`driveConnections/${ADMIN}`);
+  docs.delete(`driveConnections/${ADMIN}`);
+  const FID = "1PublicFolder0001", url = `https://drive.google.com/drive/folders/${FID}?usp=sharing`;
+  const link = (uid, body = { url }) => call(review, "footage-link", uid, { contentId: "l1", ...body });
+  assert.deepEqual([(await link(ADMIN)).status, (await link(ADMIN)).error], [503, "link-setup"], "the server has no identity set");
+  Object.assign(process.env, { FIREBASE_ADMIN_CLIENT_EMAIL: "robot@x.test", FIREBASE_ADMIN_PRIVATE_KEY: crypto.generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } }).privateKey });
+  drive.set(FID, { id: FID, name: "Syuting vlog", mimeType: "application/vnd.google-apps.folder", parents: [] });
+  assert.equal((await link(ADMIN)).error, "link-private", "not shared by link");
+  drive.get(FID).public = true;
+  const a = browserUpload(FID, "IMG_1.MOV"), b = browserUpload(FID, "IMG_2.MOV");
+  assert.equal((await link("dodi")).error, "not-team");
+  assert.equal((await call(review, "footage-link", ADMIN, { contentId: "c2", url })).error, "link-client", "a client's brand");
+  assert.equal((await link(ADMIN, {})).error, "link-none", "nothing to read again yet");
+  const on = await link("nave");
+  assert.deepEqual([on.status, on.link, on.name, on.count], [200, FID, "Syuting vlog", 2]);
+  assert.deepEqual(docs.get("content/l1").footage.files.map((f) => [f.id, f.link, f.who]), [[a, true, "Nave"], [b, true, "Nave"]]);
+
+  // Read again: one more in, one out; nothing changed writes nothing.
+  drive.delete(a);
+  const c = browserUpload(FID, "IMG_3.MOV");
+  assert.equal((await link(ADMIN, {})).added, 1);
+  assert.deepEqual(docs.get("content/l1").footage.files.map((f) => f.id), [b, c]);
+  const at = docs.get("content/l1").updatedAt;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await link(ADMIN, {})).added, 0);
+  assert.equal(docs.get("content/l1").updatedAt, at);
+
+  // Copying: Brandlab's own identity, not anyone's Drive. Not for a plain editor.
+  const key = await call(review, "footage-key", "nave", { contentId: "l1", link: true });
+  assert.equal(key.accessToken, "robot");
+  assert.equal((await call(review, "footage-key", "dodi", { contentId: "l1", link: true })).error, "private");
+
+  // Never deleted from here; letting go leaves the folder alone.
+  assert.equal((await call(review, "footage-remove", ADMIN, { contentId: "l1", id: b })).error, "linked");
+  assert.equal((await call(review, "footage-unlink", "dodi", { contentId: "l1" })).error, "not-team");
+  assert.equal((await call(review, "footage-unlink", ADMIN, { contentId: "l1" })).status, 200);
+  assert.deepEqual([docs.get("content/l1").footage.files, docs.get("content/l1").footage.link, drive.has(b)], [[], undefined, true]);
+  if (had) docs.set(`driveConnections/${ADMIN}`, had);
 });
 
 test("access taken away in Google: the brand forgets the client's Drive", async () => {
