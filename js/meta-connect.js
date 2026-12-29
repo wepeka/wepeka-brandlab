@@ -24,7 +24,7 @@ class MetaError extends Error {
     this.code = code;
   }
 }
-const KNOWN = ["not-configured", "not-allowed", "inactive", "too-soon", "not-connected", "reconnect"];
+const KNOWN = ["not-configured", "not-allowed", "inactive", "too-soon", "not-connected", "reconnect", "no-access"];
 export const metaErrorText = (e) => t(`meta.err.${KNOWN.includes(e?.code) ? e.code : "server"}`);
 
 async function call(action, body) {
@@ -100,9 +100,10 @@ export const canSyncMeta = (b) => !!b && (can(b, currentUid(), "publish", "publi
 // Leaves for Meta's dialog (or, reusing a Facebook login made for another
 // brand, goes straight to picking). Meta sends the person back to
 // /?meta=…&brand=…#/settings/meta (handleMetaReturn).
-export async function startMetaConnect(brandId, via = "facebook") {
+// fresh: straight to Meta, no offer to reuse an earlier login.
+export async function startMetaConnect(brandId, via = "facebook", { fresh = false } = {}) {
   try {
-    const r = await call("connect", { brandId, via, offerReuse: via === "facebook" });
+    const r = await call("connect", { brandId, via, offerReuse: via === "facebook" && !fresh });
     const reuse = r.reusable?.[0];
     if (reuse) {
       const ok = await confirmDialog({
@@ -369,7 +370,12 @@ export async function openMetaPicker(brandId) {
       setTimeout(() => syncMetaNow(brandId), 500);
     } catch (err) {
       btn.disabled = false;
-      toast(metaErrorText(err), "error");
+      if (err?.code !== "no-access") return toast(metaErrorText(err), "error");
+      // Nothing was saved: this login can't read the account any more.
+      const again = await confirmDialog({ title: t("meta.lost.title"), message: t("meta.lost.body"), confirmLabel: t("meta.reuseNo") });
+      if (!again) return;
+      closeOverlay(overlay);
+      startMetaConnect(brandId, a.via, { fresh: true });
     }
   });
 }

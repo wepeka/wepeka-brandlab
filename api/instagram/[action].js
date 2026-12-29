@@ -31,7 +31,8 @@
 // one redirect both logins come back to) and META_OPEN=1.
 //
 // Errors: { error: code } — 400 bad-request, 401 auth, 403 not-allowed/
-// inactive, 404 not-found/not-connected, 409 reconnect, 429 too-soon,
+// inactive, 404 not-found/not-connected, 409 reconnect/no-access (the login
+// can't read the picked account any more), 429 too-soon,
 // 502 meta, 503 not-configured.
 import crypto from "node:crypto";
 import { adminDb, requireAuth } from "../_firebaseAdmin.js";
@@ -42,7 +43,7 @@ import { can, memberPerms } from "../_permissions.js";
 import * as V from "../_metaVault.js";
 import * as IG from "../_instagram.js";
 import * as FB from "../_facebookLogin.js";
-import { igApi, pageApi, userTokenDead } from "../_metaConnection.js";
+import { igApi, lostAccounts, pageApi, userTokenDead } from "../_metaConnection.js";
 
 const idOk = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const graphIdOk = (v) => typeof v === "string" && /^(act_)?\d{3,40}$/.test(v);
@@ -195,7 +196,30 @@ async function reusableGrants(d, uid) {
   return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
     .filter((g) => g.via === "facebook" && g.status !== "reconnect" && !userTokenDead(g, now) && ((g.instagram || []).length || (g.pages || []).length));
 }
-const grantLabel = (g) => [...(g.instagram || []).map((x) => `@${x.username}`), ...(g.pages || []).filter((p) => !(g.instagram || []).some((x) => x.pageId === p.id)).map((p) => p.name)].filter(Boolean).slice(0, 4).join(", ");
+// The ones worth offering to this brand: { grantId, label } for each login
+// that can still read an account no other brand uses, named by those
+// accounts. A login that lost the brand's own account is left out — saving
+// it again looked fine and broke at the next sync (live 2026-12-18 and
+// 12-29) — so "Hubungkan lagi" goes to Meta instead.
+const MAX_CHECKS = 12;
+async function offerableGrants(d, brand, grants) {
+  if (!grants.length) return [];
+  const key = V.tokenKey(d.env);
+  const used = await usedByOthers(d, brand);
+  const own = (await read(d, `metaConnections/${brand.id}`))?.igUserId || "";
+  const rows = await Promise.all(grants.map(async (g) => {
+    const igs = g.instagram || [];
+    const free = [
+      ...igs.filter((x) => !used.instagram[x.id]).map((x) => ({ igUserId: x.id, name: x.username ? `@${x.username}` : "" })),
+      ...(g.pages || []).filter((p) => !used.pages[p.id] && !igs.some((x) => x.pageId === p.id)).map((p) => ({ pageId: p.id, name: p.name })),
+    ].sort((a, b) => (b.igUserId === own) - (a.igUserId === own)).slice(0, MAX_CHECKS);
+    const lost = await Promise.all(free.map(async (x) => (await lostAccounts(d, g, x, key)).length > 0));
+    if (own && free.some((x, i) => x.igUserId === own && lost[i])) return null;
+    const live = free.filter((x, i) => !lost[i]);
+    return live.length ? { grantId: g.id, label: live.map((x) => x.name).filter(Boolean).slice(0, 4).join(", ") } : null;
+  }));
+  return rows.filter(Boolean).slice(0, 3);
+}
 
 async function connect(d, uid, body) {
   const brand = await brandFor(d, uid, body.brandId);
@@ -216,7 +240,7 @@ async function connect(d, uid, body) {
   const url = via === "facebook"
     ? FB.dialogUrl({ appId: cfg.appId, configId: cfg.configId, redirectUri: cfg.redirectUri, state })
     : IG.authorizeUrl({ appId: cfg.appId, redirectUri: cfg.redirectUri, state });
-  const reusable = via === "facebook" && body.offerReuse ? (await reusableGrants(d, uid)).map((g) => ({ grantId: g.id, label: grantLabel(g) })).slice(0, 3) : [];
+  const reusable = via === "facebook" && body.offerReuse ? await offerableGrants(d, brand, await reusableGrants(d, uid)) : [];
   return { url, ...(reusable.length ? { reusable } : {}) };
 }
 
@@ -333,6 +357,8 @@ async function select(d, uid, body) {
   if (pick.igUserId && !(grant.instagram || []).some((x) => x.id === pick.igUserId)) fail("bad-request", 400);
   if (pick.pageId && !(grant.pages || []).some((x) => x.id === pick.pageId)) fail("bad-request", 400);
   if (pick.adAccountId && !(grant.adAccounts || []).some((x) => x.id === pick.adAccountId)) fail("bad-request", 400);
+  // Said now, while the person is here, instead of saved and broken tonight.
+  if ((await lostAccounts(d, grant, pick, V.tokenKey(d.env))).length) fail("no-access", 409);
   const pub = await applySelection(d, brand, uid, grant, pick);
   return { ok: true, ...pub };
 }

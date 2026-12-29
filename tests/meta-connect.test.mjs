@@ -72,7 +72,7 @@ function fakeDb(seed = {}) {
 
 // ---------- a fake Meta ----------
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-function fakeMeta({ tokenType = "system", media = [], insights = {}, dead = false, adCurrency = "IDR", ads = null, hiddenAssets = false, pageVideos = [] } = {}) {
+function fakeMeta({ tokenType = "system", media = [], insights = {}, dead = false, adCurrency = "IDR", ads = null, hiddenAssets = false, pageVideos = [], lost = [], lostError = { message: "Error validating access token", code: 190 } } = {}) {
   const calls = [];
   // A system user's /me/accounts hands out Page tokens too.
   const fbTokens = tokenType === "system" ? ["BISU", "PAGE1"] : ["FB-LONG", "PAGE1"];
@@ -129,6 +129,8 @@ function fakeMeta({ tokenType = "system", media = [], insights = {}, dead = fals
     if (q === "/me/accounts") return json({ data: [{ id: "5550001", name: "Kopi Pagi", access_token: "PAGE1", instagram_business_account: { id: IG_ID, username: "kopipagi" } }], paging: {} });
     if (q === "/me/assigned_instagram_accounts") return json({ data: [{ id: IG_ID2, username: "kopipagi.store" }], paging: {} });
     if (q === "/me/adaccounts") return json({ data: [{ id: "act_111", account_id: "111", name: "Iklan Kopi", currency: adCurrency, account_status: 1 }], paging: {} });
+    // Accounts a later login left unticked: still in the stored list, refused when read.
+    if (lost.some((id) => q === `/${id}` || q.startsWith(`/${id}/`))) return json({ error: lostError }, 400);
     assert.ok(fbTokens.includes(token), `facebook host with ${token} for ${q}`);
     if (q === "/5550001") return json({ name: "Kopi Pagi", followers_count: 800 });
     if (q === "/5550009") return json({ id: "5550009", name: "Kopi Pagi Store", access_token: "PAGE9", instagram_business_account: { id: "17841400000000099", username: "kopipagi.store2" } });
@@ -385,6 +387,49 @@ describe("Facebook Login for Business", () => {
     assert.deepEqual(g.brandIds.sort(), ["b1", "b2"]);
     assert.equal(db.get("brands/b2").instagram.username, "kopipagi.store");
     assert.equal(db.get("brands/b2").facebook.connected, false, "no Page picked");
+  });
+
+  test("a login that lost the brand's account isn't offered again: straight to Meta", async () => {
+    const db = seed();
+    await connectFb(db, fakeMeta());
+    const d = deps(db, fakeMeta({ lost: [IG_ID] }));
+    assert.deepEqual((await call(d, post("sync", { brandId: "b1" }))).body, { reconnect: true });
+    const r = await call(d, post("connect", { brandId: "b1", via: "facebook", offerReuse: true }));
+    assert.match(r.body.url, /dialog\/oauth/);
+    assert.equal(r.body.reusable, undefined);
+  });
+
+  test("a login is offered only for accounts it still reads and no other brand uses", async () => {
+    const db = seed({ "brands/b2": { ...BRAND, id: "b2", name: "Kopi Sore" } });
+    await connectFb(db, fakeMeta());
+    const offer = async (meta) => (await call(deps(db, meta), post("connect", { brandId: "b2", via: "facebook", offerReuse: true }))).body.reusable;
+    assert.deepEqual((await offer(fakeMeta())).map((x) => x.label), ["@kopipagi.store"], "b1's own account isn't in the offer");
+    assert.equal(await offer(fakeMeta({ lost: [IG_ID2] })), undefined, "nothing left for b2 in it");
+    assert.equal(await offer(fakeMeta({ dead: true })), undefined);
+    const limited = fakeMeta({ lost: [IG_ID2], lostError: { message: "Application request limit reached", code: 4 } });
+    assert.equal((await offer(limited)).length, 1, "a rate limit doesn't hide a good login");
+  });
+
+  test("saving an account the login can't read says so and changes nothing", async () => {
+    const db = seed();
+    await connectFb(db, fakeMeta());
+    await call(deps(db, fakeMeta({ lost: [IG_ID] })), post("sync", { brandId: "b1" }));
+    const before = [db.get("brands/b1"), db.get("metaConnections/b1")];
+    const pick = post("select", { brandId: "b1", igUserId: IG_ID, pageId: "5550001" });
+    for (const lostError of [{ message: "dead", code: 190 }, { message: "no permission", code: 10 }, { message: "(#200) no permission", code: 200 }, { message: "does not exist", code: 100, error_subcode: 33 }]) {
+      const r = await call(deps(db, fakeMeta({ lost: [IG_ID], lostError })), pick);
+      assert.deepEqual([r.statusCode, r.body.error], [409, "no-access"], lostError.message);
+    }
+    const page = await call(deps(db, fakeMeta({ lost: ["5550001"] })), pick);
+    assert.equal(page.body.error, "no-access", "the Page counts too");
+    assert.deepEqual([db.get("brands/b1"), db.get("metaConnections/b1")], before);
+    assert.equal(db.get("brands/b1").instagram.status, "reconnect", "still says to connect again");
+
+    const busy = await call(deps(db, fakeMeta({ lost: [IG_ID], lostError: { message: "try later", code: 2 } })), pick);
+    assert.equal(busy.statusCode, 200, "a hiccup at Meta doesn't block saving");
+    const ok = await call(deps(db, fakeMeta()), pick);
+    assert.equal(ok.statusCode, 200);
+    assert.equal(db.get("brands/b1").instagram.status, "ok");
   });
 
   test("denied, expired and empty logins go back to the app with a reason", async () => {

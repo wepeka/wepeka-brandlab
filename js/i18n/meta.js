@@ -16,7 +16,7 @@ export default {
   "meta.chooseTip": { en: "Ever run ads? Pick the Meta account so the ad numbers show too. You can switch to it any time.", id: "Pernah pasang iklan? Pilih akun Meta supaya angka iklannya ikut terlihat. Bisa pindah ke akun Meta kapan saja." },
   "meta.addFb": { en: "Connect Meta account", id: "Sambungkan ke akun Meta" },
   "meta.before.title": { en: "Before Meta's window opens", id: "Sebelum jendela Meta terbuka" },
-  "meta.before.body": { en: "In Meta's window, tick <b>all</b> the Instagram accounts, Facebook Pages and ad accounts you manage. Brandlab sorts them per brand afterwards — ticking fewer later would cut other brands off.", id: "Di jendela Meta nanti, centang <b>semua</b> akun Instagram, Halaman Facebook, dan akun iklan yang kamu urus. Brandlab yang memilah per brand setelahnya. Kalau nanti centangnya dikurangi, brand lain bisa putus." },
+  "meta.before.body": { en: "In Meta's window, tick <b>all</b> the Instagram accounts, Facebook Pages and ad accounts you manage. Brandlab sorts them per brand afterwards — ticking fewer later would cut other brands off.<br><br>Logged in before and Meta only shows a Continue button? Open its edit option first, so every account is ticked.", id: "Di jendela Meta nanti, centang <b>semua</b> akun Instagram, Halaman Facebook, dan akun iklan yang kamu urus. Brandlab yang memilah per brand setelahnya. Kalau nanti centangnya dikurangi, brand lain bisa putus.<br><br>Pernah login dan Meta cuma menampilkan tombol Lanjutkan? Buka dulu pilihan edit di jendela itu, supaya semua akunnya tercentang." },
   "meta.before.keep": { en: "Make sure {name} is ticked.", id: "Pastikan {name} ikut dicentang." },
   "meta.before.go": { en: "Continue to Meta", id: "Lanjut ke Meta" },
   // "Rincian dari Meta" on a post (js/views/content-list.js breakdownHTML).
@@ -65,6 +65,8 @@ export default {
   "meta.reuseBody": { en: "You already logged in to Meta for another brand ({label}). Pick from those accounts, or log in again if this brand's accounts are elsewhere.", id: "Kamu sudah login Meta untuk brand lain ({label}). Pilih dari akun itu, atau login lagi kalau akun brand ini ada di Meta yang lain." },
   "meta.reuseYes": { en: "Use this one", id: "Pakai yang ini" },
   "meta.reuseNo": { en: "Log in again", id: "Login Meta lagi" },
+  "meta.lost.title": { en: "Meta access to this account is gone", id: "Izin Meta untuk akun ini hilang" },
+  "meta.lost.body": { en: "Nothing was saved. It usually happens when the account wasn't ticked in a newer Meta login. Log in again and tick <b>all</b> the accounts you manage.", id: "Belum ada yang disimpan. Biasanya karena akun itu tidak ikut dicentang di login Meta yang lebih baru. Login lagi, lalu centang <b>semua</b> akun yang kamu urus." },
   "meta.pick.title": { en: "Pick the accounts for {brand}", id: "Pilih akun untuk {brand}" },
   "meta.pick.igFor": { en: "Which Instagram is {brand}'s?", id: "Instagram mana punya {brand}?" },
   "meta.pick.ig": { en: "Instagram account", id: "Akun Instagram" },
@@ -98,6 +100,7 @@ export default {
   "meta.err.too-soon": { en: "Just synced. Try again in a few minutes.", id: "Baru saja disinkron. Coba lagi beberapa menit lagi." },
   "meta.err.not-connected": { en: "This brand isn't connected to Meta.", id: "Brand ini belum terhubung ke Meta." },
   "meta.err.reconnect": { en: "The link to Meta broke. Connect again in Settings → Meta accounts.", id: "Sambungan ke Meta putus. Hubungkan lagi di Pengaturan → Akun Meta." },
+  "meta.err.no-access": { en: "This Meta login can't open that account any more. Log in to Meta again.", id: "Login Meta ini sudah tidak bisa membuka akun itu. Login Meta lagi." },
   "meta.err.server": { en: "Something went wrong. Try again.", id: "Ada yang gagal. Coba lagi." },
   // The progress panel (js/fetch-panel.js) on "Sinkron sekarang".
   "fetch.title.ig": { en: "Pulling Instagram data", id: "Menarik data Instagram" },
