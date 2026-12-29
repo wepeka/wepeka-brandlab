@@ -178,7 +178,7 @@ export default {
   // Before Google's page opens, and after coming back without a Drive. The
   // button names are Google's own ("Lanjutkan" / "Batal").
   "post.drive.guide.title": { en: "Before Google's page opens", id: "Sebelum halaman Google terbuka" },
-  "post.drive.guide.lead": { en: "Google's page will say <b>wepeka.com</b>. That's right: Brandlab is made by Wepeka.", id: "Di halaman Google nanti tertulis <b>wepeka.com</b>. Itu benar, karena Brandlab dibuat oleh Wepeka." },
+  "post.drive.guide.lead": { en: "Google's page will say <b>Wepeka Brandlab</b>. That's the Brandlab you're using now.", id: "Di halaman Google nanti tertulis <b>Wepeka Brandlab</b>. Itu Brandlab yang sedang kamu pakai ini." },
   "post.drive.guide.1": { en: "Pick the Google account that will keep the videos.", id: "Pilih akun Google yang mau dipakai menyimpan video." },
   "post.drive.guide.2": { en: "Press <b>Continue</b>, not Cancel.", id: "Tekan <b>Lanjutkan</b>, jangan Batal." },
   "post.drive.guide.3": { en: "If there's a box for Google Drive, tick it first, then press <b>Continue</b>.", id: "Kalau ada kotak izin Google Drive, centang dulu, baru tekan <b>Lanjutkan</b>." },
@@ -186,7 +186,7 @@ export default {
   "post.drive.guide.go": { en: "Continue to Google", id: "Lanjut ke Google" },
   "post.drive.notYet": { en: "Drive isn't connected yet", id: "Drive belum terhubung" },
   "post.drive.again": { en: "Try again", id: "Coba lagi" },
-  "post.drive.ret.cancelled": { en: "Permission wasn't given on Google's page. Maybe Cancel was pressed because it says <b>wepeka.com</b>. That name is right: Brandlab is made by Wepeka.", id: "Izinnya belum diberikan di halaman Google. Mungkin tertekan Batal karena di sana tertulis <b>wepeka.com</b>. Nama itu benar, karena Brandlab dibuat oleh Wepeka." },
+  "post.drive.ret.cancelled": { en: "Permission wasn't given on Google's page. Maybe <b>Cancel</b> was pressed. Try again and press <b>Continue</b>.", id: "Izinnya belum diberikan di halaman Google. Mungkin tertekan <b>Batal</b>. Coba lagi, lalu tekan <b>Lanjutkan</b>." },
   "post.drive.ret.scope": { en: "The box for Google Drive wasn't ticked, so Brandlab can't keep videos there yet.", id: "Kotak izin Google Drive belum dicentang, jadi Brandlab belum bisa menyimpan video di sana." },
   "post.drive.ret.expired": { en: "Google's page was open for too long. Please start again.", id: "Halaman Google terbuka terlalu lama. Ulangi dari awal, ya." },
   "post.drive.ret.failed": { en: "Google didn't finish connecting. Please try again.", id: "Google belum menyelesaikan sambungannya. Coba sekali lagi." },

@@ -32,7 +32,7 @@ export const UPDATES = [
     id: "2026-12-29-hubungkan-drive",
     kind: "fix",
     title: "Menghubungkan Google Drive sekarang ada petunjuknya",
-    body: "Di halaman izin Google tertulis **wepeka.com**, bukan Brandlab. Itu benar, karena Brandlab dibuat oleh Wepeka. Tapi kalau yang tertekan **Batal**, Drive tidak terhubung, dan sebelumnya Brandlab tidak memberi tahu kenapa.\n\n- Sebelum halaman Google terbuka, ada petunjuk singkat tombol mana yang ditekan\n- Kalau belum berhasil, Brandlab bilang alasannya dan ada tombol **Coba lagi**\n- Berlaku untuk pemilik brand dan untuk klien yang kamu undang",
+    body: "Kalau di halaman izin Google yang tertekan **Batal**, Drive tidak terhubung, dan sebelumnya Brandlab tidak memberi tahu kenapa.\n\n- Halaman Google sekarang menulis **Wepeka Brandlab**, bukan lagi wepeka.com\n- Sebelum halaman Google terbuka, ada petunjuk singkat tombol mana yang ditekan\n- Kalau belum berhasil, Brandlab bilang alasannya dan ada tombol **Coba lagi**\n- Berlaku untuk pemilik brand dan untuk klien yang kamu undang",
     steps: [
       "Buka **Create**, lalu **Antrean Video**, dan tekan **Hubungkan Google Drive**. Klien yang kamu undang menekan tombol yang sama di akunnya sendiri.",
       "Baca petunjuknya, lalu tekan **Lanjut ke Google**.",
