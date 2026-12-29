@@ -8,8 +8,8 @@
 // Syuting, Edit) and what the video waits for after (Perlu dicek, Dicek
 // klien, Perlu revisi, Siap upload, Terjadwal, Sudah tayang). A piece sits in
 // exactly one chip and says the same word on its cover (slotOf).
-// Each status is a picture and a colour before it's a word (js/status-art.js),
-// so it reads from across the room. On the page itself only what people use
+// A status is a word and a colour; its picture (js/status-art.js) shows only
+// once it's picked. On the page itself only what people use
 // all the time: search, "Mulai review", "Konten baru" and the statuses
 // (owner, 2026-12-30: "banyak banget tombol, aku pusing"). The rest (feed,
 // footage, numbers, dates, series, list view, folder, client…) sits in one
@@ -123,7 +123,7 @@ function rowHTML(x, ui) {
       <button type="button" class="fd-row-open" data-open="${escapeHtml(c.id)}">
         <span class="fd-row-img" ${hasCut(c) ? `data-thumb="${escapeHtml(c.id)}"` : ""} >${icon(TYPE_ICON[typeOf(c)] || "play", { size: 18 })}</span>
         <span class="fd-row-name"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small>${escapeHtml([c.platform, c.format].filter(Boolean).join(" · "))}</small></span>
-        <span class="fd-row-state"><span style="--pst:${hue}"><i class="fd-sign">${statusArt(sign)}</i>${escapeHtml(ed ? ed.label : slotLabel(x, ui.client))}</span>${notesHTML(c)}${twinHTML(x)}</span>
+        <span class="fd-row-state"><span style="--pst:${hue}"><i class="${ui.status === "all" ? "fd-dot" : "fd-sign"}">${ui.status === "all" ? "" : statusArt(sign)}</i>${escapeHtml(ed ? ed.label : slotLabel(x, ui.client))}</span>${notesHTML(c)}${twinHTML(x)}</span>
         ${whenHTML(x)}
       </button>
       ${code ? `<button type="button" class="fd-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
@@ -140,7 +140,7 @@ function piecesHTML(list, ui) {
   const shown = list.slice(0, ui.more), left = list.length - shown.length;
   const more = left > 0 ? `<button type="button" class="btn btn-secondary fd-more" data-more>${t("fd.more", { n: Math.min(left, PAGE) })}</button>` : "";
   if (ui.view === "list") return `<ul class="fd-rows">${shown.map((x) => rowHTML(x, ui)).join("")}</ul>${more}`;
-  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client) })).join("")}</div>${more}`;
+  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client), art: ui.status !== "all" })).join("")}</div>${more}`;
 }
 
 // The one menu: what to open, what to filter by, and the brand's tools.
@@ -245,7 +245,7 @@ export function render(root, { brandId }) {
     // A client whose Drive isn't connected can't watch anything yet: that
     // one button stays on the page.
     const drive = client ? clientDriveHTML(brandId) : "";
-    const sign = (key, label, n, hot) => `<button type="button" class="fd-st ${ui.status === key ? "is-on" : ""} ${hot ? "is-hot" : ""} ${n ? "" : "is-zero"}" data-status="${key}" aria-pressed="${ui.status === key}" ${key === "all" ? "" : `style="--pst:${statusHue(key)}"`}><span class="fd-st-pic">${statusArt(key)}<b>${n}</b></span><span class="fd-st-name">${escapeHtml(label)}</span></button>`;
+    const sign = (key, label, n, hot) => `<button type="button" class="fd-st ${ui.status === key ? "is-on" : ""} ${hot ? "is-hot" : ""} ${n ? "" : "is-zero"}" data-status="${key}" aria-pressed="${ui.status === key}" ${key === "all" ? "" : `style="--pst:${statusHue(key)}"`}>${ui.status === key ? statusArt(key) : ""}<span>${escapeHtml(label)}</span><b>${n}</b></button>`;
     // Only what is on: each one goes away with a tap.
     const on = (attr, label) => `<button type="button" class="fd-on" ${attr} aria-label="${escapeHtml(t("fd.off", { name: label }))}">${escapeHtml(label)}${icon("x", { size: 13 })}</button>`;
     const active = ui.tab !== "list" ? "" : [
@@ -270,7 +270,7 @@ export function render(root, { brandId }) {
         ${ui.tab === "list" ? "" : `<div class="fd-back"><button type="button" class="btn btn-secondary" data-tab="list">${icon("chevronLeft", { size: 15 })}${t("fd.all")}</button><h2>${t(`fd.tab.${ui.tab}`)}</h2></div>`}
         ${active ? `<div class="fd-ons">${active}</div>` : ""}
         ${ui.tab === "stats" ? statsHTML(every.map((x) => x.c)) : ui.tab === "feed" ? feedHTML(brandId) : ui.tab === "footage" ? bankHTML(brandId, ui, { whenLabel })
-          : every.length ? `<div class="fd-sts ${ui.status === "all" ? "" : "has-on"}" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${sign("all", t("pq.f.all"), items.filter(inAll).length)}${chips.map(({ key, n }) => sign(key, slotName(key, client), n, items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
+          : every.length ? `<div class="fd-sts" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${sign("all", t("pq.f.all"), items.filter(inAll).length)}${chips.map(({ key, n }) => sign(key, slotName(key, client), n, items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
             : `<div class="cw-empty"><span class="cw-empty-art">${createArtSVG("creator")}</span><h2>${t("cr.empty.title")}</h2><p>${t("cr.empty.body")}</p>${readOnly ? "" : `<button type="button" class="cl-cta" id="new-content-empty"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}</div>`}
       </div>`;
     if (typing !== null) {

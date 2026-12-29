@@ -147,13 +147,13 @@ test("Finder: a customer's own brand gets the gallery with codes and Drive, with
     assert.doesNotMatch(html, /data-status="(review|client|revision)"/, "working alone: nobody else checks the video");
     assert.deepEqual(tabsOf(b.id), ["list", "feed", "stats"], "no footage bank");
     // Working alone: the new cut is the one to post, nothing waits for a review.
-    assert.match(html, /data-status="ready"[^>]*>[^]*?<b>1<\/b><\/span><span class="fd-st-name">Siap upload</);
+    assert.match(html, /data-status="ready"[^>]*><span>Siap upload<\/span><b>1<\/b>/);
     assert.doesNotMatch(html, /Mulai review/);
     // Once a teammate works on the brand, the cut waits for a look.
     store.updateBrand(b.id, { memberIds: ["u-editor"], members: { "u-editor": { role: "editor", name: "Dodi" } } });
     render(root, { brandId: b.id })?.();
     assert.match(root.innerHTML, /Mulai review \(1\)/);
-    assert.match(root.innerHTML, /class="fd-st +is-hot +" data-status="review"[^>]*>[^]*?<b>1<\/b><\/span><span class="fd-st-name">Perlu dicek</);
+    assert.match(root.innerHTML, /class="fd-st +is-hot +" data-status="review"[^>]*><span>Perlu dicek<\/span><b>1<\/b>/);
   } finally {
     auth.currentUser = was;
   }
@@ -311,6 +311,23 @@ test("Creator: every status has its own picture and its own colour", async () =>
   all.forEach((k) => assert.match(statusArt(k), /^<svg /, k));
   assert.equal(new Set(all.map(statusArt)).size, all.length);
   assert.equal(new Set(all.map((k) => statusHue(k).toLowerCase())).size, all.length);
+  // Words everywhere; the picture only for the status that is picked (owner,
+  // the same day: "bentuknya teks, tapi ketika kamu klik … muncul icon").
+  const store = await import("../js/store.js");
+  const { render } = await import("../js/views/content-finder.js");
+  await store.initStore("u-status-words");
+  const b = store.createBrand({ name: "Kopi Pagi" });
+  store.createContent(b.id, { title: "Satu", status: "draft" });
+  store.createContent(b.id, { title: "Dua", status: "idea" });
+  const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
+  await comeBackWith({});
+  render(root, { brandId: b.id })?.();
+  assert.doesNotMatch(root.innerHTML, /st-art/, "Semua: no pictures at all");
+  assert.match(root.innerHTML, /fd-g-word"><b>Script</);
+  await comeBackWith({ status: "script" });
+  render(root, { brandId: b.id })?.();
+  assert.equal((root.innerHTML.match(/<button[^>]*data-status="[a-z]+"[^>]*><svg class="st-art"/g) || []).length, 1, "one status picked, one picture in the row");
+  assert.match(root.innerHTML, /fd-g-word"><svg class="st-art"[^]*?<b>Script</);
   // Refused by Instagram: a warning, not the clock of its Terjadwal.
   assert.equal(signOf({ c: {}, state: "failed", slot: "scheduled" }).sign, "failed");
   assert.match(statusArt("failed"), /^<svg /);

@@ -2,8 +2,9 @@
 // the room without the word (owner, 2026-12-30: "ada gambarnya kayak icon …
 // jadi secara visual aja dari jauh kita udah tahu itu apa"). Same language as
 // the pictures in Create (js/create-art.js): solid shapes in two tones of the
-// status' own colour, `i-main` light and `i-ink` deep. One drawing serves the
-// chip, the row and the whole card. The colours: js/stage-colors.js for the
+// status' own colour, `i-main` light and `i-ink` deep. It shows only for
+// the status that was picked: a wall of pictures made people dizzy (owner, the
+// same day: "bentuknya teks, tapi ketika kamu klik … bakal muncul icon"). The colours: js/stage-colors.js for the
 // stages before a video, js/posting.js STATE_COLOR for what a video waits for.
 const PAGE = '<rect class="i-main" x="16" y="8" width="76" height="104" rx="13"/>';
 const DRAW = {
@@ -36,7 +37,5 @@ const DRAW = {
   // Instagram refused it.
   failed: `<path class="i-main" d="M50 12Q60 -2 70 12L114 92Q120 108 104 108H16Q0 108 6 92Z"/><rect class="i-ink" x="53" y="36" width="14" height="38" rx="7"/><circle class="i-ink" cx="60" cy="90" r="8"/>`,
 };
-// "Semua": one square of each kind.
-const ALL = `<rect fill="#FFC83D" x="8" y="8" width="46" height="46" rx="12"/><rect fill="#FF7AC6" x="66" y="8" width="46" height="46" rx="12"/><rect fill="#36D27F" x="8" y="66" width="46" height="46" rx="12"/><rect fill="#3B9BFF" x="66" y="66" width="46" height="46" rx="12"/>`;
-export const statusArt = (key) => { const d = key === "all" ? ALL : DRAW[key]; return d ? `<svg class="st-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${d}</svg>` : ""; };
+export const statusArt = (key) => { const d = DRAW[key]; return d ? `<svg class="st-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${d}</svg>` : ""; };
 export const STATUS_KEYS = Object.keys(DRAW);

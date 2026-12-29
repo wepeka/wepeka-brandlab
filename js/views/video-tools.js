@@ -63,7 +63,7 @@ export function signOf({ c, state, slot }) {
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "" }) {
+export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "", art = false }) {
   const type = typeOf(c);
   const code = videoCode(c);
   const empty = state === "none";
@@ -93,15 +93,16 @@ export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, l
   const dl = dlV && canDownloadCut(c, dlV) ? ownDownloadLabel(c, dlV) : "";
   const notes = !empty ? openNoteCount(c) : 0;
   const booked = ["ready", "scheduled"].includes(slot) && c.scheduleDate && !c.posting?.time;
-  // The status is a colour and a picture first, a word second: the whole tile
-  // while there's no cover, a band under the cover once there is one.
+  // The status is a colour and a word: over the whole tile while there's no
+  // cover, on a band under it once there is one. `art`: its picture too, once
+  // that status is the one picked.
   return `<article class="pq-g fd-g ${sub ? "is-trial" : ""} ${empty ? "is-sheet" : ""} ${empty && ft ? "has-ft" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${hue}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}, ${word}`.trim())}">
-        <span class="pq-g-img" ${empty ? "" : `data-thumb="${escapeHtml(c.id)}"`}>${statusArt(sign)}</span>
+        <span class="pq-g-img" ${empty ? "" : `data-thumb="${escapeHtml(c.id)}"`}><span class="fd-g-word">${art ? statusArt(sign) : ""}<b>${escapeHtml(word)}</b></span></span>
         ${ft ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${empty ? `${escapeHtml(t("pq.ft.ready"))} · ` : ""}${escapeHtml(ftLabel)}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
         ${slot === "published" && !empty ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : ""}
-        <span class="fd-g-band">${empty || slot === "published" ? "" : statusArt(sign)}<span>${escapeHtml(word)}</span></span>
+        <span class="fd-g-band">${art && slot !== "published" ? statusArt(sign) : ""}<span>${escapeHtml(word)}</span></span>
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
       ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 17 })}</button>` : ""}

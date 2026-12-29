@@ -1021,8 +1021,8 @@ a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
 }
 
 /* ---- Creator: every piece on one page (js/views/content-finder.js) ---------
-   Search, one menu, two actions, the statuses as pictures, the gallery
-   (2026-12-30: fewer buttons, and a status you can tell from across the room). */
+   Search, one menu, two actions, the statuses as words, the gallery
+   (2026-12-30: fewer buttons; a status picture only for the one picked). */
 /* A status picture: two tones of its own colour (js/status-art.js). */
 .st-art{ display:block; width:100%; height:100%; overflow:visible; }
 .st-art .i-main{ fill: color-mix(in srgb, var(--pst) 14%, #fff); }
@@ -1063,23 +1063,17 @@ a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
 .fd-on{ display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 10px 0 14px; border:0; border-radius:999px; background: var(--text); color: var(--bg); font:inherit; font-size:13px; font-weight:800; cursor:pointer; }
 .fd-on:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
-/* The statuses: like app icons, picture first, how many on its corner. */
-.fd-sts{ display:flex; gap:4px; margin:0 -17px; }
-.fd-st{ flex:0 1 92px; display:flex; flex-direction:column; align-items:center; gap:8px; min-width:64px; padding:6px 0 4px; border:0; background:none; color: var(--text-muted); font:inherit; cursor:pointer; }
-.fd-st-pic{ position:relative; display:grid; place-items:center; width:58px; height:58px; padding:11px; border-radius:18px; background: var(--pst, var(--surface-2)); transition: transform .2s var(--ease-spring, ease), box-shadow .15s ease; }
-.fd-st[data-status="all"] .fd-st-pic{ box-shadow: inset 0 0 0 1px var(--border); padding:15px; }
-.fd-st-pic b{ position:absolute; top:-7px; right:-9px; min-width:25px; padding:2px 6px; border-radius:999px; background: var(--bg-raised); color: var(--text); font-size:12.5px; line-height:1.45; text-align:center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--bg); }
-.fd-st.is-hot .fd-st-pic b{ background:#E3262E; color:#fff; }
-.fd-st-name{ font-size:12.5px; font-weight:800; line-height:1.25; text-align:center; text-wrap:balance; }
-.fd-st.is-zero:not(.is-on) .fd-st-pic{ opacity:.42; }
-.fd-st:hover .fd-st-pic{ transform: translateY(-2px); }
-.fd-st:hover, .fd-st.is-on{ color: var(--text); }
-.fd-sts.has-on .fd-st:not(.is-on) .fd-st-pic{ opacity:.42; }
-.fd-sts.has-on .fd-st:not(.is-on):hover .fd-st-pic{ opacity:1; }
-.fd-sts.has-on .fd-st.is-on .fd-st-pic{ box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
-.fd-sts.has-on .fd-st.is-on .fd-st-pic b{ top:-11px; right:-13px; }
-.fd-st:focus-visible{ outline:none; }
-.fd-st:focus-visible .fd-st-pic{ box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+/* The statuses: words. The picked one fills with its colour and shows its picture. */
+.fd-sts{ display:flex; flex-wrap:wrap; gap:4px; margin:0 -12px; }
+.fd-st{ flex:none; display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:0 12px; border:0; border-radius:13px; background:none; color: var(--text-muted); font:inherit; font-size:14.5px; font-weight:800; white-space:nowrap; cursor:pointer; }
+.fd-st b{ font-size:13px; font-weight:700; opacity:.72; font-variant-numeric: tabular-nums; }
+.fd-st:hover{ color: var(--text); background: var(--surface-2); }
+.fd-st.is-zero:not(.is-on){ color: var(--text-faint); }
+.fd-st.is-hot:not(.is-on) b{ min-width:22px; padding:1px 6px; border-radius:999px; background:#E3262E; color:#fff; font-size:12.5px; font-weight:800; text-align:center; opacity:1; }
+.fd-st.is-on, .fd-st.is-on:hover{ background: var(--pst, var(--text)); color: color-mix(in srgb, var(--pst) 18%, #0d0b09); }
+.fd-st[data-status="all"].is-on, .fd-st[data-status="all"].is-on:hover{ background: var(--text); color: var(--bg); }
+.fd-st .st-art{ width:24px; height:24px; }
+.fd-st:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
 /* A tile: the whole of it in the status' colour while there's no cover, a band
    of it under the cover once there is. */
@@ -1087,15 +1081,16 @@ a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
 .fd-g .pq-g-media{ aspect-ratio:4/5; background: var(--pst); }
 .fd-g .pq-g-media::after{ display:none; }
 .fd-g .pq-g-img{ background: var(--pst); background-size:cover; background-position:center; inset:0 0 42px; }
-.fd-g .pq-g-img .st-art{ width:min(52%, 112px); height:auto; }
+.fd-g .pq-g-img:not(.has-img){ inset:0; }
+.fd-g-word{ display:flex; flex-direction:column; align-items:center; gap:14px; max-width:100%; padding:0 14px; color: color-mix(in srgb, var(--pst) 18%, #0d0b09); text-align:center; }
+.fd-g-word b{ font-family: var(--font-display); font-size:24px; font-weight:800; line-height:1.1; text-wrap:balance; }
+.fd-g-word .st-art{ width:76px; height:76px; }
 .fd-g-band{ position:absolute; inset:auto 0 0; z-index:1; display:flex; align-items:center; gap:8px; height:42px; padding:0 12px; background: var(--pst); color: color-mix(in srgb, var(--pst) 18%, #0d0b09); font-size:14px; font-weight:800; }
 .fd-g-band > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .fd-g-band .st-art{ flex:none; width:24px; height:24px; }
-/* The big picture is still there until a cover covers it: not twice. */
-.fd-g:not(:has(.pq-g-img.has-img)) .fd-g-band{ justify-content:center; }
-.fd-g:not(:has(.pq-g-img.has-img)) .fd-g-band .st-art{ display:none; }
+/* No cover to sit under: the word is already on the tile itself. */
+.fd-g:not(:has(.pq-g-img.has-img)) .fd-g-band > *{ display:none; }
 .fd-g.has-dl .fd-g-band{ padding:0 44px 0 12px; }
-.fd-g.has-dl:not(:has(.pq-g-img.has-img)) .fd-g-band{ padding:0 44px; }
 .fd-g .pq-g-dl{ top:calc(100cqw * 5 / 4 - 38px); right:5px; background:transparent; color: color-mix(in srgb, var(--pst) 18%, #0d0b09); backdrop-filter:none; }
 .fd-g .pq-g-dl:hover{ background: rgba(0,0,0,.16); transform:none; }
 .fd-g.is-late .pq-g-media{ box-shadow: 0 0 0 2px transparent; }
@@ -1129,6 +1124,7 @@ a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
 .fd-row.is-trial .fd-row-name{ padding-left:14px; }
 .fd-sign{ flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:9px; background: var(--pst); }
 .fd-sign .st-art{ width:19px; height:19px; }
+.fd-dot{ flex:none; width:10px; height:10px; border-radius:50%; background: var(--pst); }
 .fd-row-state{ display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; min-width:0; font-size:13px; font-weight:700; }
 .fd-row-state > span:first-child{ display:inline-flex; align-items:center; gap:7px; }
 .fd-when{ font-size:13px; font-weight:700; }
@@ -1155,15 +1151,15 @@ span.fd-row-dl{ cursor:default; }
   .fd-head .fd-new > span:first-child{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .fd-head .pq-search{ order:1; flex:1 1 130px; min-width:0; max-width:none; }
   .fd-head .fd-review{ order:2; flex:none; gap:8px; padding-left:14px; font-size:13.5px; white-space:nowrap; }
-  .fd-sts{ gap:0; overflow-x:auto; margin:0 -16px; padding:10px 12px 2px; scrollbar-width:none; }
+  .fd-sts{ flex-wrap:nowrap; gap:2px; overflow-x:auto; margin:0 -16px; padding:0 8px; scrollbar-width:none; }
   .fd-sts::-webkit-scrollbar{ display:none; }
-  .fd-st{ flex:none; width:78px; }
-  .fd-st-pic{ width:54px; height:54px; }
+  .fd-st{ min-height:44px; padding:0 11px; }
+  .fd-g-word b{ font-size:21px; }
+  .fd-g-word .st-art{ width:60px; height:60px; }
   .fd .pq-gal{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 12px; }
   .fd-g-band{ gap:6px; padding:0 8px; font-size:13px; }
   .fd-g-band .st-art{ width:20px; height:20px; }
   .fd-g.has-dl .fd-g-band{ padding:0 34px 0 8px; }
-  .fd-g.has-dl:not(:has(.pq-g-img.has-img)) .fd-g-band{ padding:0 34px; }
   .fd-g .pq-g-dl{ right:1px; }
   .fd-g .pq-g-late::after{ content:""; }
   .fd-row{ grid-template-columns:minmax(0,1fr) auto; }
