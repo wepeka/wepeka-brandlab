@@ -105,7 +105,7 @@ export function isContentTalk(text) {
 // ready. The Konsultan holds it (js/production-status.js). A question or a
 // "cek/lihat …" only: "revisi caption ini biar pendek" is a request to write,
 // "tips syuting pakai HP" a question about the craft.
-const WORK = /\b(revisi|revisinya|direvisi|revision|revisions|syuting|shooting|shoot|agenda|antrean|antrian|siap (?:di)?upload|ready to (?:post|upload)|footage(?:nya)?|disetujui|persetujuan|approve|approved|approval|di-?approve|editan|di ?edit|tugas(?:ku|nya)?|to-?do|deadline|menunggu (?:klien|dicek|persetujuan))\b/i;
+const WORK = /\b(revisi|revisinya|direvisi|revision|revisions|syuting|shooting|shoot|agenda|antrean|antrian|siap (?:di)?upload|ready to (?:post|upload)|footage(?:nya)?|disetujui|persetujuan|approve|approved|approval|di-?approve|editan|di ?edit|setujui|setujuin|(?:di-?)?acc|(?:di)?kerjain|ngerjain|tugas(?:ku|nya)?|to-?do|deadline|telat|terlambat|overdue|(?:di|aku |perlu )bawa|alat(?:nya)? apa|kondisi (?:semua )?(?:konten|brand|kerjaan)|menunggu (?:klien|dicek|persetujuan))\b/i;
 const ASKS_STATUS = /\?|\b(apa|apa aja|mana|siapa|berapa|kapan|udah|sudah|belum|masih|ada|cek|liat|lihat|list|daftar|rangkum|status|agenda|what|which|who|any|show)\b/i;
 const ABOUT_CRAFT = /\b(ide|idea|ideas|inspirasi|tips|trik|cara(?:nya)?|(?:gimana|bagaimana)(?! (?:status|progres|kabar|revisi|persetujuan))|how|supaya|biar|angle|konsep)\b/i;
 // "tolong cek revisi video", "klien minta revisi konten apa aja": the verb

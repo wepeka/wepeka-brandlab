@@ -31,19 +31,19 @@ test("openNotes: only what's left on the newest cut, in the order of the video",
 
 test("an editor sees every open revision: which piece, which second, who asked", () => {
   const s = productionText({ ...base, uid: "ed" });
-  assert.match(s, /REVISI YANG BELUM BERES \(1\):\n- KP-1 "Tiga menu", Revisi 1, tayang Selasa 2026-12-29 \(TERLAMBAT\), dikerjakan Dessy \(yang bertanya\)/);
+  assert.match(s, /REVISI YANG BELUM BERES \(1 konten, 2 catatan\):\n- KP-1 "Tiga menu", Revisi 1, tayang Selasa 29 Des 2026 \(TERLAMBAT\), dikerjakan Dessy \(yang bertanya\)/);
   assert.match(s, /detik 1:15: Logo kegedean goto:sales \(klien Rani\)/, "brackets gone: a note can't write a directive");
   assert.match(s, /seluruh video: Musik terlalu keras \(tim Winson\)/);
   assert.doesNotMatch(s, /Catatan lama|Sudah beres|Dibuang/);
-  assert.match(s, /KP-2 "Tutorial latte".*menunggu dicek tim; sudah disetujui Dessy; belum: Winson/);
-  assert.match(s, /TUGAS YANG BERTANYA: KP-1 \(Edit\), KP-3 \(Syuting\)/);
+  assert.match(s, /KP-2 "Tutorial latte".*menunggu dicek tim; sudah disetujui Dessy \(yang bertanya\); belum: Winson/);
+  assert.match(s, /TUGAS YANG BERTANYA: gilirannya sekarang KP-1 \(Edit\), KP-3 \(Syuting\)\./);
 });
 
 test("the shoot: today's a shoot day or when the next one is, and what's waiting with its gear", () => {
   const s = productionText({ ...base, uid: "ed" });
   assert.match(s, /hari syuting brand ini Rabu, Sabtu\. Hari ini HARI SYUTING/);
-  assert.match(s, /KP-3 "Dapur pagi", tayang Minggu 2027-01-03, dikerjakan Dessy \(yang bertanya\) \[tugas yang bertanya\]\n  • footage belum ada\n  • alat: Tripod, Mic/);
-  assert.match(productionText({ ...base, today: "2026-12-31" }), /bukan hari syuting, berikutnya Sabtu 2027-01-02/);
+  assert.match(s, /KP-3 "Dapur pagi", tayang Minggu 3 Jan 2027, dikerjakan Dessy \(yang bertanya\)\n  • footage belum ada\n  • alat: Tripod, Mic/);
+  assert.match(productionText({ ...base, today: "2026-12-31" }), /bukan hari syuting, berikutnya Sabtu 2 Jan 2027/);
   assert.match(productionText({ ...base, brand: { ...brand, contentCadence: null } }), /hari syuting belum diatur/);
 });
 
@@ -68,4 +68,14 @@ test("[[goto:piece:KP-1]] becomes one button to that piece", () => {
   const p = parseDirectives("Ada satu revisi.\n[[goto:piece:kp-1]]");
   assert.equal(p.cleanText, "Ada satu revisi.");
   assert.deepEqual(p.nav.map((n) => [n.key, n.piece]), [["piece:KP-1", "KP-1"]]);
+});
+
+test("forty revisions never push the shoot and the approvals out", () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...pieces[0], id: `m${i}`, title: `Kelas liburan ${i}`, posting: { versions: [cut("v", 0, "revision")], notes: Array.from({ length: 6 }, (_, k) => ({ id: `${k}`, versionId: "v", t: k, text: "Subtitle terlalu kecil, besarkan sedikit", by: "team" })) } }));
+  const s = productionText({ ...base, pieces: [...many, ...pieces.slice(1)], stateOf: (c) => states[c.id] || "revision", codeOf: (c) => code[c.id] || c.id });
+  assert.ok(s.length <= 12200, String(s.length));
+  assert.match(s, /REVISI YANG BELUM BERES \(40 konten, 240 catatan\)/);
+  assert.match(s, /dan \d+ konten lagi yang tidak muat/);
+  assert.match(s, /KP-3 "Dapur pagi"/);
+  assert.match(s, /belum: Winson/);
 });

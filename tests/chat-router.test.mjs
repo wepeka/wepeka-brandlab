@@ -59,14 +59,14 @@ describe("isWorkQuestion (the work itself → Konsultan, js/production-status.js
   for (const q of [
     "revisi apa aja di konten mana aja", "agenda syuting apa aja hari ini", "hari ini ada syuting apa?", "hari ini syuting apa aja",
     "klien minta revisi konten apa aja?", "tolong cek revisi video yang belum beres", "siapa yang belum approve KP-12?", "apa yang siap upload minggu ini?",
-    "tugasku hari ini apa?", "gimana status revisi KP-3", "which videos still need approval?",
+    "tugasku hari ini apa?", "gimana status revisi KP-3", "yang harus aku kerjain duluan hari ini apa?", "video mana yang perlu aku setujui?", "alat apa aja yang harus aku bawa?", "konten apa yang telat?", "rangkum kondisi semua konten sekarang dong", "which videos still need approval?",
   ]) test(q, () => {
     assert.equal(isWorkQuestion(q), true);
     assert.equal(routeByRules(q), "consultant");
     assert.equal(movesToConsultant(q), true, "also in the middle of a talk");
     assert.equal(movesToCompanion(q), false, "'hari ini ada…' isn't news here");
   });
-  for (const q of ["bikinin script siap syuting dong", "tips syuting pakai HP apa aja?", "revisi caption ini biar lebih pendek", "ide konten syuting di toko apa aja", "gimana cara syuting yang bagus?", "capek banget syuting terus, belum kelar", "kenapa reach aku turun?"])
+  for (const q of ["bikinin script siap syuting dong", "tips syuting pakai HP apa aja?", "revisi caption ini biar lebih pendek", "ide konten syuting di toko apa aja", "gimana cara syuting yang bagus?", "capek banget syuting terus, belum kelar", "kenapa reach aku turun?", "kenapa penjualan aku turun terus?", "tadi ada pelanggan bawa temen 5 orang"])
     test(`not: ${q}`, () => assert.equal(isWorkQuestion(q), false));
 });
 

@@ -593,13 +593,14 @@ function buildSnapshot(brandId) {
 // The work itself: revisions, shoots, approvals (js/production-status.js).
 // In full when that's what they're asking about (now or a moment ago), else
 // short, as background.
+const asksAboutWork = (text, prior = []) => [text, ...prior.filter((m) => m.role === "user").slice(-2).map((m) => m.text)].some(isWorkQuestion);
 function workTextFor(brandId, text, prior = []) {
   if (!canSeePosting(brandId)) return "";
-  const asked = [text, ...prior.filter((m) => m.role === "user").slice(-2).map((m) => m.text)].some(isWorkQuestion);
+  const asked = asksAboutWork(text, prior);
   const others = isClientView(brandId) ? [] : listBrands().filter((b) => b.id !== brandId && canSeePosting(b.id) && !isClientView(b.id))
     .map((b) => ({ name: b.name, pieces: listContent(b.id), codeOf: videoCode, stateOf: postingState }));
   try {
-    return productionText({ brand: getBrand(brandId), pieces: listContent(brandId), today: localISODate(), uid: myUid() || "", client: isClientView(brandId), codeOf: videoCode, nameOf: (id) => personName(brandId, id), stateOf: postingState, others, max: asked ? 7000 : 2500 });
+    return productionText({ brand: getBrand(brandId), pieces: listContent(brandId), today: localISODate(), uid: myUid() || "", client: isClientView(brandId), codeOf: videoCode, nameOf: (id) => personName(brandId, id), stateOf: postingState, others, max: asked ? 12000 : 3000 });
   } catch (e) {
     console.warn("[chat] production status", e);
     return "";
@@ -3301,7 +3302,7 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
             toast(t("chat.image.ocrNote"), "info");
           }
         }
-        const reply = await askBrandConsultant(ai, { brand, snapshotText, pulseText, history: prior, question: text, onText: streamInto, kinds: MOMENT_KINDS, images: modelImages, imageText, widgetMenu: widgetMenuText(widgetCtx(brandId)), screen: screenNow(brandId), workText: workTextFor(brandId, text, prior) });
+        const reply = await askBrandConsultant(ai, { brand, snapshotText, pulseText, history: prior, question: text, onText: streamInto, kinds: MOMENT_KINDS, images: modelImages, imageText, widgetMenu: widgetMenuText(widgetCtx(brandId)), screen: screenNow(brandId), workText: workTextFor(brandId, text, prior), longList: asksAboutWork(text, prior) });
         const parsed = parseDirectives(reply.trim());
         const { cleanText, asks, handoff, moments, metrics } = parsed;
         const widgets = computeWidgets(parsed.widgets, widgetCtx(brandId));
