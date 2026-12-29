@@ -384,3 +384,16 @@ test("Creator: Konten, Feed and Statistik each render", async () => {
     auth.currentUser = was;
   }
 });
+
+test("moving between statuses: the motion never gets in the way of the page", async () => {
+  // Owner, 2026-12-30: "kasih animasi motion waktu pindah".
+  const motion = await import("../js/views/finder-motion.js");
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../js/views/finder-motion.js", import.meta.url), "utf8");
+  assert.match(src, /prefers-reduced-motion: reduce/, "still for people who asked for less motion");
+  assert.equal(motion.before({ querySelector: () => null, querySelectorAll: () => [] }), null, "nothing painted yet: nothing to move");
+  assert.doesNotThrow(() => motion.after({ querySelector: () => null, querySelectorAll: () => [] }, null));
+  // What stays on top for a moment can't be tapped or read out.
+  assert.match(src, /layer\.inert = true/);
+  assert.match(src, /then\(off, \(\) => layer\.remove\(\)\)/);
+});

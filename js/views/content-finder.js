@@ -39,6 +39,7 @@ import { openPageHelp } from "../guide-videos.js";
 import { setPageGuide } from "../section-guide.js";
 import { startCreatorGuide, startCreatorGuideOnMount } from "../guides/creator-guide.js";
 import { statsHTML } from "./creator.js";
+import * as motion from "./finder-motion.js";
 import { whenLabel, typeOf, TYPE_ICON, signOf, statusHue, tileHTML, ordered, loadThumbs, clientDriveHTML, toolItems, wireTools, unmatchedHTML, followFolder, feedHTML, loadGrid, igOf, IG, openReview } from "./video-tools.js";
 
 const VIEW_KEY = "finder:view";
@@ -196,6 +197,10 @@ export function render(root, { brandId }) {
   let row = []; // the pieces on screen, in order: what "Berikutnya" walks
   let rowName = "";
   let now = null; // what the menu opens with
+  // Covers already loaded stay on through a repaint and a trip to another
+  // status, so the gallery doesn't blink.
+  const covers = new Map();
+  const coverKey = (id) => { const p = getContent(id)?.posting; return `${id}|${p?.versions?.length || 0}|${JSON.stringify(p?.cover ?? "")}`; };
   const paint = () => {
     const brand = getBrand(brandId);
     if (!brand) { location.hash = "#/"; return; }
@@ -254,8 +259,9 @@ export function render(root, { brandId }) {
       ui.series !== "all" ? on('data-off="series"', ui.series === "none" ? t("cr.sr.none") : series.find((s) => s.id === ui.series)?.name || t("common.untitled")) : "",
       othersWait ? `<button type="button" class="pq-scope-check" data-scope="all" data-scope-status="${client ? "client" : "review"}">${escapeHtml(t("pq.mine.check", { n: othersWait }))}${icon("arrowRight", { size: 13 })}</button>` : "",
     ].join("");
+    qsa("[data-thumb].has-img", root).forEach((el) => covers.set(coverKey(el.dataset.thumb), el.style.backgroundImage));
     root.innerHTML = `
-      <div class="pq fd">
+      <div class="pq fd" data-page="${ui.tab}">
         <div class="fd-head">
           <div class="calx-head-title">
             <span class="cw-head-art">${createArtSVG("creator")}</span>
@@ -273,6 +279,10 @@ export function render(root, { brandId }) {
           : every.length ? `<div class="fd-sts" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${sign("all", t("pq.f.all"), items.filter(inAll).length)}${chips.map(({ key, n }) => sign(key, slotName(key, client), n, items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
             : `<div class="cw-empty"><span class="cw-empty-art">${createArtSVG("creator")}</span><h2>${t("cr.empty.title")}</h2><p>${t("cr.empty.body")}</p>${readOnly ? "" : `<button type="button" class="cl-cta" id="new-content-empty"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}</div>`}
       </div>`;
+    qsa("[data-thumb]", root).forEach((el) => {
+      const src = covers.get(coverKey(el.dataset.thumb));
+      if (src) { el.style.backgroundImage = src; el.classList.add("has-img"); }
+    });
     if (typing !== null) {
       const again = qs("#fd-search", root);
       if (again) { again.focus(); again.setSelectionRange(typing, typing); }
@@ -299,7 +309,12 @@ export function render(root, { brandId }) {
     const c = getContent(id);
     go(`#/brand/${brandId}/content/creator/${id}`, { contentId: id, quiet: true, ...(posting && hasCut(c) && stageOf(c) === "edit" ? { step: "edit" } : {}) });
   };
-  const pick = (change) => { Object.assign(ui, { more: PAGE }, change); paint(); };
+  const pick = (change) => {
+    const was = motion.before(root);
+    Object.assign(ui, { more: PAGE }, change);
+    paint();
+    motion.after(root, was);
+  };
   // What can be picked on the page and in the menu alike.
   const wirePicks = (box, done = () => {}) => {
     const on = (sel, fn) => qsa(sel, box).forEach((b) => b.addEventListener("click", () => { done(); fn(b); }));
