@@ -685,6 +685,14 @@ function onAccountChange(user, account) {
           .then((m) => m.handleMetaReturn())
           .catch((e) => console.warn("Meta return unavailable", e));
       }
+      // Back from Google's Drive screen (js/posting.js): the same, for the
+      // brand's owner and for a client connecting their own Drive.
+      if (/[?&]drive=/.test(location.search)) {
+        bumper
+          .then(() => import("./posting.js"))
+          .then((m) => m.handleDriveReturn())
+          .catch((e) => console.warn("Drive return unavailable", e));
+      }
       // Weekly Instagram insights refresh for published content. Loaded
       // lazily (same reason every view is) and a few seconds after first
       // paint so it never competes with the initial render.

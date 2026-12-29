@@ -750,7 +750,7 @@ function paint(root, brandId, state, refresh) {
   // grid — it opens in Creator instead (a date cell keeps you here).
   qs("#new-content").addEventListener("click", () => openContentEditor({ brandId, onSaved: refresh }));
   qsa("[data-mine]", root).forEach((b) => b.addEventListener("click", () => { setMineOnly(brandId, b.dataset.mine === "1"); refresh(); }));
-  wirePosting(root, { brandId, onChange: refresh });
+  wirePosting(root, { brandId });
   // "Atur jadwal": every way to fill the calendar in one place, each with
   // what it does and what it costs. "Rencanakan minggu ini" used to be its
   // own button and the other two hid in a ⋯ menu, so it read as four

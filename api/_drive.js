@@ -177,19 +177,32 @@ export function emailFromIdToken(idToken) {
   }
 }
 
-// Google → /api/drive/callback. Always ends in a redirect back into the app;
-// the app asks `token` afterwards whether it worked.
+// Google → /api/drive/callback. Always ends in a redirect back into the app,
+// to the page the person left, with how it went in the address: /?drive=
+// ok|cancelled|scope|expired|failed#/… (js/posting.js handleDriveReturn says
+// it out loud). It used to come back without a word: somebody Google sent
+// back with access_denied (= not allowed on its screen) three times in two
+// days only ever saw the Connect button again (2026-12-29).
 export async function finishConnect({ code, state, error, redirect, db, env = process.env, fetchImpl = fetch, now = Date.now(), isAdminUid = () => false }) {
   const s = readState(state, { now, env });
-  const back = `/${s?.ret || "#/"}`;
-  if (!s || error || !code) return { location: back, result: !s ? "expired" : "cancelled" };
-  const tok = await googleToken({ code, redirect_uri: redirect, grant_type: "authorization_code" }, { fetchImpl, env });
+  // A state that ran out still says which page to go back to (now: 0 skips
+  // only its age, never its signature).
+  const ret = (s || readState(state, { now: 0, env }))?.ret || "#/";
+  const end = (result) => ({ location: `/?drive=${result}${ret}`, result });
+  if (!s) return end("expired");
+  if (error || !code) return end(!error || error === "access_denied" ? "cancelled" : "failed");
+  let tok;
+  try {
+    tok = await googleToken({ code, redirect_uri: redirect, grant_type: "authorization_code" }, { fetchImpl, env });
+  } catch {
+    return end("failed");
+  }
   // Google's consent screen lets people untick Drive and still continue.
-  if (!String(tok.scope || "").split(" ").includes(DRIVE_SCOPE) || !tok.refresh_token) return { location: back, result: "scope" };
+  if (!String(tok.scope || "").split(" ").includes(DRIVE_SCOPE) || !tok.refresh_token) return end("scope");
   const email = emailFromIdToken(tok.id_token);
   await db.doc(`driveConnections/${s.uid}`).set({ refresh: seal(tok.refresh_token, env), email, scope: tok.scope, connectedAt: now });
   await markClientBrands(db, s.uid, { email, at: now }, isAdminUid);
-  return { location: back, result: "ok" };
+  return end("ok");
 }
 
 // Who may use Drive here. Since 2026-11-16 every Brandlab account keeps the

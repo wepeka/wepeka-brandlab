@@ -10,10 +10,14 @@ export default async function handler(req, res) {
   const action = String(req.query?.action || "");
 
   if (action === "callback") {
-    let location = "/#/";
+    let location = "/?drive=failed#/";
     if (driveConfigured()) {
       try {
-        ({ location } = await finishConnect({ code: req.query.code, state: req.query.state, error: req.query.error, redirect: redirectUri(req), db: adminDb(), isAdminUid }));
+        let result;
+        ({ location, result } = await finishConnect({ code: req.query.code, state: req.query.state, error: req.query.error, redirect: redirectUri(req), db: adminDb(), isAdminUid }));
+        // Why someone came back without a Drive, in Google's own word; never
+        // the code or the state.
+        if (result !== "ok") console.warn("[drive] not connected:", result, String(req.query.error || "").replace(/[^\w-]/g, "").slice(0, 60));
       } catch (err) {
         console.warn("[drive] connect failed", err.code || err.message);
       }

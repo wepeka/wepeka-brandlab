@@ -58,17 +58,26 @@ test("callback: saves the sealed token, or sends the person back without one", a
   const state = signState({ uid: "u1", ret: "#/brand/b1/content/calendar" }, { env });
   const redirect = "https://brandlab.wepeka.com/api/drive/callback";
   const ok = await finishConnect({ code: "c", state, redirect, db, env, fetchImpl: googleSays({ refresh_token: "1//r", scope: `${DRIVE_SCOPE} openid email`, id_token: idToken("rani@x.id") }) });
-  assert.deepEqual(ok, { location: "/#/brand/b1/content/calendar", result: "ok" });
+  assert.deepEqual(ok, { location: "/?drive=ok#/brand/b1/content/calendar", result: "ok" });
   const saved = db.docs.get("driveConnections/u1");
   assert.equal(saved.email, "rani@x.id");
   assert.equal(unseal(saved.refresh, env), "1//r");
 
   const unticked = await finishConnect({ code: "c", state, redirect, db: fakeDb(), env, fetchImpl: googleSays({ refresh_token: "1//r", scope: "openid email" }) });
   assert.equal(unticked.result, "scope", "Drive box unticked on Google's screen");
+  assert.equal(unticked.location, "/?drive=scope#/brand/b1/content/calendar");
   const cancelled = await finishConnect({ error: "access_denied", state, redirect, db: fakeDb(), env });
-  assert.equal(cancelled.result, "cancelled");
+  assert.deepEqual(cancelled, { location: "/?drive=cancelled#/brand/b1/content/calendar", result: "cancelled" }, "Cancel on Google's screen comes back with a word (2026-12-29)");
+  const refused = await finishConnect({ error: "server_error", state, redirect, db: fakeDb(), env });
+  assert.equal(refused.result, "failed", "Google's own trouble isn't the person's Cancel");
+  const spent = fakeDb();
+  const reused = await finishConnect({ code: "c", state, redirect, db: spent, env, fetchImpl: googleSays({ error: "invalid_grant" }, 400) });
+  assert.deepEqual(reused, { location: "/?drive=failed#/brand/b1/content/calendar", result: "failed" }, "a code Google won't take");
+  assert.equal(spent.docs.size, 0, "and nothing saved");
   const stale = await finishConnect({ code: "c", state: "nope", redirect, db: fakeDb(), env });
-  assert.deepEqual(stale, { location: "/#/", result: "expired" });
+  assert.deepEqual(stale, { location: "/?drive=expired#/", result: "expired" });
+  const late = await finishConnect({ code: "c", state, redirect, db: fakeDb(), env, now: Date.now() + 11 * 60 * 1000 });
+  assert.deepEqual(late, { location: "/?drive=expired#/brand/b1/content/calendar", result: "expired" }, "too late, but back on the same page");
 });
 
 test("token: a fresh access token from the stored one; a revoked connection is cleared", async () => {
@@ -106,7 +115,7 @@ test("a client's Drive: their brands say whose Drive gets the cuts, and forget i
   const fetchImpl = googleSays({ access_token: "a", refresh_token: "1//r", scope: `${DRIVE_SCOPE} openid email`, id_token: idToken("admin@quatro.test") });
   const out = await finishConnect({ code: "c", state: signState({ uid: "rina", ret: "#/brand/b1/content/antrean" }, { env, now: 1000 }), redirect: "x", db, env, fetchImpl, now: 2000, isAdminUid: admin });
   assert.equal(out.result, "ok");
-  assert.equal(out.location, "/#/brand/b1/content/antrean");
+  assert.equal(out.location, "/?drive=ok#/brand/b1/content/antrean");
   assert.deepEqual(db.docs.get("brands/b1").clientDrive, { uid: "rina", email: "admin@quatro.test", at: 2000 });
   assert.ok(!JSON.stringify(updates).includes("1//r"), "the secret never lands on the brand");
   await runDrive({ action: "disconnect", uid: "rina", db, env, fetchImpl: async () => ({ ok: true }), isAdminUid: admin });

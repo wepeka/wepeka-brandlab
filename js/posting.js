@@ -39,7 +39,7 @@ import { flushPendingWrites } from "./firebase.js";
 import { postToInstagram, shareToFacebook, cancelInstagramPost } from "./ig-post.js";
 import { icon } from "./icons.js";
 import { qs, qsa, toast, escapeHtml, openMenu, closeMenu, resizeImageFile } from "./dom.js";
-import { confirmDialog } from "./modals.js";
+import { confirmDialog, openModal, closeOverlay } from "./modals.js";
 import { go } from "./nav-context.js";
 import { t, getLang } from "./i18n.js";
 
@@ -510,7 +510,28 @@ function checkDrive(force = false) {
 // Connecting leaves the page for Google's consent screen; this note says
 // which piece to reopen when Google sends the person back.
 const AFTER_DRIVE = "posting:afterDrive";
-async function goConnect(contentId) {
+// What Google's page will look like, said before it opens (2026-12-29: one
+// account came back from it three times without allowing). It names
+// wepeka.com, never Brandlab, and Cancel sits right beside Continue.
+// `lead`: why this shows.
+function googleGuide({ title, lead, go: goLabel }) {
+  return new Promise((resolve) => {
+    const overlay = openModal({
+      title,
+      bodyHTML: `<div class="drv-guide">
+        <p>${lead}</p>
+        <ol>${[1, 2, 3].map((n) => `<li>${t(`post.drive.guide.${n}`)}</li>`).join("")}</ol>
+        <p class="drv-guide-safe">${icon("lock", { size: 14 })}<span>${t("post.drive.guide.safe")}</span></p>
+      </div>`,
+      footHTML: `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button>
+        <button type="button" class="btn btn-primary" data-go>${goLabel}</button>`,
+    });
+    qs("[data-cancel]", overlay).addEventListener("click", () => { closeOverlay(overlay); resolve(false); });
+    qs("[data-go]", overlay).addEventListener("click", () => { closeOverlay(overlay); resolve(true); });
+  });
+}
+async function goConnect(contentId, asked = false) {
+  if (!asked && !await googleGuide({ title: t("post.drive.guide.title"), lead: t("post.drive.guide.lead"), go: t("post.drive.guide.go") })) return;
   try { sessionStorage.setItem(AFTER_DRIVE, JSON.stringify({ contentId: contentId || "", at: Date.now() })); } catch { /* still connects */ }
   try {
     await connectDrive(location.hash);
@@ -523,8 +544,34 @@ export const driveInfo = () => ({ ...DRIVE });
 export const ensureDrive = (force = false) => checkDrive(force);
 export const connectOwnDrive = () => goConnect("");
 async function askConnect(contentId) {
-  const ok = await confirmDialog({ title: t("post.drive.askTitle"), message: t("post.drive.body"), confirmLabel: t("post.drive.cta") });
-  if (ok) goConnect(contentId);
+  const ok = await googleGuide({ title: t("post.drive.askTitle"), lead: t("post.drive.guide.lead"), go: t("post.drive.guide.go") });
+  if (ok) goConnect(contentId, true);
+}
+
+// Back from Google (/?drive=…, api/_drive.js finishConnect): says how it
+// went to whoever left, a client too, and takes the word off the address.
+// Not connected: why, what to press this time, and the way back in.
+export async function handleDriveReturn() {
+  const params = new URLSearchParams(location.search);
+  const result = params.get("drive");
+  if (!result) return;
+  params.delete("drive");
+  const left = params.toString();
+  history.replaceState(null, "", `${location.pathname}${left ? `?${left}` : ""}${location.hash}`);
+  let note = null;
+  try { note = JSON.parse(sessionStorage.getItem(AFTER_DRIVE) || "null"); sessionStorage.removeItem(AFTER_DRIVE); } catch { /* nothing to resume */ }
+  const contentId = note && Date.now() - note.at < 30 * 60 * 1000 ? note.contentId || "" : "";
+  // The Drive itself has the last word, not the address: a reload of
+  // Google's return says "failed" for a Drive that is connected.
+  const d = await checkDrive(true);
+  if (d.connected) {
+    toast(t("post.drive.connected", { email: d.email }));
+    if (contentId && getContent(contentId)) openPosting({ contentId });
+    return;
+  }
+  const why = ["cancelled", "scope", "expired"].includes(result) ? result : "failed";
+  const again = await googleGuide({ title: t("post.drive.notYet"), lead: t(`post.drive.ret.${why}`), go: t("post.drive.again") });
+  if (again) goConnect(contentId, true);
 }
 
 // Uploads running in this tab, by piece: { label, pct }. A big video takes
@@ -911,27 +958,14 @@ export function reviewButtonHTML() {
   return n ? `<button type="button" class="btn btn-secondary pst-review-btn" id="pst-review" aria-label="${escapeHtml(t("post.review.btn", { n }))}">${icon("eye", { size: 15 })}<b>${n}</b><span class="pst-review-l">${t("post.review.label")}</span></button>` : "";
 }
 
-// The calendar's hook: the review list, and — once per page load — picking
-// up where the person was after Google's Drive consent screen.
-let resumed = false;
+// The calendar's hook: the review list.
 let lastSync = 0;
-export function wirePosting(root, { brandId, onChange } = {}) {
+export function wirePosting(root, { brandId } = {}) {
   if (!canUsePosting(brandId)) return;
   ensureVideoCodes();
   if (usesOutbox(brandId) && Date.now() - lastSync > 30_000) {
     lastSync = Date.now();
     ensureOutbox().then((o) => { if (o.connected) syncOutbox().then(() => copyCutsForPhone()).catch(() => {}); });
-  }
-  if (!resumed) {
-    resumed = true;
-    let note = null;
-    try { note = JSON.parse(sessionStorage.getItem(AFTER_DRIVE) || "null"); sessionStorage.removeItem(AFTER_DRIVE); } catch { /* nothing to resume */ }
-    if (note && Date.now() - note.at < 30 * 60 * 1000) {
-      checkDrive(true).then((d) => {
-        toast(d.connected ? t("post.drive.connected", { email: d.email }) : t("post.drive.notConnected"), d.connected ? "success" : "error");
-        if (d.connected && note.contentId && getContent(note.contentId)) openPosting({ contentId: note.contentId, onChange });
-      });
-    }
   }
   const btn = qs("#pst-review", root);
   if (!btn) return;

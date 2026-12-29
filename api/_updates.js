@@ -29,6 +29,26 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-29-hubungkan-drive",
+    kind: "fix",
+    title: "Menghubungkan Google Drive sekarang ada petunjuknya",
+    body: "Di halaman izin Google tertulis **wepeka.com**, bukan Brandlab. Itu benar, karena Brandlab dibuat oleh Wepeka. Tapi kalau yang tertekan **Batal**, Drive tidak terhubung, dan sebelumnya Brandlab tidak memberi tahu kenapa.\n\n- Sebelum halaman Google terbuka, ada petunjuk singkat tombol mana yang ditekan\n- Kalau belum berhasil, Brandlab bilang alasannya dan ada tombol **Coba lagi**\n- Berlaku untuk pemilik brand dan untuk klien yang kamu undang",
+    steps: [
+      "Buka **Create**, lalu **Antrean Video**, dan tekan **Hubungkan Google Drive**. Klien yang kamu undang menekan tombol yang sama di akunnya sendiri.",
+      "Baca petunjuknya, lalu tekan **Lanjut ke Google**.",
+      "Pilih akun Google yang mau dipakai menyimpan video, lalu tekan **Lanjutkan**, jangan Batal.",
+      "Kalau ada kotak izin Google Drive, centang dulu, baru tekan **Lanjutkan**.",
+      "Kembali di Brandlab, alamat Drive-mu tampil di kanan atas Antrean Video. Kalau muncul **Drive belum terhubung**, tekan **Coba lagi**.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-29/drive-petunjuk.jpg", caption: "Petunjuk singkat sebelum halaman Google terbuka." },
+      { src: "/assets/announcements/2026-12-29/drive-coba-lagi-hp.jpg", caption: "Kalau belum terhubung, alasannya jelas dan bisa langsung dicoba lagi." },
+      { src: "/assets/announcements/2026-12-29/drive-terhubung.jpg", caption: "Sudah terhubung: alamat Drive tampil di kanan atas." },
+    ],
+    link: "#/go/content/antrean",
+    linkLabel: "Buka Antrean Video",
+  },
+  {
     id: "2026-12-18-tugas-widget",
     kind: "feature",
     title: "Tugas Tim: lihat isi kontennya dulu, baru pilih orangnya",
