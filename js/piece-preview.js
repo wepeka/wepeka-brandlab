@@ -7,7 +7,7 @@
 // Then who does each part, each with a note of their own, changed right here
 // by whoever hands out the work. "Buka di Creator" opens the whole page.
 import { getContent, getBrand, updateContent, canDo } from "./store.js";
-import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, stepOfStatus } from "./stage-colors.js";
+import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, stageOf } from "./stage-colors.js";
 import { videoCode } from "./video-codes.js";
 import { scriptBeatsHTML } from "./script-format.js";
 import { gearItems, parseRefs } from "./rencana.js";
@@ -67,7 +67,7 @@ function teamHTML(c) {
 }
 
 function stepChipHTML(c) {
-  const step = stepOfStatus(c.status);
+  const step = stageOf(c);
   const n = Math.min(STEP_KEYS.indexOf(step) + 1, 5);
   return `<span class="pv-step" style="--stage:${STEP_COLOR[step]};--stage2:${STEP_COLOR2[step]};">${escapeHtml(step === "done" ? t("cw.step.done") : t("pv.step", { step: t(`cw.step.${step}`), n }))}</span>`;
 }

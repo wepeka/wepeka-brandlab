@@ -487,6 +487,7 @@ const CORE = {
   // AI consultant (js/consultant-panel.js)
   "consultant.fabHint": { en: "You can ask AI, you know! 👋", id: "Kamu bisa tanya AI lho! 👋" },
   "consultant.starter.performance": { en: "How is my brand performing?", id: "Gimana performa brandku?" },
+  "consultant.starter.work": { en: "Which revisions are still open?", id: "Revisi apa aja yang belum beres?" },
   "consultant.starter.week": { en: "What should I do first this week?", id: "Minggu ini aku sebaiknya ngapain dulu?" },
   "consultant.starter.quiet": { en: "Why is my content getting so little response?", id: "Kenapa kontenku sepi?" },
 

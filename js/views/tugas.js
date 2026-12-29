@@ -14,7 +14,7 @@ import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast } from "../dom.js";
 import { t, getLang } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
-import { STEP_COLOR, stepOfStatus } from "../stage-colors.js";
+import { STEP_COLOR, stageOf } from "../stage-colors.js";
 import { videoCode } from "../video-codes.js";
 import { tugasOf, newTodo, pruneTodos, isAssigned, nowCount, PARTS, assignOf, assignIdsOf, notesOf, noteFor, groupByPeriod, periodOf, weekStart, addDays, airDateOf } from "../tugas.js";
 import { teamOf, myUid, canAssign, brandHasTeam, openAssignDialog, personDotHTML, nameOf, noteHTML, usualOfBrand, usualStripHTML, openUsualDialog } from "../tugas-ui.js";
@@ -64,7 +64,7 @@ function periodTitle(key, by) {
 }
 
 function pieceRowHTML({ c, parts }, { mine, standing }) {
-  const step = stepOfStatus(c.status);
+  const step = stageOf(c);
   const code = videoCode(c);
   const late = lateOf(c.scheduleDate, standing === "done") && standing === "now";
   const partNames = parts.map((p) => t(`tg.part.${p}`)).join(" + ");
@@ -121,7 +121,7 @@ function unassignedHTML(brandId, ui) {
       </div>
       <p class="tg-group-sub">${t("tg.unassigned.sub")}</p>
       <div class="tg-list">${open.map((c) => {
-        const step = stepOfStatus(c.status);
+        const step = stageOf(c);
         const on = ui.picked.has(c.id);
         return `<div class="calx-card tg-card tg-pick ${on ? "is-picked" : ""}" data-piece="${escapeHtml(c.id)}" role="button" tabindex="0" style="--stage:${STEP_COLOR[step]};">
           <span class="calx-card-bar" aria-hidden="true"></span>
@@ -142,7 +142,7 @@ function unassignedHTML(brandId, ui) {
 function allRowHTML(c, { brandId, me, editor, picked, usual }) {
   const a = assignOf(c, usual);
   const notes = notesOf(c);
-  const step = stepOfStatus(c.status);
+  const step = stageOf(c);
   const code = videoCode(c);
   const who = PARTS.map((p) => {
     const uid = a[p];

@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
-import { routeByRules, isWriteRequest, movesToBrainstorm } from "../js/chat-router.js";
+import { routeByRules, isWriteRequest, movesToBrainstorm, movesToConsultant, movesToCompanion, isWorkQuestion } from "../js/chat-router.js";
 import { parseDirectives, serializeDirectives, isEmptyReply } from "../js/ai-directives.js";
 
 describe("routeByRules (Tanya Brandlab, Otomatis)", () => {
@@ -51,6 +51,23 @@ describe("routeByRules (Tanya Brandlab, Otomatis)", () => {
   for (const [text, want] of cases) {
     test(`${JSON.stringify(text)} → ${want}`, () => assert.equal(routeByRules(text), want));
   }
+});
+
+// Owner, 2026-12-29: "revisi apa aja di konten mana aja (buat editor)", "buat
+// orang yg syuting bisa tanya di AI agenda syuting apa aja hari ini".
+describe("isWorkQuestion (the work itself → Konsultan, js/production-status.js)", () => {
+  for (const q of [
+    "revisi apa aja di konten mana aja", "agenda syuting apa aja hari ini", "hari ini ada syuting apa?", "hari ini syuting apa aja",
+    "klien minta revisi konten apa aja?", "tolong cek revisi video yang belum beres", "siapa yang belum approve KP-12?", "apa yang siap upload minggu ini?",
+    "tugasku hari ini apa?", "gimana status revisi KP-3", "which videos still need approval?",
+  ]) test(q, () => {
+    assert.equal(isWorkQuestion(q), true);
+    assert.equal(routeByRules(q), "consultant");
+    assert.equal(movesToConsultant(q), true, "also in the middle of a talk");
+    assert.equal(movesToCompanion(q), false, "'hari ini ada…' isn't news here");
+  });
+  for (const q of ["bikinin script siap syuting dong", "tips syuting pakai HP apa aja?", "revisi caption ini biar lebih pendek", "ide konten syuting di toko apa aja", "gimana cara syuting yang bagus?", "capek banget syuting terus, belum kelar", "kenapa reach aku turun?"])
+    test(`not: ${q}`, () => assert.equal(isWorkQuestion(q), false));
 });
 
 describe("isWriteRequest (Konsultan / Teman tab → straight to Brainstorm)", () => {

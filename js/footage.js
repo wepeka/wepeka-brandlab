@@ -26,7 +26,7 @@
 // with a client the link is the client's folder instead, once for the whole
 // brand, and the clips uploaded here go INTO it (js/client-folder.js).
 import { auth } from "./firebase.js";
-import { getBrand, getContent, brandRole, isClientMember, isOwnBrand } from "./store.js";
+import { getBrand, getContent, listContent, brandRole, isClientMember, isOwnBrand } from "./store.js";
 import { isAdmin, currentUid } from "./account.js";
 import { teamOn, clientsOf, clientDriveLine, connectOwnDrive, driveInfo, ensureDrive, macFootage, outboxInfo, ensureOutbox, folderKeyOf, copyFootageToMac } from "./posting.js";
 import { macStateOf, onMacProgress } from "./footage-mac.js";
@@ -34,6 +34,7 @@ import { FOOTAGE_DIR } from "./outbox.js";
 import { clientFolderOf, clientFolderHTML, folderURL, linkAllowed, wireClientFolder } from "./client-folder.js";
 import { videoCode } from "./video-codes.js";
 import { confirmDialog } from "./modals.js";
+import { clipTwins, askTwinClips } from "./cut-check.js";
 import { icon } from "./icons.js";
 import { qs, toast, escapeHtml } from "./dom.js";
 import { t, getLang } from "./i18n.js";
@@ -432,8 +433,15 @@ function keepPicker(box) {
     slot.value = "";
   });
 }
-function take(c, list) {
-  const files = [...(list || [])].filter((f) => f.size > 0);
+async function take(c, list) {
+  let files = [...(list || [])].filter((f) => f.size > 0);
+  // Clips this brand already has (here or on another piece): say so first.
+  const twins = clipTwins(files, listContent(c.brandId, { includeArchived: true }));
+  if (twins.length) {
+    const say = await askTwinClips({ twins, total: files.length, code: videoCode });
+    if (!say) return;
+    if (say === "skip") files = files.filter((f) => !twins.some((x) => x.file === f));
+  }
   if (files.length) addClips(c, files);
 }
 

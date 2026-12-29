@@ -18,6 +18,7 @@ import { t, campaignDisplayName } from "../i18n.js";
 import { helpButtonHTML, wireHelpButtons } from "../help.js";
 import { guideVideoButtonHTML } from "../guide-videos.js";
 import { consumeNavContext } from "../nav-context.js";
+import { remember, recall } from "../view-memory.js";
 import { funnelShort } from "../funnel-field.js";
 import { aiReportButtonHTML } from "../ai-report.js";
 import { openScriptBulkPdf } from "../script-pdf.js";
@@ -87,6 +88,8 @@ export function render(root, { brandId }) {
   // Arriving from a campaign: filter to that campaign, and for "Isi
   // performa" open Quick Fill on the piece straight away.
   const navCtx = consumeNavContext();
+  // Coming back to it: the same tab, search and filters as when they left.
+  if (!navCtx) Object.assign(state, recall() || {});
   // From a series card's "N episode": that series' episodes.
   if (navCtx?.seriesId) state.seriesId = navCtx.seriesId;
   if (navCtx?.campaignId) {
@@ -136,6 +139,8 @@ function paint(root, brandId, state, refresh) {
     return;
   }
   const settings = getSettings();
+  const { pfAnimate, ...kept } = state;
+  remember({ ...kept, pfAnimate: false });
   const activeView = VIEWS.find((v) => v.key === state.view) || VIEWS[0];
   const isArchived = (c) => !!c.archived || c.status === "archived";
   const pool = activeView.archived ? listContent(brandId, { includeArchived: true }).filter(isArchived) : listContent(brandId).filter((c) => !isArchived(c));

@@ -233,6 +233,8 @@ export default {
   "cons.errorGeneric": { en: "Something went wrong while asking the AI. Please try again in a moment.", id: "Ada masalah pas nanya ke AI. Coba lagi sebentar lagi." },
   "cons.nav.campaign": { en: "Open campaign", id: "Buka campaign" },
   "cons.nav.campaignNamed": { en: "Open {name}", id: "Buka {name}" },
+  "cons.nav.piece": { en: "Open {code}", id: "Buka {code}" },
+  "cons.route.siap-upload": { en: "Ready to post", id: "Siap Upload" },
   "cons.nav.insights": { en: "Update Insights", id: "Perbarui Insights" },
   "cons.route.dna": { en: "Brand DNA", id: "Brand DNA" },
   "cons.route.guidelines": { en: "Brand Book", id: "Brand Book" },

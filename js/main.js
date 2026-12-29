@@ -25,7 +25,8 @@ const appErrorText = () => APP_ERROR_TEXT[getLang() === "en" ? "en" : "id"];
 // <html lang> follows the chosen language (screen readers, hyphenation, spellcheck).
 document.documentElement.lang = getLang();
 import { shellHTML, wireShell, updateShellForRoute } from "./layout.js";
-import { noteNavigation } from "./nav-context.js";
+import { noteNavigation, peekNavContext } from "./nav-context.js";
+import { arrive, restoreScroll, watchScroll } from "./view-memory.js";
 import { initAnalytics, setUser } from "./analytics.js";
 import { initActivation } from "./activation.js";
 import { initMetaPixel } from "./meta-pixel.js";
@@ -213,7 +214,10 @@ function parseRoute(hash) {
   if ((m = h.match(/^\/brand\/([^/]+)\/content\/calendar\/rencana\/?$/))) return { view: "content-os", brandId: m[1], sub: "calendar", calView: "rencana" };
   if ((m = h.match(/^\/brand\/([^/]+)\/content\/copy\/?$/))) return { view: "content-os", brandId: m[1], sub: "copy" };
   if ((m = h.match(/^\/brand\/([^/]+)\/content\/series\/?$/))) return { view: "content-os", brandId: m[1], sub: "series" };
-  if ((m = h.match(/^\/brand\/([^/]+)\/content\/antrean\/?$/))) return { view: "content-os", brandId: m[1], sub: "antrean" };
+  // Antrean Video lives in Creator since 2026-12-29: links already sent to a
+  // client ("/content/antrean") open the videos there.
+  if ((m = h.match(/^\/brand\/([^/]+)\/content\/antrean\/?$/))) return { view: "content-os", brandId: m[1], sub: "creator" };
+  if ((m = h.match(/^\/brand\/([^/]+)\/content\/upload\/?$/))) return { view: "content-os", brandId: m[1], sub: "upload" };
   if ((m = h.match(/^\/brand\/([^/]+)\/content\/tugas\/?$/))) return { view: "content-os", brandId: m[1], sub: "tugas" };
   if ((m = h.match(/^\/brand\/([^/]+)\/content\/?$/))) return { view: "content-os", brandId: m[1] };
   if ((m = h.match(/^\/brand\/([^/]+)\/campaigns\/([^/]+)\/?$/))) return { view: "campaigns", brandId: m[1], campaignId: m[2] };
@@ -804,6 +808,9 @@ function syncLiveFor(brandId) {
 
 async function renderRoute() {
   if (!storeReady) return;
+  // Antrean Video lives in Creator now: one address for it, so coming back
+  // finds the same page (js/view-memory.js).
+  if (/^#\/brand\/[^/]+\/content\/antrean\/?$/.test(location.hash)) history.replaceState(history.state, "", location.hash.replace(/antrean\/?$/, "creator"));
   const token = ++renderToken;
   syncLiveFor(parseRoute(location.hash).brandId || null);
   if (cleanup) { cleanup(); cleanup = null; }
@@ -842,6 +849,10 @@ async function renderRoute() {
 
   const route = parseRoute(location.hash);
   noteNavigation(location.hash);
+  // Back somewhere already open in this tab: down to where it was
+  // (js/view-memory.js). Sent there on purpose (a piece, a date): the top.
+  const goingTo = peekNavContext();
+  const downTo = arrive(location.hash, { fresh: !!goingTo && !goingTo.consumed && goingTo.to === location.hash });
 
   if (firstRouteAfterBoot) {
     firstRouteAfterBoot = false;
@@ -929,7 +940,7 @@ async function renderRoute() {
     wireShell({ brandId: route.brandId });
     viewRoot = document.getElementById("view-root");
   }
-  window.scrollTo(0, 0);
+  if (!downTo) restoreScroll(0);
   // The new page's blocks come in one after another (css .is-arriving) —
   // only on arrival: a repaint later (a save, a snapshot) doesn't replay it.
   viewRoot.classList.add("is-arriving");
@@ -1029,6 +1040,7 @@ async function renderRoute() {
     if (token === renderToken) paintRouteError(viewRoot);
     return;
   }
+  if (downTo) restoreScroll(downTo);
   offerPageVideo(token);
 }
 
@@ -1216,6 +1228,7 @@ initAnalytics();
 initActivation();
 initMetaPixel();
 initUpdateNotice();
+watchScroll();
 window.addEventListener("hashchange", () => {
   if (!lastUser) { boot(lastUser); return; } // toggle pricing <-> login while logged out
   renderRoute();

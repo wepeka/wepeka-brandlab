@@ -80,3 +80,16 @@ test("file URLs are never revoked while the tab lives, one per file, fresh when 
     URL.revokeObjectURL = revoke;
   }
 });
+
+// Each new cut's size is stored as it comes in: how the same file in two
+// pieces is found (js/cut-check.js). A photo set is the sum of its slides.
+test("a fresh cut is weighed from the folder; one that can't be read stays without a size", async () => {
+  const { weigh } = await import("../js/outbox-sync.js");
+  const f = (n) => ({ bytes: new Uint8Array(n), lastModified: 1 });
+  saved.set("root", folder({ "KP/KP-1 x/v1.mp4": f(700), "KP/KP-1 x/v2/1.jpg": f(20), "KP/KP-1 x/v2/2.jpg": f(30) }));
+  await restoreOutbox({ wait: 30 });
+  const cut = (local, more = {}) => ({ id: local.file, by: "editor", at: Date.now(), local, ...more });
+  const p = { local: { key: "KP/KP-1 x" }, versions: [cut({ file: "v1.mp4" }), cut({ file: "v2", slides: ["1.jpg", "2.jpg"] }, { kind: "set" }), cut({ file: "gone.mp4" })] };
+  await weigh(p);
+  assert.deepEqual(p.versions.map((v) => v.size), [700, 50, undefined]);
+});

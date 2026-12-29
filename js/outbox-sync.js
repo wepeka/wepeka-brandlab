@@ -9,7 +9,7 @@
 // queue for Claude (permintaan-editor.json) and closes a request once a
 // newer cut is in the folder.
 import { listBrands, listContent, createContent, updateContent } from "./store.js";
-import { scanOutbox, outboxState, writeRootFile } from "./outbox.js";
+import { scanOutbox, outboxState, writeRootFile, outboxFile } from "./outbox.js";
 import { ensureCodes, videoCode, parseCode, trialFields } from "./video-codes.js";
 
 export const FORMAT_OF = { reels: "Reels", carousel: "Carousel", foto: "Static Post", story: "Story" };
@@ -196,6 +196,20 @@ export function planSync(posts, brands, find, picks = {}, by = "") {
   return { create, update, unmatched };
 }
 
+export async function weigh(p) {
+  const key = p?.local?.key;
+  if (!key) return;
+  await Promise.all((p.versions || []).map(async (v, i) => {
+    if (v.size || v.by !== "editor" || !v.local?.file || Date.now() - (v.at || 0) > 60_000) return;
+    const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
+    try {
+      let size = 0;
+      for (const f of names) size += (await outboxFile(key, f)).size;
+      p.versions[i] = { ...v, size };
+    } catch { /* read again when it's checked */ }
+  }));
+}
+
 let running = null;
 export function syncOutbox() {
   if (running) return running;
@@ -208,6 +222,8 @@ export function syncOutbox() {
     const byKey = new Map(pieces.filter((c) => c.posting?.local?.key).map((c) => [c.posting.local.key, c]));
     const byCode = new Map(pieces.filter((c) => c.videoNo).map((c) => [videoCode(c), c]));
     const plan = planSync(posts, brands, { byKey: (key) => byKey.get(key), byCode: (code) => byCode.get(code) }, readPicks(), DESK.by());
+    // How big each new cut is: the same file twice shows (js/cut-check.js).
+    await Promise.all([...plan.create.map((x) => x.data), ...plan.update.map((x) => x.patch)].map((x) => weigh(x.posting)));
     plan.create.forEach(({ brandId, data }) => createContent(brandId, data));
     plan.update.forEach(({ id, patch }) => updateContent(id, patch));
     if (plan.create.length) ensureCodes((b) => mine.has(b.id));

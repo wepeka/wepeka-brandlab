@@ -53,8 +53,7 @@ import {
   listBrainstorms, getBrainstorm, createBrainstorm, appendBrainstormMessage, updateBrainstormMessage, removeBrainstormMessage, updateBrainstorm, deleteBrainstorm,
   getCompanionThread, ensureCompanionThread, getConsultThread, ensureConsultThread, ROLLING_THREAD_MODES, addBrandMoments, removeBrandLogEntry, MOMENT_KINDS, MOMENT_ACTIONS,
   getCampaign, updateCampaign, getContent, updateContent, getSeries, listSeries, findSeriesByNameInText, getGoal, listGoals, formatEventDate, phaseNameLabel, onChange,
-  ER_SCALE, chatSessionsOf, setChatSessions, companionStateOf, setCompanionState, scriptThreadId,
-} from "./store.js";
+  ER_SCALE, chatSessionsOf, setChatSessions, companionStateOf, setCompanionState, scriptThreadId, listBrands } from "./store.js";
 import { eventCampaignFor, openEventPhases, addEventMilestone, addGoalTask, goalTaskPlaces, proposeGoalChange, applyGoalChange, cleanGoalChange } from "./goal-actions.js";
 import { aiLimitReached, aiQuotaPeriod } from "./ai-usage.js";
 import { isAdmin, currentUid, getCachedAccount, isReadOnly } from "./account.js";
@@ -75,7 +74,11 @@ import { mergeInsightsIntoPerformance, retentionSnapshotText } from "./retention
 import { getMode } from "./mode.js";
 import { pulseTextFor, computeSignals, topSignal, greetingKey } from "./brand-pulse.js";
 import { parseDirectives, renderLightMarkdown, serializeDirectives, isEmptyReply, renderMoves, movesAsText } from "./ai-directives.js";
-import { routeByRules, isWriteRequest, movesToBrainstorm, movesToConsultant, movesToCompanion, isContentTalk } from "./chat-router.js";
+import { routeByRules, isWriteRequest, movesToBrainstorm, movesToConsultant, movesToCompanion, isContentTalk, isWorkQuestion } from "./chat-router.js";
+import { productionText } from "./production-status.js";
+import { canSeePosting, isClientView, postingState } from "./posting.js";
+import { videoCode, findByCode } from "./video-codes.js";
+import { nameOf as personName, myUid } from "./tugas-ui.js";
 import { computeWidgets, widgetHTML, widgetMenuText, widgetFactsText } from "./chat-widgets.js";
 import { parseScript, renderScript, scriptBeatsHTML } from "./script-format.js";
 import { brandForAi, contentListForAi } from "./meta-safe.js";
@@ -587,6 +590,22 @@ function buildSnapshot(brandId) {
   ].join("\n");
 }
 
+// The work itself: revisions, shoots, approvals (js/production-status.js).
+// In full when that's what they're asking about (now or a moment ago), else
+// short, as background.
+function workTextFor(brandId, text, prior = []) {
+  if (!canSeePosting(brandId)) return "";
+  const asked = [text, ...prior.filter((m) => m.role === "user").slice(-2).map((m) => m.text)].some(isWorkQuestion);
+  const others = isClientView(brandId) ? [] : listBrands().filter((b) => b.id !== brandId && canSeePosting(b.id) && !isClientView(b.id))
+    .map((b) => ({ name: b.name, pieces: listContent(b.id), codeOf: videoCode, stateOf: postingState }));
+  try {
+    return productionText({ brand: getBrand(brandId), pieces: listContent(brandId), today: localISODate(), uid: myUid() || "", client: isClientView(brandId), codeOf: videoCode, nameOf: (id) => personName(brandId, id), stateOf: postingState, others, max: asked ? 7000 : 2500 });
+  } catch (e) {
+    console.warn("[chat] production status", e);
+    return "";
+  }
+}
+
 const widgetCtx = (brandId) => ({ brand: getBrand(brandId), content: listContent(brandId), campaigns: listCampaigns(brandId), settings: getSettings(), today: localISODate() });
 
 // Which screen the owner has open behind the small chat panel, so "ini
@@ -608,7 +627,8 @@ const CONSULTANT_SCREENS = [
   { path: "goals", label: "My Goals" },
   { path: "content", label: "Create (content workspace)" },
   { path: "content/list", label: "Content list" },
-  { path: "content/creator", label: "Creator (writing one piece: idea, script, caption)" },
+  { path: "content/creator", label: "Creator (all pieces by stage: idea, script, shoot, edit, upload, with their videos and notes; or one piece opened)" },
+  { path: "content/upload", label: "Siap Upload (videos approved and ready to post)" },
   { path: "content/calendar", label: "Content calendar" },
   { path: "content/copy", label: "Copywriting" },
   { path: "sales", label: "Sales tracker" },
@@ -645,6 +665,8 @@ const campaignOfNav = (n) => (n?.key?.startsWith("campaign:") ? getCampaign(n.ke
 function relevantNav(nav, text) {
   const lower = String(text || "").toLowerCase();
   return (nav || []).filter((n) => {
+    // A piece button only for a piece that exists.
+    if (n?.piece) return !!findByCode(n.piece);
     if (!n?.key?.startsWith("campaign:")) return true;
     const c = campaignOfNav(n);
     return !!c && !!c.name && lower.includes(c.name.toLowerCase());
@@ -1051,7 +1073,7 @@ function messageHTML(h, index, { isLast, info, full, hint, auto, brand, isLatest
   const nav = relevantNav(h.nav, h.text)[0];
   const navLabel = campaignOfNav(nav) ? t("cons.nav.campaignNamed", { name: campaignOfNav(nav).name }) : nav?.label;
   const navHTML = nav
-    ? `<div class="consultant-nav-buttons"><button type="button" class="consultant-nav-btn" data-consultant-nav="${nav.open === "insights" ? "__insights" : nav.path}">${esc(navLabel)}${icon("arrowRight", { size: 12 })}</button></div>`
+    ? `<div class="consultant-nav-buttons"><button type="button" class="consultant-nav-btn" data-consultant-nav="${nav.open === "insights" ? "__insights" : nav.path}"${nav.piece ? ` data-piece="${esc(nav.piece)}"` : ""}>${esc(navLabel)}${icon("arrowRight", { size: 12 })}</button></div>`
     : "";
   const draftsHTML = h.drafts?.length
     ? `<div class="consultant-nav-buttons">${h.drafts
@@ -1179,6 +1201,7 @@ function brainstormStarters(brandId, info) {
 const AUTO_STARTERS = [
   { key: "consultant.starter.performance", engine: "consultant" },
   { key: "consultant.starter.week", engine: "consultant" },
+  { key: "consultant.starter.work", engine: "consultant" },
   { key: "chat.starter.ideas", engine: "brainstorm" },
   { key: "chat.starter.today", engine: "companion" },
 ];
@@ -2265,6 +2288,8 @@ function wire(host, brandId, input, history) {
       openInsightsModal({ brandId });
       return;
     }
+    const piece = btn.dataset.piece ? findByCode(btn.dataset.piece) : null;
+    if (piece) { leaveTo(brandId, `#/brand/${piece.brandId}/content/creator/${piece.id}`); return; }
     leaveTo(brandId, path ? `#/brand/${brandId}/${path}` : `#/brand/${brandId}`);
   });
   // Any link out of the chat (an open draft, a campaign) tucks the small
@@ -3276,7 +3301,7 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
             toast(t("chat.image.ocrNote"), "info");
           }
         }
-        const reply = await askBrandConsultant(ai, { brand, snapshotText, pulseText, history: prior, question: text, onText: streamInto, kinds: MOMENT_KINDS, images: modelImages, imageText, widgetMenu: widgetMenuText(widgetCtx(brandId)), screen: screenNow(brandId) });
+        const reply = await askBrandConsultant(ai, { brand, snapshotText, pulseText, history: prior, question: text, onText: streamInto, kinds: MOMENT_KINDS, images: modelImages, imageText, widgetMenu: widgetMenuText(widgetCtx(brandId)), screen: screenNow(brandId), workText: workTextFor(brandId, text, prior) });
         const parsed = parseDirectives(reply.trim());
         const { cleanText, asks, handoff, moments, metrics } = parsed;
         const widgets = computeWidgets(parsed.widgets, widgetCtx(brandId));

@@ -14,6 +14,7 @@ import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBl
 import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
+import { postingDiff, mergePosting } from "./collab/posting-diff.js";
 
 // The Firestore SDK is loaded on first use (js/firebase.js loadFirestore),
 // not with this module: the login screen imports store.js through the app
@@ -2823,10 +2824,77 @@ export function updateContent(id, patch) {
   }
   // Kerja Tim: who changed it last ("Diubah Rina · 5 menit lalu").
   const by = isSharedBrand(item.brandId) ? { updatedBy: ownerUid } : {};
+  const postingBefore = item.posting;
   Object.assign(item, patch, { updatedAt: Date.now() }, by);
-  persist(() => updateFields("content", item.id, item, [...fields, ...Object.keys(by)]));
+  const keys = [...fields, ...Object.keys(by)];
+  const edit = "posting" in patch ? postingDiff(postingBefore, patch.posting) : null;
+  persist(() => (edit ? writePosting(item, edit, keys.filter((k) => k !== "posting")) : updateFields("content", item.id, item, keys)));
   if (!wasPublished && item.status === "published") emitStep("content_published", { brandId: item.brandId });
   if (numbersPatched && JSON.stringify([item.performance || {}, item.performanceByPlatform || {}, item.crossPostPerformance || {}]) !== numbersBefore) emitStep("numbers_logged", { brandId: item.brandId, kind: "content" });
+  return item;
+}
+// The video side of a piece saves only what changed in it (owner,
+// 2026-12-29: "urgent yg tumpuk komen dan approval"): every save used to
+// send the whole `posting`, so approving a cut in a tab that hadn't caught
+// up yet wiped the comment a client had just written, or the cut an
+// editor's laptop had just added. Now a new note or cut is added to the
+// server's list (arrayUnion), other fields go one by one, and an edit
+// inside a list goes on top of the server's copy in a transaction (offline:
+// that list whole, as before).
+async function writePosting(item, edit, otherKeys, merge = isSharedBrand(item.brandId)) {
+  const ref = doc(fdb, "content", item.id);
+  const rest = fieldPatch(item, [...new Set(otherKeys)].filter(Boolean));
+  const plain = Object.fromEntries(edit.set.map((c) => [["posting", ...c.path].join("."), c.delete ? deleteField() : c.value]));
+  const added = Object.fromEntries(Object.entries(edit.added).map(([k, list]) => [`posting.${k}`, arrayUnion(...list)]));
+  const lists = Object.keys(edit.lists);
+  if (!lists.length) return updateDoc(ref, { ...rest, ...plain, ...added });
+  if (merge) {
+    try {
+      return await runTransaction(fdb, async (tx) => {
+        const snap = await tx.get(ref);
+        const server = (snap.exists() && snap.data().posting) || {};
+        const merged = Object.fromEntries(lists.map((k) => [`posting.${k}`, applyListEdit(server[k] || [], edit.lists[k])]));
+        tx.update(ref, { ...rest, ...plain, ...added, ...merged });
+      });
+    } catch (e) {
+      console.warn("[posting] merge unavailable, saving the lists whole", e);
+    }
+  }
+  return updateDoc(ref, { ...rest, ...plain, ...added, ...Object.fromEntries(lists.map((k) => [`posting.${k}`, edit.whole[k]])) });
+}
+// A change to the video side that depends on what's there (approving: is
+// everyone in?): `fn(posting)` runs on this copy at once, and again on the
+// server's newest copy when it's saved — two people approving in the same
+// second both count. `fn` returns the new posting, or null for "nothing".
+export function changePosting(id, fn) {
+  const item = getContent(id);
+  if (!item) return null;
+  const videoOnly = !canDo(item.brandId, "create", "edit");
+  if (!writableBrand(item.brandId, videoOnly ? "video" : "create")) return null;
+  const before = item.posting;
+  const after = fn(mergePosting(before));
+  if (!after) return item;
+  const by = isSharedBrand(item.brandId) ? { updatedBy: ownerUid } : {};
+  Object.assign(item, { posting: after, updatedAt: Date.now() }, by);
+  const rest = { updatedAt: item.updatedAt, ...by };
+  persist(async () => {
+    const ref = doc(fdb, "content", item.id);
+    if (isSharedBrand(item.brandId)) {
+      try {
+        return await runTransaction(fdb, async (tx) => {
+          const snap = await tx.get(ref);
+          const server = snap.exists() ? snap.data().posting : null;
+          const next = fn(mergePosting(server));
+          if (next) tx.update(ref, { posting: next, ...rest });
+        });
+      } catch (e) {
+        console.warn("[posting] change saved without the server's copy", e);
+      }
+    }
+    const edit = postingDiff(before, after);
+    if (!edit) return updateDoc(ref, { posting: after, ...rest });
+    return writePosting({ ...item, ...rest }, edit, Object.keys(rest), false);
+  });
   return item;
 }
 // Bookkeeping that isn't an edit (the private video codes, js/video-codes.js):

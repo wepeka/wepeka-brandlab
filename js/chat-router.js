@@ -78,6 +78,7 @@ export function movesToBrainstorm(text) {
 const OTHERS = /\b(mereka|dia|kompetitor|competitor|brand lain|brand itu|brand tsb|their|they|them)\b/i;
 export function movesToConsultant(text) {
   const s = String(text || "");
+  if (isWorkQuestion(s)) return true;
   return routeByRules(s) === "consultant" && QUESTION.test(s) && !OTHERS.test(s);
 }
 
@@ -87,7 +88,7 @@ export function movesToConsultant(text) {
 // test: passing those to the Teman made one talk feel like a switchboard).
 export function movesToCompanion(text) {
   const s = String(text || "");
-  return isNews(s) && !isWriteRequest(s) && !ASK_FOR_WORDS.test(s) && !QUESTION.test(s) && !OTHERS.test(s);
+  return isNews(s) && !isWorkQuestion(s) && !isWriteRequest(s) && !ASK_FOR_WORDS.test(s) && !QUESTION.test(s) && !OTHERS.test(s);
 }
 
 // Talk about content — under such an answer the chat offers "Jadikan
@@ -99,11 +100,28 @@ export function isContentTalk(text) {
   return IDEA_WORDS.test(s) || CREATIVE_NOUN.test(s) || CONTENT_TALK.test(s);
 }
 
+// The work itself (owner, 2026-12-29: "revisi apa aja di konten mana aja",
+// "agenda syuting apa aja hari ini"): revisions, shoots, approvals, what's
+// ready. The Konsultan holds it (js/production-status.js). A question or a
+// "cek/lihat …" only: "revisi caption ini biar pendek" is a request to write,
+// "tips syuting pakai HP" a question about the craft.
+const WORK = /\b(revisi|revisinya|direvisi|revision|revisions|syuting|shooting|shoot|agenda|antrean|antrian|siap (?:di)?upload|ready to (?:post|upload)|footage(?:nya)?|disetujui|persetujuan|approve|approved|approval|di-?approve|editan|di ?edit|tugas(?:ku|nya)?|to-?do|deadline|menunggu (?:klien|dicek|persetujuan))\b/i;
+const ASKS_STATUS = /\?|\b(apa|apa aja|mana|siapa|berapa|kapan|udah|sudah|belum|masih|ada|cek|liat|lihat|list|daftar|rangkum|status|agenda|what|which|who|any|show)\b/i;
+const ABOUT_CRAFT = /\b(ide|idea|ideas|inspirasi|tips|trik|cara(?:nya)?|(?:gimana|bagaimana)(?! (?:status|progres|kabar|revisi|persetujuan))|how|supaya|biar|angle|konsep)\b/i;
+// "tolong cek revisi video", "klien minta revisi konten apa aja": the verb
+// asks to look, not to write.
+const LOOK_UP = /\b(tolong|bantu|bantuin|kasih|kasi|minta)\s+(cek|liat|lihat|list|daftar|tau|tahu|info|status|rangkum|rangkuman|revisi)\b/gi;
+export function isWorkQuestion(text) {
+  const s = String(text || "").replace(LOOK_UP, "$2");
+  return WORK.test(s) && ASKS_STATUS.test(s) && !ABOUT_CRAFT.test(s) && !isWriteRequest(s) && !WEAK_WRITE.test(s) && !FEELING.test(s);
+}
+
 export function routeByRules(text) {
   const s = String(text || "");
   if (!s.trim()) return null;
   // 1. "bikinin script…", "tolong tuliskan caption…" — even mid-feeling.
   if (isWriteRequest(s)) return "brainstorm";
+  if (isWorkQuestion(s)) return "consultant";
   // 2. feelings and news ("capek kerja buat konten tiap hari", "tadi ada
   //    yang borong 20 cup, bisa jadi konten?") — Teman also files the news.
   //    A clear ask for ideas outranks the mood, never the news.

@@ -145,7 +145,7 @@ async function forClient(req, db, uid) {
   const brand = await readDoc(db, `brands/${c.brandId}`);
   const member = clientOn(brand, uid, isAdminUid);
   if (c.ownerId !== brand.ownerId) throw fail(404, "content");
-  const out = await changePiece(db, contentId, (cur) => applyDecision(cur, { versionId: String(b.versionId || ""), verdict: b.verdict, note: b.note, name: member.name || member.email || "" }));
+  const out = await changePiece(db, contentId, (cur) => applyDecision(cur, { brand, uid, versionId: String(b.versionId || ""), verdict: b.verdict, note: b.note, name: member.name || member.email || "" }));
   await tidy(db, brand, out);
   return { ok: true };
 }

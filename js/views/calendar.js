@@ -15,6 +15,7 @@ import { helpButtonHTML, wireHelpButtons } from "../help.js";
 import { guideVideoButtonHTML } from "../guide-videos.js";
 import { openContentCadenceSetup } from "../cadence-setup.js";
 import { consumeNavContext, go } from "../nav-context.js";
+import { remember, recall } from "../view-memory.js";
 import { isTourDemo, demoSuggestSchedule, DEMO_TOAST } from "../tour-demo.js";
 import { setPageGuide } from "../section-guide.js";
 import { startCalendarGuide, startCalendarGuideOnMount } from "../guides/calendar-guide.js";
@@ -24,7 +25,7 @@ import { seriesDays, missingEpisodes } from "../week-plan.js";
 import { mountAiReport } from "../ai-report.js";
 import { openScriptBulkPdf } from "../script-pdf.js";
 import { createArtSVG } from "../create-art.js";
-import { stageColor, stepOfStatus } from "../stage-colors.js";
+import { stageColor, stageOf } from "../stage-colors.js";
 import { postingBadgeHTML, postingDotHTML, uploadMenuItemHTML, uploadForDate, handleFileDrop, reviewButtonHTML, wirePosting } from "../posting.js";
 import { canSeePlan, planBodyHTML, wirePlanBody, planBusy } from "./rencana.js";
 
@@ -66,7 +67,7 @@ const GOAL_LANE_COLOR = { event: "var(--accent)", audience: "var(--track-social)
 const guidedNow = () => getMode() === "guided";
 // Phones: the month is a grid of dots with the picked day's pieces below it.
 const compactNow = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 640px)").matches;
-const stageLabel = (c) => (guidedNow() ? t(`cw.step.${stepOfStatus(c.status)}`) : STATUS_LABELS[c.status] || c.status);
+const stageLabel = (c) => (guidedNow() ? t(`cw.step.${stageOf(c)}`) : STATUS_LABELS[c.status] || c.status);
 const dateOf = (c) => c.scheduleDate || c.publishedDate;
 const isSlotItem = (c) => !!c.fromGoal && c.status === "idea";
 const longDay = (dateISO) => new Date(`${dateISO}T00:00:00`).toLocaleDateString(getLang() === "en" ? "en-US" : "id-ID", { weekday: "long" });
@@ -79,7 +80,7 @@ function pieceCardHTML(c, campaignById, state) {
   // Pemula: the title and where it is (a dot + the step), nothing else.
   if (guidedNow()) {
     return `
-    <div class="calx-card is-simple ${done ? "is-done" : ""} ${isSlotItem(c) ? "is-slot" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" data-id="${escapeHtml(c.id)}" draggable="${done ? "false" : "true"}" style="--stage:${stageColor(c.status)};" title="${escapeHtml([c.title, meta].filter(Boolean).join(" · "))}">
+    <div class="calx-card is-simple ${done ? "is-done" : ""} ${isSlotItem(c) ? "is-slot" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" data-id="${escapeHtml(c.id)}" draggable="${done ? "false" : "true"}" style="--stage:${stageColor(c)};" title="${escapeHtml([c.title, meta].filter(Boolean).join(" · "))}">
       <span class="calx-card-bar" aria-hidden="true"></span>
       <span class="calx-card-main">
         <span class="calx-card-title">${escapeHtml(c.title || t("common.untitled"))}</span>
@@ -89,7 +90,7 @@ function pieceCardHTML(c, campaignById, state) {
     </div>`;
   }
   return `
-    <div class="calx-card ${done ? "is-done" : ""} ${isSlotItem(c) ? "is-slot" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" data-id="${escapeHtml(c.id)}" draggable="${done ? "false" : "true"}" style="--stage:${stageColor(c.status)};">
+    <div class="calx-card ${done ? "is-done" : ""} ${isSlotItem(c) ? "is-slot" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" data-id="${escapeHtml(c.id)}" draggable="${done ? "false" : "true"}" style="--stage:${stageColor(c)};">
       <span class="calx-card-bar" aria-hidden="true"></span>
       <span class="calx-card-main">
         <span class="calx-card-title">${done ? icon("check", { size: 13 }) : ""}${escapeHtml(c.title || t("common.untitled"))}</span>
@@ -106,7 +107,7 @@ const deadlineCardHTML = (d, brandId) =>
     <span class="calx-stage">${t("roadmap.cal.deadline")}</span>
   </a>`;
 // Up to three dots in step colours (a phone's month grid, the week strip).
-const dotsHTML = (list) => `<span class="calx-dots" aria-hidden="true">${list.slice(0, 3).map((c) => `<i style="background:${stageColor(c.status)}"></i>`).join("")}${list.length > 3 ? `<b>+${list.length - 3}</b>` : ""}</span>`;
+const dotsHTML = (list) => `<span class="calx-dots" aria-hidden="true">${list.slice(0, 3).map((c) => `<i style="background:${stageColor(c)}"></i>`).join("")}${list.length > 3 ? `<b>+${list.length - 3}</b>` : ""}</span>`;
 
 // Roadmap ke Tujuan (js/goal-progress.js): dated deadlines (checklist
 // milestones + goal tasks) of every live goal, by date. Content slots need no
@@ -216,6 +217,9 @@ export function render(root, { brandId, view = "" }) {
   // campaign, so it can be dragged (or tapped) onto a day.
   const navCtx = consumeNavContext();
   const refresh = () => paint(root, brandId, state, refresh);
+  // Coming back to it: the same week or month as when they left.
+  const back = !navCtx && !view ? recall() : null;
+  if (back) Object.assign(state, { view: back.view, cursor: new Date(back.day + "T00:00:00"), selDate: back.selDate, bankOpen: !!back.bankOpen });
   if (navCtx) {
     const c = navCtx.contentId ? getContent(navCtx.contentId) : null;
     state.highlightId = navCtx.contentId || null;
@@ -679,6 +683,7 @@ function paint(root, brandId, state, refresh) {
   if (state.view === "rencana" && planBusy(root)) { state.planPending = true; return; }
   if (state.view === "rencana" && !canSeePlan(brandId)) state.view = "week";
   const plan = state.view === "rencana";
+  remember({ view: state.view, day: iso(state.cursor), selDate: state.selDate || null, bankOpen: state.bankOpen });
   // Minggu, Bulan — and Rencana on Wepeka's own brands.
   const views = [...(guidedNow() ? ["week", "month"] : ["month", "week"]), ...(canSeePlan(brandId) ? ["rencana"] : [])];
   // "Tugasku" (2026-12-14): everyone starts on all content; a person on
@@ -885,7 +890,7 @@ function renderMonth(body, brandId, state, items, campaigns, campaignById, refre
           // The chip wears its step's colour; Pro also keeps the funnel dot
           // and the campaign mark.
           return `
-          <div class="cal-item calx-chip ${isSlot ? "is-slot" : ""} ${done ? "is-done" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" draggable="${done ? "false" : "true"}" data-id="${c.id}" title="${escapeHtml(isSlot ? `${itemTitle} — ${t("roadmap.cal.slot")}` : itemTitle)}" style="--stage:${stageColor(c.status)};">
+          <div class="cal-item calx-chip ${isSlot ? "is-slot" : ""} ${done ? "is-done" : ""} ${state.highlightId === c.id ? "is-highlight" : ""}" draggable="${done ? "false" : "true"}" data-id="${c.id}" title="${escapeHtml(isSlot ? `${itemTitle} — ${t("roadmap.cal.slot")}` : itemTitle)}" style="--stage:${stageColor(c)};">
             ${guidedNow() ? "" : `<span class="swatch" style="background:${FUNNEL_COLOR[c.funnel]}"></span>`}
             ${campaign && !guidedNow() ? `<span class="cal-item-campaign-dot" title="${escapeHtml(campaignDisplayName(campaign.name))}" ${c.goalLane ? `style="background:${GOAL_LANE_COLOR[c.goalLane] || "var(--brand-tint)"}"` : ""}></span>` : ""}
             <span class="calx-chip-t">${done ? icon("check", { size: 11 }) : ""}${escapeHtml(c.title || t("common.untitled"))}</span>

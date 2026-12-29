@@ -74,6 +74,7 @@ export function noteNavigation(hash) {
 
 export function returnTo() {
   const ctx = read();
-  if (!ctx?.from || location.hash === ctx.from) return null;
+  // quiet: the page has its own way back ("Semua konten").
+  if (!ctx?.from || ctx.quiet || location.hash === ctx.from) return null;
   return { hash: ctx.from, label: ctx.fromLabel || "" };
 }

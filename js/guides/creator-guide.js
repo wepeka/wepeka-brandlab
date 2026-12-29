@@ -195,7 +195,7 @@ function executionSteps() {
 
 function pemulaIntroSteps(hasOpen) {
   if (hasOpen) {
-    return [{ selector: ".cw-item", title: t("guide.creator.existing.title"), body: t("cg.list.body"), interactive: { type: "clickAny" } }];
+    return [{ selector: [".fd-main [data-open]", ".fd-main [data-peek]", ".cw-item"], title: t("guide.creator.existing.title"), body: t("cg.list.body"), interactive: { type: "clickAny" } }];
   }
   return [
     { selector: "#new-content", title: t("guide.creator.new.title"), body: t("guide.creator.new.body"), interactive: { type: "click", extraSelectors: ["#new-content-empty"] } },

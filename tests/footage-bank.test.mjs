@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.TZ = "Asia/Jakarta";
+const kept = new Map();
+globalThis.sessionStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
 globalThis.location ??= { hash: "#/", href: "http://localhost/", pathname: "/" };
 globalThis.fetch = async () => {
   throw new Error("no network in tests");
@@ -51,11 +53,11 @@ test("waiting on the shoot: a video at Syuting or Edit with no clip and no cut â
   assert.deepEqual(list.map((c) => c.id), ["soon", "late", "nodate"]);
 });
 
-test("Antrean: the Galeri tile says which videos have footage, and the Footage view lists the bank and what still waits", async () => {
+test("Finder: the tile says which videos have footage, and the Footage view lists the bank and what still waits", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   await store.initStore("test-uid-footage-bank");
   const day = (n) => store.localISODate(new Date(Date.now() + n * DAY));
   const b = store.createBrand({ name: "Quatro" });
@@ -65,12 +67,10 @@ test("Antrean: the Galeri tile says which videos have footage, and the Footage v
   store.createContent(b.id, { title: "Bukan Cuma Main", status: "editing", scheduleDate: day(1), platform: "Instagram", format: "Reels" });
   store.createContent(b.id, { title: "Carousel pembuka", status: "editing", scheduleDate: day(1), platform: "Instagram", format: "Carousel" });
   const was = auth.currentUser;
-  let view = null;
+  const { go } = await import("../js/nav-context.js");
   try {
-    view = globalThis.localStorage?.getItem("posting:queueView");
     auth.currentUser = { uid: ADMIN_UIDS[0] };
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
-    globalThis.localStorage?.setItem("posting:queueView", "list");
     render(root, { brandId: b.id })?.();
     let html = root.innerHTML;
     const tile = (title) => {
@@ -78,17 +78,17 @@ test("Antrean: the Galeri tile says which videos have footage, and the Footage v
       assert.ok(at > 0, `${title} is in the gallery`);
       return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
     };
-    assert.match(html, /data-view="footage"/, "the Footage view is offered on a brand with footage");
+    assert.match(html, /data-shelf="footage"/, "the Footage shelf is offered on a brand with footage");
     assert.match(tile("Mic Up dua"), /has-ft/);
     assert.match(tile("Mic Up dua"), /Footage siap/);
     assert.match(tile("Mic Up dua"), /2 klip/);
     assert.match(tile("Mic Up satu"), /class="pq-g-ft"[^>]*>.*?1 klip<\/span>/s, "a piece with a cut shows the count");
     assert.doesNotMatch(tile("Bukan Cuma Main"), /pq-g-ft|has-ft/);
 
-    globalThis.localStorage?.setItem("posting:queueView", "footage");
+    go(`#/brand/${b.id}/content/creator`, { shelf: "footage" });
     render(root, { brandId: b.id })?.();
     html = root.innerHTML;
-    assert.match(html, /class="fb"/, "the Footage view is open");
+    assert.match(html, /class="fb"/, "the Footage shelf is open");
     assert.match(html, /3 klip footage/);
     assert.ok(html.indexOf("Mic Up dua") < html.indexOf("Mic Up satu"), "the newest arrival first");
     assert.equal((html.match(/data-fb-clip=/g) || []).length, 3, "a still per clip");
@@ -98,30 +98,27 @@ test("Antrean: the Galeri tile says which videos have footage, and the Footage v
     assert.doesNotMatch(wait, /Mic Up/);
   } finally {
     auth.currentUser = was;
-    if (view == null) globalThis.localStorage?.removeItem("posting:queueView");
-    else globalThis.localStorage?.setItem("posting:queueView", view);
   }
 });
 
-test("a brand with no client and no footage keeps Galeri and Feed only", async () => {
+test("a brand with no client and no footage gets no Footage shelf", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   const b = store.createBrand({ name: "winkhsin" });
   store.createContent(b.id, { title: "Reel biasa", status: "editing", platform: "Instagram", format: "Reels" });
   const was = auth.currentUser;
   try {
     auth.currentUser = { uid: ADMIN_UIDS[0] };
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
-    globalThis.localStorage?.setItem("posting:queueView", "footage");
+    (await import("../js/nav-context.js")).go(`#/brand/${b.id}/content/creator`, { shelf: "footage" });
     render(root, { brandId: b.id })?.();
-    assert.doesNotMatch(root.innerHTML, /data-view="footage"/);
+    assert.doesNotMatch(root.innerHTML, /data-shelf="footage"/);
     assert.doesNotMatch(root.innerHTML, /class="fb"/, "falls back to the gallery");
     assert.match(root.innerHTML, /class="pq-gal"/);
   } finally {
     auth.currentUser = was;
-    globalThis.localStorage?.removeItem("posting:queueView");
   }
 });
 

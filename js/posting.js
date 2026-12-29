@@ -11,7 +11,8 @@
 //   posting = {
 //     versions: [{ id, n, status: "pending"|"revision"|"approved", at, by, drive: { id, link, folderId, ext, poster }, name, size, w, h, dur }],
 //     finalId,                 // the approved version that gets posted
-//     notes: [{ id, versionId, t, text, at, done }],
+//     approvals: { [cutId]: { [uid]: { name, at, by } } },  // who approved it (js/approvals.js)
+//     notes: [{ id, versionId, t, text, at, done, uid, name }],
 //     time: "19:00",           // WIB, the day is the piece's scheduleDate
 //     ig: { state: "scheduled"|"published"|"failed", at, error, permalink },
 //     fb: { state: "scheduled"|"waiting"|"sent"|"done"|"failed"|"skipped", page, permalink, error },  // the brand's Facebook Page, after Instagram
@@ -24,9 +25,12 @@
 // Scheduling still only marks the piece until the server worker exists; that
 // worker will copy the final cut to a short-lived spot for Instagram to
 // fetch (.claude/social-hub/ARSITEKTUR.md).
-import { listBrands, getBrand, updateBrand, listContent, getContent, createContent, updateContent, setContentQuiet, localISODate, onChange as onStoreChange, isClientMember, brandRole, canEditBrand, scopeBrandId, isTimOn } from "./store.js";
-import { isAdmin, currentUid } from "./account.js";
-import { can } from "./permissions.js";
+import { listBrands, getBrand, updateBrand, listContent, getContent, createContent, updateContent, changePosting, setContentQuiet, localISODate, onChange as onStoreChange, isClientMember, brandRole, canEditBrand, scopeBrandId, isTimOn } from "./store.js";
+import { isAdmin, currentUid, currentName } from "./account.js";
+import { can, roleOfMember } from "./permissions.js";
+import { approvalsOf, approvalStand, approveCut, unapproveCut, dropApproval, canApproveCut, approversOf, approverChoices } from "./approvals.js";
+import { volumeHTML, wireVolume } from "./volume.js";
+import { setSoloCheck } from "./stage-colors.js";
 import { driveStatus, connectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
 import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileURL, outboxThumb, writeDecisions, addToOutbox, writeRootFile } from "./outbox.js";
 import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
@@ -34,6 +38,7 @@ import { ensureCodes, videoCode, codedPiece, trialFields, nextTrialLetter, brand
 import { outboxFile } from "./outbox.js";
 import { clientFolderOf, clientFolderHTML, folderURL, linkAllowed, wireClientFolder } from "./client-folder.js";
 import { syncFootageToMac, macName, wantsMac, wishMac, freshLook } from "./footage-mac.js";
+import { askCutCheck, askTwinUpload, twinsOf, twinMap } from "./cut-check.js";
 import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey, editorViewKey } from "./review-share.js";
 import { flushPendingWrites } from "./firebase.js";
 import { postToInstagram, shareToFacebook, cancelInstagramPost } from "./ig-post.js";
@@ -624,6 +629,8 @@ export function postingState(c) {
   return "revision";
 }
 
+setSoloCheck((c) => isSoloBrand(c));
+
 // A brand nobody else works on: no Kerja Tim member and not Wepeka's own
 // desk (owner, 2026-11-24: "Untuk pengguna individu, jangan memaksakan
 // workflow approval yang tidak diperlukan"). Approving stays possible, it's
@@ -642,6 +649,10 @@ function stateLabel(c, key = postingState(c)) {
   if (isClientView(c)) return t(`post.cst.${key}`);
   const p = postingOf(c);
   if (key === "none" && c?.status === "editing") return t("post.state.editing");
+  if (key === "review") {
+    const s = approvalStand(getBrand(c.brandId), p, latestOf(p));
+    if (s.need.length > 1 && s.list.length) return t("post.appr.partly", { n: s.need.length - s.missing.length, all: s.need.length });
+  }
   if (key === "review" && (latestOf(p)?.n || 0) > 0) return t("post.state.rereview");
   if (key === "ready") return t(c?.scheduleDate && String(c?.caption || "").trim() ? "post.state.readyUpload" : isSoloBrand(c) ? "post.state.readySolo" : "post.state.ready");
   return t(`post.state.${key}`, { time: p.time || "" }).trim();
@@ -865,22 +876,95 @@ function cancelThumbnail(contentId) {
   toast(t("post.thumb.cancelled"));
 }
 
-// One decision on one cut — the review mode's buttons. Same rules as the
-// drawer: approving makes it the cut that gets posted; asking for changes
-// can carry a note at a moment of the video. Written back for Claude.
+// ---------------------------------------------------------------- approval
+// Who I am on a brand, for "Disetujui oleh …" and my notes.
+const myName = (brand) => { const m = brand?.members?.[currentUid()]; return m?.name || m?.email || currentName() || brand?.ownerName || ""; };
+// Naming who has to approve (owner, 2026-12-29: "admin bisa edit"): the
+// brand's owner, Wepeka's team, and a Kerja Tim Admin. Same in firestore.rules.
+export function canSetApprovers(x) {
+  const b = brandOfC(x);
+  if (!b || isClientView(b) && !b.members?.[currentUid()]) return false;
+  return b.ownerId === currentUid() || teamOn(b) || (!b.members?.[currentUid()]?.klien && roleOfMember(b.members?.[currentUid()]) === "admin");
+}
+// This cut waits on ME: unchecked, and I'm one who approves and haven't yet.
+export function waitsOnMe(c) {
+  const p = postingOf(c);
+  const last = latestOf(p);
+  if (postingState(c) !== "review" || !last) return false;
+  const b = getBrand(c.brandId);
+  return canApproveCut(b, currentUid()) && !approvalsOf(p, last).some((a) => a.uid === currentUid());
+}
+// Notes still open on the cut that counts now (the final one, else the newest).
+export function openNoteCount(c) {
+  const p = isClientView(c) ? clientPosting(postingOf(c)) : postingOf(c);
+  const v = p.versions.find((x) => x.id === p.finalId) || latestOf(p);
+  return v ? p.notes.filter((n) => n.versionId === v.id && !n.done).length : 0;
+}
+// "Winson, Rina" for a tile or a card; "" before anyone approved.
+export function approvedByLine(c) {
+  const p = postingOf(c);
+  const v = p.versions.find((x) => x.id === p.finalId) || latestOf(p);
+  const names = approvalsOf(p, v).map((a) => a.name || (a.by === "client" ? t("post.note.client") : "")).filter(Boolean);
+  return names.length ? t("post.appr.by", { names: names.join(", ") }) : "";
+}
+
+// One decision on one cut — the review mode's buttons and the piece's page.
+// Approving counts for this account; the cut becomes the one that gets
+// posted once everyone needed has approved (js/approvals.js). Asking for
+// changes can carry a note at a moment of the video. Written back for
+// Claude. → { complete, missing: [name] }
 export function decide(contentId, vid, verdict, note) {
   const c = getContent(contentId);
-  if (!c) return;
-  const p = postingOf(c);
-  const next = { ...p, versions: p.versions.map((x) => (x.id === vid ? { ...x, status: verdict === "approve" ? "approved" : "revision" } : x)) };
-  if (verdict === "approve") {
-    markFinalInDrive(p, p.finalId, vid);
-    next.finalId = vid;
-  } else if (p.finalId === vid) next.finalId = null;
-  if (note?.text) next.notes = [...(p.notes || []), { id: `n${Date.now().toString(36)}`, versionId: vid, t: Math.floor(note.t || 0), text: note.text, at: Date.now(), done: false }];
-  updateContent(contentId, { posting: next });
+  if (!c) return { complete: false, missing: [] };
+  const brand = getBrand(c.brandId);
+  const uid = currentUid();
+  const was = postingOf(c);
+  const now = Date.now();
+  const n = note?.text ? newNote(brand, vid, note.t === null ? null : Math.floor(note.t || 0), note.text, now) : null;
+  changePosting(contentId, (p) => {
+    const q = n && !p.notes.some((x) => x.id === n.id) ? { ...p, notes: [...p.notes, n] } : p;
+    if (verdict === "approve") return approveCut(brand, q, { versionId: vid, uid, name: myName(brand), now }).posting;
+    if (verdict === "unapprove") return unapproveCut(brand, q, { versionId: vid, uid }).posting;
+    if (verdict === "comment") return q;
+    return { ...dropApproval(q, vid, uid), versions: q.versions.map((x) => (x.id === vid ? { ...x, status: "revision" } : x)), finalId: q.finalId === vid ? null : q.finalId ?? null };
+  });
+  const after = postingOf(getContent(contentId));
+  const complete = after.finalId === vid;
+  if (verdict === "approve" && complete) markFinalInDrive(was, was.finalId, vid);
   writeBack(contentId);
-  if (verdict === "approve") keepClientFinal(contentId);
+  if (verdict === "approve" && complete) keepClientFinal(contentId);
+  return { complete, missing: approvalStand(brand, after, after.versions.find((x) => x.id === vid)).missing.map((x) => x.name) };
+}
+const newNote = (brand, versionId, at, text, now = Date.now()) => ({ id: `n${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`, versionId, t: at, text, at: now, done: false, uid: currentUid() || "", name: myName(brand) });
+export const approvedToast = (label, r) => t(r.complete ? "post.toast.approved" : "post.appr.waitToast", { label, names: r.missing.join(", ") });
+
+// "Siapa yang menyetujui": tick the accounts; every ticked one has to approve.
+export function openApprovers(brandId, { onSaved } = {}) {
+  const brand = getBrand(brandId);
+  if (!brand || !canSetApprovers(brand)) return;
+  const on = new Set(approversOf(brand));
+  const label = (x) => (x.uid === currentUid() ? t("post.appr.me", { name: myName(brand) || x.name }) : x.name || t("post.editor.someone"));
+  openModal({
+    title: t("post.appr.setTitle"),
+    width: "min(480px, 94vw)",
+    bodyHTML: `<p class="pst-appr-what">${t("post.appr.setWhat")}</p>
+      <div class="pst-appr-list">${approverChoices(brand).map((x) => `<label class="pst-appr-pick ${x.may ? "" : "is-off"}"><input type="checkbox" value="${escapeHtml(x.uid)}" ${on.has(x.uid) ? "checked" : ""} ${x.may ? "" : "disabled"}><span><b>${escapeHtml(label(x))}</b><small>${x.may ? t(x.owner ? "post.appr.owner" : x.klien ? "post.note.client" : "post.appr.team") : t("post.appr.mayNot")}</small></span></label>`).join("")}</div>
+      <p class="pst-hint" id="pst-appr-sum"></p>`,
+    footHTML: `<button type="button" class="btn btn-ghost" data-appr-close>${t("common.cancel")}</button><button type="button" class="btn btn-primary" data-appr-save>${t("common.save")}</button>`,
+    onMount: (el) => {
+      const picked = () => qsa("input:checked", el).map((x) => x.value);
+      const sum = () => { const n = picked().length; qs("#pst-appr-sum", el).innerHTML = `${icon("info", { size: 13 })}${t(n > 1 ? "post.appr.sumAll" : n ? "post.appr.sumOne" : "post.appr.sumNone", { n })}`; };
+      qsa("input", el).forEach((x) => x.addEventListener("change", sum));
+      sum();
+      qs("[data-appr-close]", el).addEventListener("click", () => closeOverlay(el));
+      qs("[data-appr-save]", el).addEventListener("click", () => {
+        updateBrand(brandId, { approvers: { uids: picked(), at: Date.now(), by: currentUid() || "" } });
+        closeOverlay(el);
+        toast(t("post.appr.saved"));
+        onSaved?.();
+      });
+    },
+  });
 }
 
 // Approved here: in the client's Google Drive only that cut stays — older
@@ -950,7 +1034,7 @@ export const uploadMenuItemHTML = (brandId) => (canUsePosting(brandId) ? `<butto
 // ---------------------------------------------------------------- review
 
 export function reviewQueue() {
-  return listBrands().filter((b) => canUsePosting(b)).flatMap((b) => listContent(b.id).filter((c) => postingState(c) === "review").map((c) => ({ brand: b, c })));
+  return listBrands().filter((b) => canUsePosting(b)).flatMap((b) => listContent(b.id).filter(waitsOnMe).map((c) => ({ brand: b, c })));
 }
 
 export function reviewButtonHTML() {
@@ -983,7 +1067,7 @@ export function wirePosting(root, { brandId } = {}) {
       </button>`;
     }).join("") : `<div class="pst-review-empty">${t("post.review.empty")}</div>`}<div class="menu-divider"></div><button data-pst-queue>${icon("layers", { size: 15 })}${t("pq.openPage")}</button>`;
     menu.addEventListener("click", (ev) => {
-      if (ev.target.closest("[data-pst-queue]")) { closeMenu(); location.hash = `#/brand/${brandId}/content/antrean`; return; }
+      if (ev.target.closest("[data-pst-queue]")) { closeMenu(); location.hash = `#/brand/${brandId}/content/creator`; return; }
       const id = ev.target.closest("[data-pst-open]")?.dataset.pstOpen;
       if (!id) return;
       closeMenu();
@@ -1268,12 +1352,13 @@ async function addVersion(contentId, picked, onChange) {
   const files = (Array.isArray(picked) ? picked : [picked]).filter(Boolean);
   const slides = files.filter(isSlideFile).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
   const video = files.find(isVideoFile);
-  if (slides.length && (!video || takesSlides(getContent(contentId)))) return addSlides(contentId, slides, onChange);
+  if (slides.length && (!video || takesSlides(getContent(contentId)))) return (await freshFile(contentId, slides)) ? addSlides(contentId, slides, onChange) : null;
   if (!video && files.length) { toast(t("post.toast.notCut"), "error"); return null; }
   const file = video;
   const problem = fileProblem(file);
   if (problem) { toast(problem, "error"); return null; }
   if (UPLOADS.has(contentId)) { toast(t("post.toast.busy"), "error"); return null; }
+  if (!(await freshFile(contentId, [file]))) return null;
   const c = getContent(contentId);
   if (!c) return null;
   if (handCutToFolder(c)) {
@@ -1445,7 +1530,7 @@ function mountPosting(root, { contentId, part = "video", onChange } = {}) {
   uploadWatchers.add(watch);
   // A decision from elsewhere (the client's link, Claude's next cut, another
   // device) shows up here — unless the person is typing.
-  const sig = () => { const c = getContent(contentId); const p = postingOf(c); return JSON.stringify([p.client, Object.keys(p.previews || {}), p.versions.map((v) => [v.id, v.status, v.changeNote]), (p.notes || []).map((n) => [n.id, n.done]), p.ig?.state, p.ig?.permalink, p.fb?.state, p.fb?.permalink, p.finalId, p.editor?.status, p.thumb?.status, p.cover, (p.covers || []).length, p.time, c?.scheduleDate, c?.caption]); };
+  const sig = () => { const c = getContent(contentId); const p = postingOf(c); return JSON.stringify([p.client, Object.keys(p.previews || {}), p.versions.map((v) => [v.id, v.status, v.changeNote]), (p.notes || []).map((n) => [n.id, n.done]), p.ig?.state, p.ig?.permalink, p.fb?.state, p.fb?.permalink, p.finalId, p.approvals, getBrand(c?.brandId)?.approvers?.uids, p.editor?.status, p.thumb?.status, p.cover, (p.covers || []).length, p.time, c?.scheduleDate, c?.caption]); };
   let seen = sig();
   const offStore = onStoreChange(() => {
     if (!root.isConnected) { offStore(); return; }
@@ -1527,6 +1612,7 @@ function paint(root, contentId, ui, repaint) {
           <button type="button" class="pst-play" id="pst-play" aria-label="${t("post.play")}">${icon("play", { size: 16 })}</button>
           <div class="pst-seek-wrap"><input type="range" id="pst-seek" min="0" max="${Math.max(1, v.dur || 10)}" step="0.05" value="0" aria-label="${t("post.play")}">${marksHTML(p, v)}</div>
           <span class="pst-time" id="pst-time">0:00 / ${clock(v.dur)}</span>
+          ${volumeHTML()}
         </div>
         <div id="pst-format">${formatLineHTML(v)}</div>` : ""}
         ${up ? progressHTML(up) : ""}
@@ -1541,7 +1627,7 @@ function paint(root, contentId, ui, repaint) {
     </section>
 
     <div class="pst-side">
-    ${v ? decideHTML(p, v, prev, ui, v.id === latestOf(p).id ? editorBlockHTML(c, ui) : "", isVideo && !needSource) : ""}
+    ${v ? decideHTML(c, p, v, prev, ui, v.id === latestOf(p).id ? editorBlockHTML(c, ui) : "", isVideo && !needSource) : ""}
     ${v && !needSource ? `<section class="pst-block pst-more">
       ${versionsHTML(p, v, up, { sent: !!(p.client || clientsOf(brand).length) })}
       ${ownDownloadHTML(c, v)}
@@ -1600,6 +1686,7 @@ function paintClient(root, c, ui, repaint) {
           <button type="button" class="pst-play" id="pst-play" aria-label="${t("post.play")}">${icon("play", { size: 16 })}</button>
           <div class="pst-seek-wrap"><input type="range" id="pst-seek" min="0" max="${Math.max(1, v.dur || 10)}" step="0.05" value="0" aria-label="${t("post.play")}">${marksHTML(p, v)}</div>
           <span class="pst-time" id="pst-time">0:00 / ${clock(v.dur)}</span>
+          ${volumeHTML()}
         </div>` : ""}
         ${prev && isVideo ? `<button type="button" class="pst-link" id="pst-compare">${icon(ui.compare ? "x" : "layers", { size: 13 })}${ui.compare ? t("post.compare.off") : t("post.compare.on", { label: versionLabel(prev) })}</button>` : ""}
       ` : `
@@ -1610,7 +1697,7 @@ function paintClient(root, c, ui, repaint) {
         </div>`}
     </section>
     <div class="pst-side">
-    ${v && !gap ? decideHTML(p, v, prev, ui, "", isVideo) : ""}
+    ${v && !gap ? decideHTML(c, p, v, prev, ui, "", isVideo) : ""}
     ${v && !gap ? `<section class="pst-block pst-more">
       ${versionsHTML(p, v, null, { add: false })}
       <div class="pst-cl-dl">${clientDownloadHTML(v)}</div>
@@ -1854,6 +1941,9 @@ const saveFile = (href, name) => {
 // The button spins while the file is read; several slides one after another.
 export async function downloadCut(c, v, btn) {
   if (!btn || btn.disabled) return;
+  if (!(await finalChecked(c, v, { title: t("dc.title.download"), confirmLabel: t("dc.go.download") }))) return;
+  // Saving the tick repaints the page: the button pressed may be gone.
+  if (!btn.isConnected) btn = document.createElement("button");
   const label = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = `<span class="spinner" style="width:14px;height:14px;"></span>${btn.dataset.compact ? "" : `<span>${t("post.cl.dlMaking")}</span>`}`;
@@ -2349,63 +2439,96 @@ function whereHTML(brand, c, v) {
   return `<p class="pst-where">${icon("folder", { size: 13 })}<span><b>${t("post.drive.where")}</b> ${driveFolderPath(brand, c).map(escapeHtml).join(" › ")}</span>${v.drive.link ? `<a href="${escapeHtml(v.drive.link)}" target="_blank" rel="noopener">${t("post.drive.open")}</a>` : ""}</p>`;
 }
 
+// Approving, on its own (owner, 2026-12-29: "tumpuk komen dan approval" —
+// the two used to share one box, and approving closed the notes): who has
+// approved this cut, who hasn't yet, and this account's own button.
+function approvalHTML(c, p, v, ui) {
+  const brand = getBrand(c.brandId);
+  const me = currentUid();
+  const label = escapeHtml(versionLabel(v));
+  // The client answers only on the cut sent to them.
+  if (ui.client && v.id !== p.client?.versionId) return `<section class="pst-block pst-appr"><p class="pst-result">${icon("layers", { size: 15 })}<span>${t("post.cl.older")}</span></p></section>`;
+  const s = approvalStand(brand, p, v);
+  const ok = v.status === "approved";
+  const mine = s.list.some((a) => a.uid === me);
+  const asked = s.need.includes(me);
+  const may = canApproveCut(brand, me);
+  const booked = ["scheduled", "published"].includes(p.ig?.state) || c.status === "published";
+  const final = p.versions.find((x) => x.id === p.finalId);
+  const person = (a) => (a.uid === me ? t("post.appr.me", { name: a.name || myName(brand) }) : a.name || t(a.by === "client" ? "post.note.client" : "post.appr.team"));
+  const rows = [
+    ...s.list.map((a) => `<li class="is-ok">${icon("check", { size: 14 })}<span><b>${t("post.appr.by", { names: escapeHtml(person(a)) })}</b>${a.by === "client" ? `<em class="pst-note-who is-client">${t("post.note.client")}</em>` : ""}${a.at ? `<small>${escapeHtml(timeLabel(a.at))}</small>` : ""}</span></li>`),
+    ...(v.status !== "revision" && (s.list.length || s.need.length > 1) ? s.missing : []).map((a) => `<li>${icon("clock", { size: 14 })}<span><b>${escapeHtml(a.uid === me ? t("post.appr.me", { name: myName(brand) || a.name }) : a.name || t("post.appr.team"))}</b><small>${t("post.appr.notYet")}</small></span></li>`),
+  ].join("");
+  const okBtn = (key) => `<button type="button" class="cl-cta pst-cta" id="pst-ok"><span>${t(key, { label })}</span><span class="cl-cta-dot pst-dot-ok">${icon("check", { size: 16 })}</span></button>`;
+  let head;
+  let btn = "";
+  if (v.status === "revision") {
+    head = ui.client ? `<p class="pst-result is-rev">${icon("refresh", { size: 15 })}<span>${tc("post.cl.revising")}</span></p>`
+      : `<p class="pst-result is-rev">${icon("refresh", { size: 15 })}<span>${t("post.decide.revising")} <button type="button" class="pst-link" id="pst-undo">${t("post.decide.undo")}</button></span></p>`;
+    if (ui.client && may) btn = okBtn("post.cl.ok");
+  } else if (ok) {
+    head = `<p class="pst-result is-ok">${icon("check", { size: 15 })}<span>${ui.client ? t(s.missing.length ? "post.appr.yoursIn" : "post.cl.approved")
+      : v.id === p.finalId ? t("post.decide.approved") : `${t("post.decide.approvedOther", { label: escapeHtml(final ? versionLabel(final) : "") })} <button type="button" class="pst-link" id="pst-use">${t("post.decide.useThis")}</button>`}</span></p>`;
+    // Someone else approved it: this account can still put its name to it.
+    if (!mine && !booked && (asked || (may && !s.need.length && s.list.length))) btn = `<button type="button" class="btn btn-secondary btn-sm" id="pst-ok">${icon("check", { size: 14 })}${t("post.appr.meToo")}</button>`;
+  } else {
+    head = `<h4>${t(s.list.length && (mine || !may) ? "post.appr.halfTitle" : ui.client ? "post.cl.ask" : "post.decide.title", { label })}</h4>`;
+    if (!mine && may) btn = okBtn("post.decide.ok");
+    else if (!may) head += `<p class="pst-hint">${icon("lock", { size: 13 })}${t("post.appr.only", { names: escapeHtml(approverChoices(brand).filter((x) => s.need.includes(x.uid)).map((x) => x.name).filter(Boolean).join(", ")) })}</p>`;
+  }
+  // Taking it back: my own, or one from before names were kept.
+  const back = !booked && v.status !== "revision" && (mine || (ok && !s.list.length)) ? `<button type="button" class="pst-link" id="pst-unok">${t("post.appr.undo")}</button>` : "";
+  const set = canSetApprovers(brand) && !ui.client ? `<button type="button" class="pst-link" id="pst-approvers">${icon("users", { size: 13 })}${t("post.appr.set")}</button>` : "";
+  return `<section class="pst-block pst-appr ${ok ? "is-ok" : v.status === "revision" ? "is-rev" : ""}">
+      <div class="pst-rev-ask"><div class="pst-appr-head">${head}</div>${btn}</div>
+      ${rows ? `<ul class="pst-appr-who">${rows}</ul>` : ""}
+      ${back || set ? `<div class="pst-appr-foot">${back}${set}</div>` : ""}
+    </section>`;
+}
+
 // The revision column (owner, 2026-11-02: "lebih clear dilihat kolom
-// revisinya"): what changed in this cut, approve, then the notes by second
-// and the box to write the next one — sitting right next to the video.
-// Writing a note on an unchecked cut is asking for changes, so there's no
-// separate "Minta revisi" step any more.
-function decideHTML(p, v, prev, ui, editor = "", timed = true) {
+// revisinya"): what changed in this cut, the notes by second and the box to
+// write the next one — sitting right next to the video. Writing a note on an
+// unchecked cut is asking for changes, so there's no separate "Minta revisi"
+// step. An approved cut still takes comments (2026-12-29): they leave the
+// approval alone, and "Minta revisi" next to it opens the cut up again.
+function decideHTML(c, p, v, prev, ui, editor = "", timed = true) {
   const label = versionLabel(v);
   const mine = p.notes.filter((n) => n.versionId === v.id).sort(byTime);
   // The last cut's notes still open, and the ones Claude says this cut fixed.
   const fixedInCut = (n) => n.doneBy === "editor";
   const older = prev ? p.notes.filter((n) => n.versionId === prev.id && (!n.done || fixedInCut(n))).sort(byTime) : [];
-  const who = (n) => (n.by === "client" ? `<em class="pst-note-who is-client">${escapeHtml(n.name ? t("post.note.clientNamed", { name: n.name }) : t("post.note.client"))}</em>` : ui.client ? `<em class="pst-note-who">Wepeka</em>` : "") + (fixedInCut(n) ? `<em class="pst-note-who">${t("post.note.fixedInCut")}</em>` : "");
+  const who = (n) => (n.by === "client" ? `<em class="pst-note-who is-client">${escapeHtml(n.name ? t("post.note.clientNamed", { name: n.name }) : t("post.note.client"))}</em>` : ui.client ? `<em class="pst-note-who">${escapeHtml(clientTeam(c))}</em>` : n.name ? `<em class="pst-note-who">${escapeHtml(n.name)}</em>` : "") + (fixedInCut(n) ? `<em class="pst-note-who">${t("post.note.fixedInCut")}</em>` : "");
   const chip = (n) => (isWhole(n)
     ? `<span class="pst-note-t is-whole">${icon("expand", { size: 10 })}${t(timed ? "post.note.whole" : "post.note.wholePlain")}</span>`
     : `<button type="button" class="pst-note-t" data-seek="${n.t}" title="${escapeHtml(t("post.note.jump"))}">${icon("play", { size: 10 })}${clock(n.t)}</button>`);
   const note = (n, here) => `<div class="pst-note ${n.done ? "is-done" : ""}" ${here && !isWhole(n) ? `data-note-at="${n.t}"` : ""}>${chip(n)}<span>${who(n)}${escapeHtml(n.text)}</span>${ui.client ? (n.done ? `<em class="pst-note-who">${t("post.note.done")}</em>` : "") : `<label><input type="checkbox" data-note="${n.id}" ${n.done ? "checked" : ""}>${t("post.note.done")}</label>`}</div>`;
-  const final = p.versions.find((x) => x.id === p.finalId);
-  // The client writes only on the cut sent to them, until it's approved.
+  // The client writes only on the cut sent to them; nobody after it's up.
   const current = !ui.client || v.id === p.client?.versionId;
-  const writing = current && ["pending", "revision"].includes(v.status);
+  const up = p.ig?.state === "published" || c.status === "published";
+  const writing = current && !up;
+  const approved = v.status === "approved";
+  // Booked on Instagram: comments yes, opening it up again no.
+  const reopen = approved && p.ig?.state !== "scheduled";
   // A video note is pinned to the second on screen, or — picked here — goes
   // for the whole video.
   const whole = timed && !!ui.noteWhole;
   const scope = (key, on, ic, label) => `<button type="button" class="pst-type ${on ? "is-on" : ""}" data-note-scope="${key}" aria-pressed="${on}">${icon(ic, { size: 13 })}${label}</button>`;
   const open = mine.filter((n) => !n.done).length;
-  let head;
-  if (ui.client && !current) {
-    head = `<p class="pst-result">${icon("layers", { size: 15 })}<span>${t("post.cl.older")}</span></p>`;
-  } else if (ui.client && v.status === "approved") {
-    head = `<p class="pst-result is-ok">${icon("check", { size: 15 })}<span>${t("post.cl.approved")}</span></p>`;
-  } else if (ui.client && v.status === "revision") {
-    head = `<div class="pst-rev-ask"><p class="pst-result is-rev">${icon("refresh", { size: 15 })}<span>${tc("post.cl.revising")}</span></p>
-        <button type="button" class="cl-cta pst-cta" id="pst-ok"><span>${t("post.cl.ok", { label: escapeHtml(label) })}</span><span class="cl-cta-dot pst-dot-ok">${icon("check", { size: 16 })}</span></button></div>`;
-  } else if (v.status === "pending") {
-    head = `<div class="pst-rev-ask">
-        <h4>${t(ui.client ? "post.cl.ask" : "post.decide.title", { label: escapeHtml(label) })}</h4>
-        <button type="button" class="cl-cta pst-cta" id="pst-ok"><span>${t("post.decide.ok")}</span><span class="cl-cta-dot pst-dot-ok">${icon("check", { size: 16 })}</span></button>
-      </div>`;
-  } else if (v.status === "approved") {
-    head = v.id === p.finalId
-      ? `<p class="pst-result is-ok">${icon("check", { size: 15 })}<span>${t("post.decide.approved")}</span></p>`
-      : `<p class="pst-result is-ok">${icon("check", { size: 15 })}<span>${t("post.decide.approvedOther", { label: escapeHtml(final ? versionLabel(final) : "") })} <button type="button" class="pst-link" id="pst-use">${t("post.decide.useThis")}</button></span></p>`;
-  } else {
-    head = `<p class="pst-result is-rev">${icon("refresh", { size: 15 })}<span>${t("post.decide.revising")} <button type="button" class="pst-link" id="pst-undo">${t("post.decide.undo")}</button></span></p>`;
-  }
+  const send = approved ? t(whole || !timed ? "post.appr.comment" : "post.appr.commentAt", { time: clock(ui.t) }) : whole ? t("post.note.sendWhole") : timed ? t("post.note.send", { time: clock(ui.t) }) : t("post.note.sendPlain");
   return `
+    ${approvalHTML(c, p, v, ui)}
     <section class="pst-block pst-rev">
       ${v.changeNote ? `<p class="pst-change">${icon("edit", { size: 13 })}<span><b>${t("post.change.title", { label: escapeHtml(label) })}</b> ${escapeHtml(v.changeNote)}</span></p>` : ""}
-      ${head}
-      ${mine.length || writing ? `<div class="pst-rev-title">${icon("edit", { size: 15 })}<b>${t("post.rev.title", { label: escapeHtml(label) })}</b>${mine.length ? `<span class="pst-rev-n ${open ? "" : "is-clear"}">${open ? t("post.rev.open", { n: open }) : t("post.rev.allDone")}</span>` : ""}</div>` : ""}
-      ${mine.length ? `<div class="pst-notes">${mine.map((n) => note(n, true)).join("")}</div>` : writing ? `<p class="pst-rev-empty">${t(timed ? "post.rev.empty" : "post.rev.emptyPlain")}</p>` : ""}
+      ${mine.length || writing ? `<div class="pst-rev-title">${icon("edit", { size: 15 })}<b>${t(approved ? "post.appr.notesTitle" : "post.rev.title", { label: escapeHtml(label) })}</b>${mine.length ? `<span class="pst-rev-n ${open ? "" : "is-clear"}">${open ? t("post.rev.open", { n: open }) : t("post.rev.allDone")}</span>` : ""}</div>` : ""}
+      ${mine.length ? `<div class="pst-notes">${mine.map((n) => note(n, true)).join("")}</div>` : writing && !approved ? `<p class="pst-rev-empty">${t(timed ? "post.rev.empty" : "post.rev.emptyPlain")}</p>` : ""}
       ${writing ? `
-        <div class="pst-compose">
+        <div class="pst-compose ${approved ? "is-comment" : ""}">
           ${timed ? `<div class="pst-types pst-note-scope" role="group" aria-label="${escapeHtml(t("post.note.scope"))}">${scope("here", !whole, "clock", t("post.note.scopeHere"))}${scope("whole", whole, "expand", t("post.note.whole"))}</div>` : ""}
-          <label class="pst-compose-top" for="pst-note-text">${timed && !whole ? `<span class="pst-compose-t" id="pst-compose-t">${clock(ui.t)}</span>` : ""}<b>${t(whole ? "post.note.labelWhole" : timed ? "post.note.label" : "post.note.labelPlain")}</b></label>
+          <label class="pst-compose-top" for="pst-note-text">${timed && !whole ? `<span class="pst-compose-t" id="pst-compose-t">${clock(ui.t)}</span>` : ""}<b>${t(approved ? "post.appr.commentLabel" : whole ? "post.note.labelWhole" : timed ? "post.note.label" : "post.note.labelPlain")}</b></label>
           <textarea class="textarea" id="pst-note-text" rows="2" placeholder="${escapeHtml(t(whole ? "post.note.phWhole" : "post.note.ph"))}">${escapeHtml(ui.noteDraft || "")}</textarea>
-          <div class="pst-compose-foot"><small>${t(whole ? "post.note.hintWhole" : timed ? "post.note.hint" : "post.note.hintPlain")}</small><button type="button" class="btn btn-primary btn-sm" id="pst-note-send">${whole ? t("post.note.sendWhole") : timed ? t("post.note.send", { time: clock(ui.t) }) : t("post.note.sendPlain")}</button></div>
+          <div class="pst-compose-foot"><small>${t(approved ? "post.appr.commentHint" : whole ? "post.note.hintWhole" : timed ? "post.note.hint" : "post.note.hintPlain")}</small>${reopen ? `<button type="button" class="btn btn-secondary btn-sm" id="pst-note-revise">${t("post.decide.revise")}</button>` : ""}<button type="button" class="btn btn-primary btn-sm" id="pst-note-send" data-key="${approved ? "post.appr.commentAt" : "post.note.send"}">${send}</button></div>
         </div>` : ""}
       ${older.length ? `<div class="pst-notes is-prev"><div class="pst-sub">${t("post.note.prev", { label: escapeHtml(versionLabel(prev)) })}</div>${older.map((n) => note(n, false)).join("")}</div>` : ""}
       ${editor}
@@ -2437,7 +2560,7 @@ export function clientDriveLine(brand) {
   return { tone: "on", text: t("post.client.drive", { name: escapeHtml(who.name || who.email || ""), email: escapeHtml(cd.email || "") }) };
 }
 // The client's way in: the brand's Antrean Video in Brandlab.
-export const clientQueueURL = (brandId) => `${location.origin}/#/brand/${brandId}/content/antrean`;
+export const clientQueueURL = (brandId) => `${location.origin}/#/brand/${brandId}/content/creator`;
 
 function clientHTML(c, p, v, key) {
   if (["scheduled", "published", "failed"].includes(key) && !p.client) return "";
@@ -2509,6 +2632,65 @@ export function sendFailureKey(e) {
   return { setup: "post.client.setup", "drive-off": "post.client.driveOff", "drive-full": "post.client.driveFull", "own-off": "cf.err.ownOff", "own-full": "cf.err.ownFull", "folder-off": "post.client.folderOff", "link-team": "post.client.folderTeam" }[e?.code] || (e?.status === 503 ? "post.client.setup" : "post.client.failed");
 }
 
+// ---- The same file twice (js/cut-check.js) -----------------------------------
+// Bytes of a cut: written on it when it was added, or read off this laptop's
+// folder (cuts from before 2026-12-30 don't carry it) and kept for this tab.
+const SIZES = new Map(); // "contentId/versionId" → bytes
+export const cutSize = (c, v) => Number(v?.size) || SIZES.get(`${c.id}/${v?.id}`) || 0;
+const localNames = (v) => (v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file]);
+export async function readCutSizes() {
+  if (!OUT.connected) return;
+  const todo = listBrands().flatMap((b) => listContent(b.id)).flatMap((c) => postingOf(c).versions
+    .filter((v) => v.local?.file && postingOf(c).local?.key && holdsHere(c, v) && !cutSize(c, v)).map((v) => [c, v]));
+  for (let i = 0; i < todo.length; i += 16) {
+    await Promise.all(todo.slice(i, i + 16).map(async ([c, v]) => {
+      let n = 0;
+      try { for (const f of localNames(v)) n += (await outboxFile(postingOf(c).local.key, f)).size; } catch { n = -1; /* gone from the folder: don't look again */ }
+      SIZES.set(`${c.id}/${v.id}`, n);
+    }));
+  }
+}
+const allPieces = () => listBrands().flatMap((b) => listContent(b.id));
+export const twinsAcross = () => twinMap(allPieces(), cutSize);
+async function findTwins(c, v) {
+  await readCutSizes().catch(() => {});
+  const size = cutSize(c, v);
+  if (!(size > 0)) return null; // can't tell from here
+  return twinsOf({ contentId: c.id, versionId: v.id, size }, allPieces(), cutSize).map((x) => ({ ...x, label: versionLabel(x.v) }));
+}
+// The check itself: the cut that's about to go out, next to what it should be.
+async function cutChecked(c, v, { title, note = "", confirmLabel }) {
+  const p = postingOf(c);
+  const image = !!v.kind && v.kind !== "video";
+  const src = v.local && p.local?.key && OUT.connected && holdsHere(c, v) ? outboxFileURL(p.local.key, localNames(v)[0])
+    : ownFiles(c, v)[0]?.id ? driveVideoURL(ownFiles(c, v)[0].id, { key: deskDriveKey(c, v) }) : "";
+  return askCutCheck({
+    c, src, image, title, note, confirmLabel, code: videoCode, twins: findTwins(c, v),
+    facts: [versionLabel(v), [dayLabel(c.scheduleDate), p.time].filter(Boolean).join(" "), v.dur ? clock(v.dur) : "", v.name || ""],
+  });
+}
+// Posted by hand (owner, 2026-12-29: "sebelum upload wajib dobel cek"): the
+// final cut is looked at once, before its file is taken along or its day is
+// marked, whichever comes first. Who ticked it is kept on the piece
+// (posting.checked). Someone working alone is only asked when it's a double.
+async function finalChecked(c, v, words) {
+  const p = postingOf(c);
+  if (!v || p.finalId !== v.id || p.checked?.[v.id] || isClientView(c) || !["ready", "scheduled", "failed"].includes(postingState(c))) return true;
+  if (!isWepekaDesk() && !teamOn(c) && !(await findTwins(c, v))?.length) return true;
+  if (!(await cutChecked(c, v, words))) return false;
+  const now = postingOf(getContent(c.id));
+  updateContent(c.id, { posting: { ...now, checked: { ...(now.checked || {}), [v.id]: { uid: currentUid() || "", name: myName(getBrand(c.brandId)) || "", at: Date.now() } } } });
+  return true;
+}
+// A video picked by hand that already sits in another piece.
+async function freshFile(contentId, files) {
+  await ensureOutbox().catch(() => {});
+  await readCutSizes().catch(() => {});
+  const size = files.reduce((n, f) => n + f.size, 0);
+  const twins = twinsOf({ contentId, size }, allPieces(), cutSize).map((x) => ({ ...x, label: versionLabel(x.v) }));
+  return !twins.length || askTwinUpload({ twins, code: videoCode });
+}
+
 async function sendCut(contentId, versionId, repaint) {
   const c = getContent(contentId);
   const p = postingOf(c);
@@ -2518,6 +2700,7 @@ async function sendCut(contentId, versionId, repaint) {
   if (!fromDrive && !here) { toast(t("post.client.needFolder"), "error"); return; }
   if (!teamOn(c) && !deskOn(c) && v.status !== "approved") { toast(t("post.client.needApproval"), "error"); return; }
   if (clientDriveLine(getBrand(c.brandId)).tone !== "on") { toast(t("post.client.driveOff"), "error"); return; }
+  if (!(await cutChecked(c, v, { title: t("dc.title.client"), confirmLabel: t("post.client.send") }))) return;
   // The brand keeps Wepeka's code letters, so its client reads the same codes.
   const brand = getBrand(c.brandId);
   if (brand && !brand.videoPrefix) updateBrand(brand.id, { videoPrefix: brandCodePrefix(brand.id) });
@@ -2765,7 +2948,7 @@ function wire(root, contentId, ui, repaint) {
       if (stamp) {
         stamp.textContent = at;
         const send = qs("#pst-note-send", root);
-        if (send) send.textContent = t("post.note.send", { time: at });
+        if (send) send.textContent = t(send.dataset.key || "post.note.send", { time: at });
       }
       const frame = qs("#pst-th-time", root);
       if (frame) frame.textContent = at;
@@ -2781,6 +2964,7 @@ function wire(root, contentId, ui, repaint) {
       const line = qs("#pst-format", root);
       if (cur && line) line.innerHTML = formatLineHTML({ ...cur, w: main.videoWidth, h: main.videoHeight, dur: main.duration });
     };
+    wireVolume(root, () => main, { signal });
     if (main.readyState >= 1) meta();
     main.addEventListener("loadedmetadata", meta, { signal });
     main.addEventListener("timeupdate", sync, { signal });
@@ -2896,24 +3080,35 @@ function wire(root, contentId, ui, repaint) {
     const v = p.versions.find((x) => x.id === ui.vid);
     if (ui.client) {
       // The client: through the server, and the older cuts leave their Drive.
-      const older = clientPosting(postingOf(getContent(contentId))).versions.length > 1;
-      const ok = await confirmDialog({ title: t("post.cl.confirmTitle", { label: versionLabel(v) }), message: t(older ? "post.cl.confirmOlder" : "post.cl.confirmOne"), confirmLabel: t("post.cl.confirmCta") });
+      const now = postingOf(getContent(contentId));
+      const older = clientPosting(now).versions.length > 1;
+      // Others still have to approve: nothing becomes final (or is deleted) yet.
+      const wait = v.status === "approved" ? [] : approvalStand(getBrand(c.brandId), now, v).missing.filter((x) => x.uid !== currentUid()).map((x) => x.name);
+      const names = wait.join(", ");
+      const ok = await confirmDialog({ title: t("post.cl.confirmTitle", { label: versionLabel(v) }), message: wait.length ? t("post.appr.confirmWait", { names }) : t(older ? "post.cl.confirmOlder" : "post.cl.confirmOne"), confirmLabel: t("post.cl.confirmCta") });
       if (!ok) return;
       try {
         await clientDecide({ contentId, versionId: ui.vid, verdict: "approve" });
-        toast(t("post.cl.approvedToast"));
+        toast(wait.length ? t("post.appr.waitToast", { label: versionLabel(v), names }) : t("post.cl.approvedToast"));
       } catch (e) {
         toast(e.code === "stale" ? tc("post.cl.stale") : t("post.cl.failed"), "error");
       }
       return;
     }
-    setV((x) => ({ ...x, status: "approved" }));
-    markFinalInDrive(p, p.finalId, ui.vid);
-    save({ finalId: ui.vid });
-    keepClientFinal(contentId);
-    toast(t("post.toast.approved", { label: versionLabel(v) }));
+    toast(approvedToast(versionLabel(v), decide(contentId, ui.vid, "approve")));
     repaint();
   });
+  // My approval taken back: the cut waits again.
+  qs("#pst-unok", root)?.addEventListener("click", async () => {
+    if (!ui.client) { decide(contentId, ui.vid, "unapprove"); toast(t("post.appr.undone")); repaint(); return; }
+    try {
+      await clientDecide({ contentId, versionId: ui.vid, verdict: "unapprove" });
+      toast(t("post.appr.undone"));
+    } catch (e) {
+      toast(e.code === "stale" ? tc("post.cl.stale") : t("post.cl.failed"), "error");
+    }
+  });
+  qs("#pst-approvers", root)?.addEventListener("click", () => openApprovers(c.brandId, { onSaved: repaint }));
   qs("#pst-use", root)?.addEventListener("click", () => { markFinalInDrive(p, p.finalId, ui.vid); save({ finalId: ui.vid }); keepClientFinal(contentId); repaint(); });
   qs("#pst-undo", root)?.addEventListener("click", () => { setV((x) => ({ ...x, status: "pending" })); repaint(); });
   // A note is pinned to the second on screen; the video stays there after
@@ -2927,39 +3122,41 @@ function wire(root, contentId, ui, repaint) {
     repaint();
     qs("#pst-note-text", root)?.focus();
   }));
-  const sendNote = () => {
+  // On an approved cut the note is a comment and the approval stands;
+  // "Minta revisi" (reopen) sends the same note and opens the cut up again.
+  const sendNote = (reopen = false) => {
     const text = noteBox?.value.trim();
     if (!text) { noteBox?.focus(); return; }
     // Read off the player itself: right after a seek, ui.t still waits for timeupdate.
     const at = whole ? null : timed ? Math.floor(main ? main.currentTime : ui.t || 0) : ui.client ? null : 0;
+    const shown = ui.client ? clientPosting(postingOf(getContent(contentId))) : postingOf(getContent(contentId));
+    const cut = shown.versions.find((x) => x.id === ui.vid);
+    const comment = cut?.status === "approved" && !reopen;
     if (ui.client) {
       // The client's note goes through the server (they can't write the piece).
-      const btn = qs("#pst-note-send", root);
-      if (btn) btn.disabled = true;
-      clientDecide({ contentId, versionId: ui.vid, verdict: "revise", note: { t: at, text } }).then(() => {
+      const btns = qsa("#pst-note-send, #pst-note-revise", root);
+      btns.forEach((x) => { x.disabled = true; });
+      clientDecide({ contentId, versionId: ui.vid, verdict: comment ? "comment" : "revise", note: { t: at, text } }).then(() => {
         ui.noteDraft = "";
         ui.noteWhole = false;
         toast(whole || at === null ? t("post.note.addedWhole") : t("post.note.added", { time: clock(at) }));
         repaint();
       }).catch((e) => {
-        if (btn) btn.disabled = false;
+        btns.forEach((x) => { x.disabled = false; });
         toast(e.code === "stale" ? tc("post.cl.stale") : t("post.cl.failed"), "error");
       });
       return;
     }
-    const cur = postingOf(getContent(contentId));
     // A note on an unchecked cut is asking for changes.
-    save({
-      versions: cur.versions.map((x) => (x.id === ui.vid && x.status === "pending" ? { ...x, status: "revision" } : x)),
-      notes: [...cur.notes, { id: `n${Date.now().toString(36)}`, versionId: ui.vid, t: at, text, at: Date.now(), done: false }],
-    });
+    decide(contentId, ui.vid, comment ? "comment" : "revise", { t: at, text });
     ui.noteDraft = "";
     // Back to "at this second", so the next note isn't filed for the whole video by mistake.
     ui.noteWhole = false;
     toast(whole ? t("post.note.addedWhole") : timed ? t("post.note.added", { time: clock(at) }) : t("post.note.addedPlain"));
     repaint();
   };
-  qs("#pst-note-send", root)?.addEventListener("click", sendNote);
+  qs("#pst-note-send", root)?.addEventListener("click", () => sendNote());
+  qs("#pst-note-revise", root)?.addEventListener("click", () => sendNote(true));
   // Typing stops the video, so the second doesn't run on while writing (a
   // whole-video note can be written while it plays).
   const hold = () => { if (!whole && main && !main.paused) vids.forEach((x) => x.pause()); };
@@ -2967,7 +3164,8 @@ function wire(root, contentId, ui, repaint) {
   noteBox?.addEventListener("input", () => { hold(); ui.noteDraft = noteBox.value; });
   noteBox?.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNote(); } });
   qsa("[data-note]", root).forEach((box) => box.addEventListener("change", () => {
-    save({ notes: postingOf(getContent(contentId)).notes.map((n) => (n.id === box.dataset.note ? { ...n, done: box.checked } : n)) });
+    const on = box.checked;
+    changePosting(contentId, (q) => ({ ...q, notes: q.notes.map((n) => (n.id === box.dataset.note ? { ...n, done: on } : n)) }));
     repaint();
   }));
 
@@ -3043,7 +3241,9 @@ function wire(root, contentId, ui, repaint) {
     const brand = getBrand(cur.brandId);
     const facebook = shareFb(brand);
     const handle = escapeHtml(igHandleOf(brand) || "Instagram");
-    if (now && !(await confirmDialog({ title: t("post.ig.nowTitle"), message: facebook ? t("post.ig.nowBodyFb", { handle, page: escapeHtml(fbPageOf(brand).name) }) : t("post.ig.nowBody", { handle }), confirmLabel: t("post.ig.now") }))) return;
+    if (!(await cutChecked(cur, v, now
+      ? { title: t("post.ig.nowTitle"), note: facebook ? t("post.ig.nowBodyFb", { handle, page: escapeHtml(fbPageOf(brand).name) }) : t("post.ig.nowBody", { handle }), confirmLabel: t("post.ig.now") }
+      : { title: t("dc.title.schedule"), note: t("dc.when", { when: `${dayLabel(date)}, ${hhmm}` }), confirmLabel: t("dc.go.schedule") }))) return;
     updateContent(contentId, { scheduleDate: date, caption: cap?.value ?? cur.caption, posting: { ...cp, time: hhmm } });
     POSTING.set(contentId, { pct: 0 });
     repaint();
@@ -3081,7 +3281,7 @@ function wire(root, contentId, ui, repaint) {
     if (!v) { toast(t("post.ig.needApproval"), "error"); return; }
     const page = fbPageOf(getBrand(cur.brandId));
     if (!page) { toast(t("post.ig.err.page"), "error"); return; }
-    if (!(await confirmDialog({ title: t("post.fb.sendTitle"), message: t("post.fb.sendBody", { page: escapeHtml(page.name) }), confirmLabel: t("post.fb.send") }))) return;
+    if (!(await cutChecked(cur, v, { title: t("post.fb.sendTitle"), note: t("post.fb.sendBody", { page: escapeHtml(page.name) }), confirmLabel: t("post.fb.send") }))) return;
     POSTING.set(contentId, { pct: 0, fb: true });
     repaint();
     try {
@@ -3102,11 +3302,13 @@ function wire(root, contentId, ui, repaint) {
       repaint();
     }
   });
-  qs("#pst-schedule", root)?.addEventListener("click", () => {
+  qs("#pst-schedule", root)?.addEventListener("click", async () => {
     if (autoPost(getContent(contentId))) { goInstagram(false); return; }
     const date = qs("#pst-date", root).value;
     const hhmm = qs("#pst-time-in", root).value || "19:00";
     if (!date || new Date(`${date}T${hhmm}:00`) <= new Date()) { toast(t("post.ig.past"), "error"); return; }
+    const cur = getContent(contentId), cp = postingOf(cur);
+    if (!(await finalChecked(cur, cp.versions.find((x) => x.id === cp.finalId), { title: t("dc.title.schedule"), note: t("dc.when", { when: `${dayLabel(date)}, ${hhmm}` }), confirmLabel: t("dc.go.schedule") }))) return;
     updateContent(contentId, {
       scheduleDate: date, caption: cap?.value ?? c.caption, status: "scheduled",
       posting: { ...postingOf(getContent(contentId)), time: hhmm, ig: { state: "scheduled", at: `${date}T${hhmm}:00+07:00` } },

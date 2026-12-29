@@ -7,4 +7,27 @@ export const STEP_COLOR = { idea: "#FFC83D", script: "#3B9BFF", shoot: "#FF9F3D"
 export const STEP_COLOR2 = { idea: "#FF8A3D", script: "#4F55F5", shoot: "#FF4F4F", edit: "#E04FD8", upload: "#0FA3A3", done: "#C9BFAE" };
 export const STATUS_STEP = { idea: "idea", draft: "script", production: "shoot", editing: "edit", scheduled: "upload", published: "done", archived: "done" };
 export const stepOfStatus = (status) => STATUS_STEP[status] || "idea";
-export const stageColor = (status) => STEP_COLOR[stepOfStatus(status)];
+// Where a piece really is, the same in Creator, Siap Upload, the Kalender
+// and Tugas (owner, 2026-12-29: "tahap di antrean harus sama dengan yg di
+// kreator"). The status people move by hand used to lag behind the video: a
+// cut sent to the client still read "Syuting" in Creator. So the video pulls
+// it along: a cut is at least Edit, an approved or booked one is Upload.
+// A stage picked by hand (Creator → ⋯) stands until the cut changes:
+// `stageHand` = the cut it was picked on (js/views/creator.js).
+let solo = () => false;
+export const setSoloCheck = (fn) => { solo = fn; };
+export const cutMark = (c) => { const v = c?.posting?.versions?.at?.(-1); return v ? `${v.id}:${v.status}` : ""; };
+export function stageOf(c) {
+  const by = stepOfStatus(c?.status);
+  const p = c?.posting;
+  if (by === "done" || !p) return by;
+  if (p.ig?.state === "published") return "done";
+  const last = p.versions?.at?.(-1);
+  if (!last || (c.stageHand && c.stageHand === cutMark(c))) return by;
+  if (["scheduled", "failed"].includes(p.ig?.state)) return "upload";
+  // Someone working alone doesn't approve their own cut (js/posting.js isSoloBrand).
+  if (last.status === "pending" ? solo(c) : p.finalId && p.versions.some((v) => v.id === p.finalId && v.status === "approved")) return "upload";
+  // Sent back for changes: it's being edited again, whatever was booked.
+  return by === "upload" && last.status !== "revision" ? "upload" : "edit";
+}
+export const stageColor = (c) => STEP_COLOR[stageOf(c)];

@@ -26,7 +26,7 @@
 //
 // Small to-dos that aren't a piece ("beli lampu", "rekap insight") live on
 // the brand doc: todos {id: {id, text, uid, due, done, doneAt, by, at}}.
-import { STEP_KEYS, stepOfStatus } from "./stage-colors.js";
+import { STEP_KEYS, stageOf } from "./stage-colors.js";
 
 export const PARTS = ["naskah", "syuting", "edit", "upload"];
 export const PART_STEPS = { naskah: ["idea", "script"], syuting: ["shoot"], edit: ["edit"], upload: ["upload"] };
@@ -137,7 +137,7 @@ export const PART_ROWS = { naskah: ["script"], syuting: ["shoot"], edit: ["edit"
 export const clipsOf = (c) => (Array.isArray(c?.footage?.files) ? c.footage.files.length : 0);
 export const cutsOf = (c) => (Array.isArray(c?.posting?.versions) ? c.posting.versions.length : 0);
 export const postedOf = (c) => ["scheduled", "published"].includes(c?.posting?.ig?.state) ? c.posting.ig.state : ["published", "archived"].includes(c?.status) ? "published" : null;
-const pastStep = (c, step) => STEP_KEYS.indexOf(stepOfStatus(c?.status)) > STEP_KEYS.indexOf(step);
+const pastStep = (c, step) => STEP_KEYS.indexOf(stageOf(c)) > STEP_KEYS.indexOf(step);
 
 export function rowDone(c, row) {
   const posted = !!postedOf(c);
@@ -193,7 +193,7 @@ export function standing(c, uid, usual = null) {
   const parts = myPartsOf(c, uid, usual);
   if (!parts.length) return null;
   const cur = currentPart(c);
-  if (!cur || stepOfStatus(c?.status) === "done") return "done";
+  if (!cur || stageOf(c) === "done") return "done";
   if (parts.includes(cur)) return "now";
   const open = parts.filter((p) => !partDone(c, p));
   if (!open.length) return "done";
@@ -217,7 +217,7 @@ export function tugasOf(uid, contents, todos = {}, { now = Date.now(), usual = n
     if (!c || c.deletedAt || c.archived) continue;
     const s = standing(c, uid, usual);
     if (!s) continue;
-    const entry = { c, parts: myPartsOf(c, uid, usual), step: stepOfStatus(c.status) };
+    const entry = { c, parts: myPartsOf(c, uid, usual), step: stageOf(c) };
     if (s === "done") {
       if (now - finishedAt(c) <= 7 * DAY) out.done.push(entry);
     } else out[s].push(entry);

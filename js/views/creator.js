@@ -1,4 +1,4 @@
-import { getBrand, listContent, getContent, createContent, updateContent as storeUpdateContent, deleteContent, getSettings, updateSettings, onChange, listCampaigns, listSeries, getSeries, STATUS_LABELS, STATUSES, FUNNELS, localISODate, TRASH_DAYS, campaignHasOwnPhases, organicViews } from "../store.js";
+import { getBrand, listContent, getContent, createContent, updateContent as storeUpdateContent, deleteContent, getSettings, updateSettings, onChange, listCampaigns, listSeries, getSeries, STATUS_LABELS, STATUSES, FUNNELS, localISODate, TRASH_DAYS, campaignHasOwnPhases, organicViews, canDo } from "../store.js";
 import { campaignStages, activeStageIndex } from "../campaign-metrics.js";
 import { icon, platformIcon } from "../icons.js";
 import { escapeHtml, formatDate, formatNumber, toast, qs, qsa, wireClickableCards, openMenu, closeMenu } from "../dom.js";
@@ -36,7 +36,8 @@ import { wireMic, attachMic } from "../voice-input.js";
 import { openHookTemplatePicker } from "../hook-template-picker.js";
 import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
-import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP } from "../stage-colors.js";
+import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
+import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
 import { canSeePosting, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
@@ -725,10 +726,30 @@ export function render(root, { brandId, initialContentId }) {
           state.phoneOpen = true;
           state.arrive = true;
           state.folders.clear();
+          replaceAddress(pieceHash(brandId, newest.id));
         }
         refresh();
       },
     });
+  // Another piece on this same page (the side list, "Berikutnya"): it opens
+  // at its video when it has one, from the top, and one Back still leads to
+  // the list it all started from.
+  state.goTo = (id) => {
+    const c = getContent(id);
+    if (!c) return;
+    state.selectedId = id;
+    state.phoneOpen = true;
+    state.arrive = true;
+    state.folders.clear();
+    const cut = canSeePosting(c) && !!c.posting?.versions?.length && currentStep(c) !== "done";
+    const onVideo = state.onVideo === "video";
+    state.viewStep = cut && currentStep(c) !== "edit" && onVideo ? "edit" : null;
+    replaceAddress(pieceHash(brandId, id));
+    paintNow();
+    window.scrollTo({ top: 0, behavior: "instant" });
+    // Going through videos: straight to the next video, not the header above it.
+    if (cut && (onVideo || currentStep(c) === "edit")) toVideo(root);
+  };
   const paintNow = () => paint(root, brandId, state, refresh);
   // Arriving from a campaign ("Buka di Creator", "Konten baru"): select
   // that piece, or open the new-content picker with the campaign already
@@ -743,6 +764,7 @@ export function render(root, { brandId, initialContentId }) {
       state.toVideo = ctx.step === "edit";
       state.phoneOpen = true;
       state.arrive = true;
+      if (location.hash !== pieceHash(brandId, ctx.contentId)) replaceAddress(pieceHash(brandId, ctx.contentId));
     }
     if (ctx.intent === "new-content") setTimeout(() => state.startNewContent(ctx.defaults || {}), 0);
     // Coming from a Brainstorm idea ("Buatkan script"): open the AI writer.
@@ -828,6 +850,32 @@ export function render(root, { brandId, initialContentId }) {
   };
 }
 
+const pieceHash = (brandId, id) => `#/brand/${brandId}/content/creator/${id}`;
+const toList = (brandId) => { location.hash = `#/brand/${brandId}/content/creator`; };
+function toVideo(root) {
+  // Below the top bar and the "Kembali ke …" bar, whichever ends lower.
+  const under = () => Math.max(0, ...[".topbar", ".nav-return"].map((sel) => document.querySelector(sel)?.getBoundingClientRect().bottom || 0));
+  setTimeout(() => {
+    const panel = qs("[data-pst-mount]", root);
+    if (panel) window.scrollTo({ top: Math.max(0, panel.getBoundingClientRect().top + window.scrollY - under() - 12), behavior: "instant" });
+  }, 60);
+}
+
+// "‹ Sebelumnya · 3 dari 12 · Berikutnya ›" along the list the piece was
+// opened from (owner, 2026-12-29: "fitur next untuk buat revisi agar tidak
+// nge scroll lg dari atas"); opened any other way, along the side list.
+function rowNavHTML(c, items) {
+  const r = rowOf(c.id) || rowAt({ ids: items.map((x) => x.id) }, c.id);
+  if (!r || r.n < 2) return "";
+  const btn = (id, dir) => {
+    const x = id ? getContent(id) : null;
+    const label = t(dir < 0 ? "cw.row.prev" : "cw.row.next");
+    const inner = `<span class="cw-row-word"><b>${label}</b>${x ? `<small>${escapeHtml(x.title || t("common.untitled"))}</small>` : ""}</span>`;
+    return `<button type="button" class="cw-row-btn ${dir < 0 ? "is-prev" : "is-next"}" ${x ? `data-row-go="${escapeHtml(id)}"` : "disabled"}>${dir < 0 ? icon("chevronLeft", { size: 18 }) + inner : inner + icon("chevronRight", { size: 18 })}</button>`;
+  };
+  return `<nav class="cw-row" aria-label="${escapeHtml(t("cw.row.aria"))}">${btn(r.prev, -1)}<span class="cw-row-n">${t("cw.row.of", { i: r.i + 1, n: r.n })}${r.label ? `<small>${escapeHtml(r.label)}</small>` : ""}</span>${btn(r.next, 1)}</nav>`;
+}
+
 function paint(root, brandId, state, refresh) {
   const brand = getBrand(brandId);
   if (!brand) {
@@ -854,12 +902,18 @@ function paint(root, brandId, state, refresh) {
   const guided = getMode() === "guided";
   // Pemula opens on the overview (numbers + the list); a piece's steps show
   // once one is picked.
-  const overview = guided && items.length > 0 && !state.phoneOpen;
+  const overview = guided && all.length > 0 && !state.phoneOpen;
+  // The list is the Finder (js/views/content-finder.js): nothing open here
+  // (deleted, "Semua konten") goes back to it.
+  if (overview) { toList(brandId); return; }
   const selected = !overview && state.selectedId ? getContent(state.selectedId) : null;
   if (guided && selected) {
     const cur = currentStep(selected);
     // Only an earlier step opens to look back — and, on Wepeka's own
     // account, Edit (the video) any time, to drop in a cut early.
+    // The video moved it on by itself (approved, or a first cut by someone
+    // working alone) while it's open: stay on the video, one tap from Upload.
+    if (state.lastStep === `${selected.id}:edit` && cur === "upload" && !state.viewStep && selected.status !== "scheduled") state.viewStep = "edit";
     const ahead = STEP_KEYS.indexOf(state.viewStep) >= STEP_KEYS.indexOf(cur);
     if (state.viewStep && ahead && !(state.viewStep === "edit" && cur !== "edit" && canSeePosting(selected))) state.viewStep = null;
     state.stepChanged = state.stepChanged || (state.lastStep !== null && state.lastStep !== `${selected.id}:${cur}`);
@@ -870,9 +924,9 @@ function paint(root, brandId, state, refresh) {
   // beside it saving a message, a sync) leaves the page as it is — the
   // motion that's playing, the scroll, what's being typed.
   if (guided) {
-    const html = simpleLayoutHTML({ brand, brandId, all, items, campaigns, series, selected, groupBy, state, overview });
+    const html = simpleLayoutHTML({ brandId, all, items, campaigns, series, selected, groupBy, state });
     const stable = html.replace(/ is-arriving| is-stepping| is-entering/g, "");
-    if (stable === state.lastHTML && root.querySelector(".cw-layout, .cw-overview")) {
+    if (stable === state.lastHTML && root.querySelector(".cw-layout")) {
       state.arrive = false;
       state.stepChanged = false;
       syncDock(root, state, selected);
@@ -884,6 +938,7 @@ function paint(root, brandId, state, refresh) {
     const kept = new Map(qsa("[data-pst-mount].is-mounted", root).map((el) => [`${el.dataset.pstMount}:${el.dataset.part}`, el]));
     root.innerHTML = html;
     qsa("[data-pst-mount]", root).forEach((slot) => { const old = kept.get(`${slot.dataset.pstMount}:${slot.dataset.part}`); if (old) slot.replaceWith(old); });
+    if (!canDo(brandId, "create", "edit")) lookOnly(root);
   } else root.innerHTML = `
     <div class="page-head">
       <div>
@@ -932,11 +987,7 @@ function paint(root, brandId, state, refresh) {
         // A piece opens big, on the step it is at; on a phone it takes the
         // screen (the list comes back with "Semua konten").
         const same = state.selectedId === row.dataset.select;
-        state.selectedId = row.dataset.select;
-        state.phoneOpen = true;
-        if (!same) { state.viewStep = null; state.arrive = true; state.folders.clear(); }
-        paint(root, brandId, state, refresh);
-        if (isPhone()) window.scrollTo({ top: 0 });
+        if (!same) state.goTo(row.dataset.select);
         return;
       }
       state.selectedId = row.dataset.select;
@@ -946,13 +997,7 @@ function paint(root, brandId, state, refresh) {
   });
   wireClickableCards(root, "[data-select]");
   qs("[data-back-to-list]", root)?.addEventListener("click", () => {
-    if (guided) {
-      state.phoneOpen = false;
-      state.ov = "list";
-      paint(root, brandId, state, refresh);
-      window.scrollTo({ top: 0 });
-      return;
-    }
+    if (guided) { toList(brandId); return; }
     const list = qs(".creator-sidebar-list", root);
     const active = qs(".creator-item.active", root);
     // The list scrolls on its own; bring the open piece into its view too.
@@ -1437,10 +1482,7 @@ function paint(root, brandId, state, refresh) {
   // the header above it.
   if (state.toVideo) {
     state.toVideo = false;
-    const panel = qs("[data-pst-mount]", root);
-    // Below the top bar and the "Kembali ke …" bar, whichever ends lower.
-    const under = () => Math.max(0, ...[".topbar", ".nav-return"].map((sel) => document.querySelector(sel)?.getBoundingClientRect().bottom || 0));
-    if (panel) setTimeout(() => window.scrollTo({ top: Math.max(0, panel.getBoundingClientRect().top + window.scrollY - under() - 12) }), 60);
+    toVideo(root);
   }
   const markEditedBig = qs("#mark-edited-big", root);
   if (markEditedBig) {
@@ -1586,7 +1628,7 @@ function weekRangeLabel(from) {
   return month(from) === month(to) ? `${day(from)}–${day(to)} ${month(to)}` : `${day(from)} ${month(from)} – ${day(to)} ${month(to)}`;
 }
 
-function sidebarGroups(items, by, series) {
+export function sidebarGroups(items, by, series) {
   const other = { key: "other", label: t("cr.group.other"), items: items.filter(isDone) };
   const open = items.filter((c) => !isDone(c));
   if (by === "week") {
@@ -1612,7 +1654,9 @@ function sidebarGroups(items, by, series) {
       other,
     ];
   }
-  return SIDEBAR_GROUPS.map((g) => ({ ...g, items: items.filter((c) => g.statuses.includes(c.status)) }));
+  // By where each really is (js/stage-colors.js), not by its raw status.
+  const at = (c) => Object.keys(STATUS_STEP).find((s) => STATUS_STEP[s] === stageOf(c));
+  return SIDEBAR_GROUPS.map((g) => ({ ...g, items: items.filter((c) => g.statuses.includes(isDone(c) ? c.status : at(c))) }));
 }
 
 // Each group shows its first few rows; the rest sit behind "Show N more".
@@ -2242,7 +2286,7 @@ function draftingPanel(c, campaigns, series = []) {
 // ============================================================================
 
 // Step colours are shared with the Kalender (js/stage-colors.js).
-export const currentStep = (c) => STATUS_STEP[c?.status] || "idea";
+export const currentStep = (c) => (c ? stageOf(c) : "idea");
 const isPhone = () => !!window.matchMedia?.("(max-width: 860px)").matches;
 // Room for the chat column beside the piece.
 const isWideDock = () => !!window.matchMedia?.("(min-width: 1180px)").matches;
@@ -2647,7 +2691,7 @@ function upcomingHTML(m) {
   return `<div class="cw-sched"><div class="cw-sched-head"><b>${t("cw.ov.sched")}</b></div>${rows || `<p class="cw-sched-empty">${t("cw.ov.schedNone")}</p>`}</div>`;
 }
 
-function statsHTML(all) {
+export function statsHTML(all) {
   const s = overviewStats(all);
   const open = s.steps.reduce((n, x) => n + x.n, 0);
   const total = open + s.posted;
@@ -2679,43 +2723,10 @@ function statsHTML(all) {
     </div>`;
 }
 
-const ovBackHTML = (label) => `<button type="button" class="cw-ov-back" data-ov-go="home">${icon("chevronLeft", { size: 15 })}${label}</button>`;
-
-// Pemula's first screen: two big cards, nothing else. Each opens its own
-// page (the list, or the numbers); a piece opens from the list.
-function overviewHTML({ all, items, series, groupBy, state }) {
-  const view = state.ov || "home";
-  if (view === "stats") return `<section class="cw-overview">${ovBackHTML(t("cw.ov.back"))}<h2 class="cw-ov-title">${t("cw.ov.statsTitle")}</h2>${statsHTML(all)}</section>`;
-  if (view === "list") {
-    return `<section class="cw-overview">${ovBackHTML(t("cw.ov.back"))}
-      <div class="cw-ov-head"><h2 class="cw-ov-title">${t("cw.ov.list")}</h2>${groupByToggleHTML(groupBy, series.length > 0)}</div>
-      <p class="cw-ov-hint">${t("cw.ov.hint")}</p>
-      <div class="cw-folders">${foldersHTML(items, null, state, groupBy, series, { allOpen: true })}</div>
-    </section>`;
-  }
-  const s = overviewStats(all);
-  const open = s.steps.reduce((n, x) => n + x.n, 0);
-  const m = monthChartData(all);
-  const pct = m.planned ? Math.round((m.posted / m.planned) * 100) : 0;
-  return `
-    <section class="cw-overview cw-ov-home">
-      <button type="button" class="cw-ov-card is-list" data-ov-go="list">
-        <span class="cw-ov-card-art">${icon("layers", { size: 34 })}</span>
-        <span class="cw-ov-card-text"><b>${t("cw.ov.list")}</b><small>${t("cw.ov.listSum", { n: open })}${s.late ? ` · ${t("cw.ov.lateChip", { n: s.late })}` : ""}</small></span>
-        <span class="cw-ov-card-go">${icon("arrowRight", { size: 18 })}</span>
-      </button>
-      <button type="button" class="cw-ov-card is-stats" data-ov-go="stats">
-        <span class="cw-ov-card-art">${icon("chart", { size: 34 })}</span>
-        <span class="cw-ov-card-text"><b>${t("cw.ov.statsBtn")}</b><small>${m.planned ? t("cw.ov.statsSum", { pct }) : t("cw.ov.monthNone")}</small></span>
-        <span class="cw-ov-card-go">${icon("arrowRight", { size: 18 })}</span>
-      </button>
-    </section>`;
-}
-
-function simpleLayoutHTML({ brandId, all, items, campaigns, series, selected, groupBy, state, overview = false }) {
+function simpleLayoutHTML({ brandId, all, items, campaigns, series, selected, groupBy, state }) {
   const step = selected ? state.viewStep || currentStep(selected) : null;
   state.wasWide = isWideDock();
-  const docked = !!selected && wantsDock(step) && !state.dockOff && state.wasWide;
+  const docked = !!selected && wantsDock(step) && !state.dockOff && state.wasWide && canDo(brandId, "create", "edit");
   const phoneOpen = state.phoneOpen || !items.length;
   return `
     <div class="cw-head">
@@ -2726,14 +2737,14 @@ function simpleLayoutHTML({ brandId, all, items, campaigns, series, selected, gr
         <button type="button" class="cl-cta" id="new-content"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>
       </div>
     </div>
-    ${overview ? overviewHTML({ all, items, series, groupBy, state }) : `<div class="cw-layout${docked ? " has-dock" : ""}${phoneOpen ? " is-phone-open" : ""}" data-brand="${escapeHtml(brandId)}">
+    <div class="cw-layout${docked ? " has-dock" : ""}${phoneOpen ? " is-phone-open" : ""}" data-brand="${escapeHtml(brandId)}">
       <aside class="cw-side">
         ${items.length ? groupByToggleHTML(groupBy, series.length > 0) : ""}
         <div class="cw-folders">${items.length ? foldersHTML(items, selected?.id, state, groupBy, series) : `<div class="cw-side-empty">${t(all.length ? "cr.sidebarEmpty" : "cr.sidebarEmptyFirst")}</div>`}</div>
       </aside>
-      <section class="cw-main">${selected ? workspaceHTML(selected, step, { campaigns, series, state, docked }) : simpleEmptyHTML()}</section>
+      <section class="cw-main">${selected ? workspaceHTML(selected, step, { campaigns, series, state, docked }) : simpleEmptyHTML()}${selected ? rowNavHTML(selected, items) : ""}</section>
       ${docked ? `<div class="cw-dock-slot" data-kind="${step}" aria-hidden="true"></div>` : ""}
-    </div>`}`;
+    </div>`;
 }
 
 // The docked chat is the app's one chat panel (it lives in <body>, outside
@@ -2775,14 +2786,41 @@ function syncDock(root, state, selected) {
   if (ok) requestAnimationFrame(() => placeDock(root));
 }
 
+// Someone who may look at Creator but not change it (the brand's client, a
+// viewer): since Video Queue moved in here (2026-12-29) this is their page
+// too. The writing stays readable, what would never be saved is away. The
+// video part (.pst) has its own rules: notes and approving still work.
+const LOOK_KEEP = ".cw-back-list, .cw-row-btn, .cw-steps button, #cw-menu, summary, #script-focus-open, [id^='copy-'], .help-btn";
+function lookOnly(root) {
+  qsa("#cr-week-plan, #new-content, #new-content-empty, [data-delete-content]", root).forEach((el) => el.classList.add("is-away"));
+  const main = qs(".cw-main", root);
+  if (!main) return;
+  const mine = (sel) => qsa(sel, main).filter((el) => !el.closest(".pst"));
+  mine("textarea, input").forEach((el) => {
+    if (["checkbox", "radio", "file"].includes(el.type)) { el.disabled = true; return; }
+    el.readOnly = true;
+    el.placeholder = t("cw.look.empty");
+  });
+  mine("select").forEach((el) => { el.disabled = true; });
+  mine("button").filter((el) => !el.matches(LOOK_KEEP)).forEach((el) => el.classList.add("is-away"));
+  // The AI cards go whole, and so does a box left with nothing in it.
+  mine(".cw-chat-invite, .cw-ai-card").forEach((el) => el.classList.add("is-away"));
+  mine("button.is-away").forEach((el) => {
+    const box = el.parentElement;
+    if (box !== main && [...box.children].every((x) => x.classList.contains("is-away")) && !box.innerText.trim()) box.classList.add("is-away");
+  });
+  qs(".cw-layout", root)?.classList.add("is-look");
+}
+
 function openStageMenu(root, brandId, state, selected, btn) {
   const r = btn.getBoundingClientRect();
   const menu = openMenu(btn, { top: r.bottom + 6, left: Math.max(8, r.right - 240) });
   if (!menu) return;
-  const deletable = selected.status === "idea" || selected.status === "draft";
+  const may = canDo(brandId, "create", "edit");
+  const deletable = may && (selected.status === "idea" || selected.status === "draft");
   menu.innerHTML = `
     ${isCarouselContent(selected) ? "" : `<button type="button" data-cw-act="pdf">${icon("download", { size: 15 })}${t("cr.pdf.download")}</button>`}
-    <button type="button" data-cw-act="stage">${icon("layers", { size: 15 })}${t("cw.menu.stage")}</button>
+    ${may ? `<button type="button" data-cw-act="stage">${icon("layers", { size: 15 })}${t("cw.menu.stage")}</button>` : ""}
     ${deletable ? `<button type="button" data-cw-act="delete">${icon("trash", { size: 15 })}${t("common.delete")}</button>` : ""}`;
   menu.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-cw-act]")?.dataset.cwAct;
@@ -2799,8 +2837,9 @@ function openStageMenu(root, brandId, state, selected, btn) {
       overlay.querySelectorAll("[data-to-step]").forEach((b) => b.addEventListener("click", () => {
         const status = Object.keys(STATUS_STEP).find((s) => STATUS_STEP[s] === b.dataset.toStep);
         closeOverlay(overlay);
-        if (!status || status === selected.status) return;
-        updateContent(selected.id, { status, ...(status === "published" && !selected.publishedDate ? { publishedDate: localISODate() } : {}) });
+        if (!status || b.dataset.toStep === currentStep(selected)) return;
+        // Picked by hand: it stands until the video changes (js/stage-colors.js).
+        updateContent(selected.id, { status, stageHand: cutMark(selected), ...(status === "published" && !selected.publishedDate ? { publishedDate: localISODate() } : {}) });
         state.viewStep = null;
       }));
     } else if (act === "delete") {
@@ -2834,7 +2873,9 @@ function wireSimple(root, brandId, state, refresh, selected) {
     btn.setAttribute("aria-expanded", String(folder?.classList.contains("is-open")));
   }));
 
-  qsa("[data-ov-go]", root).forEach((b) => b.addEventListener("click", () => { state.ov = b.dataset.ovGo; repaint(); window.scrollTo({ top: 0 }); }));
+  // Whether they're going through videos: then the next piece opens on its video.
+  state.onVideo = qs("[data-pst-mount]", root)?.dataset.part || "";
+  qsa("[data-row-go]", root).forEach((b) => b.addEventListener("click", () => state.goTo(b.dataset.rowGo)));
 
   if (!selected) { undockChat(); return; }
 

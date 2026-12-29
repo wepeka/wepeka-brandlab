@@ -207,6 +207,8 @@ export async function updateOwnDisplayName(uid, displayName) {
 export function currentUid() {
   return auth.currentUser?.uid || null;
 }
+// This account's own name, for "Disetujui oleh …" (js/posting.js).
+export const currentName = () => String(auth.currentUser?.displayName || auth.currentUser?.email?.split("@")[0] || "").trim();
 
 // main.js updates this on every accounts/{uid} snapshot — a small
 // module-level cache so views (brand limit checks, a readonly banner, etc.)

@@ -5,6 +5,7 @@ import { escapeHtml } from "../dom.js";
 import { statusLabel } from "../funnel-field.js";
 import * as contentListView from "./content-list.js";
 import * as creatorView from "./creator.js";
+import * as finderView from "./content-finder.js";
 import * as calendarView from "./calendar.js";
 import * as copyStudioView from "./copy-studio.js";
 import * as seriesView from "./series.js";
@@ -12,7 +13,9 @@ import * as postingQueueView from "./posting-queue.js";
 import * as tugasView from "./tugas.js";
 import { brandHasTeam, myUid } from "../tugas-ui.js";
 import { tugasOf, usualOf } from "../tugas.js";
-import { canSeePosting, isClientView, postingState, reviewQueue } from "../posting.js";
+import { canSeePosting, isClientView, postingState, waitsOnMe } from "../posting.js";
+import { stageOf } from "../stage-colors.js";
+import { peekNavContext } from "../nav-context.js";
 import { openContentEditor } from "./content-editor.js";
 import { t, getLang } from "../i18n.js";
 import { getMode } from "../mode.js";
@@ -42,13 +45,13 @@ const SUB_TABS = [
   { key: "list", labelKey: "contentOs.tab.list", color: "#FF9F3D", color2: "#FF4F4F", path: (id) => `#/brand/${id}/content/list` },
   { key: "copy", labelKey: "contentOs.tab.copy", color: "#FF6FAE", color2: "#B65CF0", path: (id) => `#/brand/${id}/content/copy` },
   { key: "series", labelKey: "contentOs.tab.series", color: "#F2C46D", color2: "#D9822B", path: (id) => `#/brand/${id}/content/series` },
-  // Antrean Video (js/views/posting-queue.js): on the brands an account owns
-  // (2026-11-16, every account), and for a Wepeka brand's Klien.
-  { key: "antrean", labelKey: "pq.title", color: "#FF5F57", color2: "#FF2E93", art: "video", path: (id) => `#/brand/${id}/content/antrean`, private: true },
+  // Siap Upload (js/views/posting-queue.js), what was Antrean Video: on the
+  // brands an account owns (2026-11-16, every account), and for a Klien.
+  { key: "upload", labelKey: "pqu.title", color: "#FF5F57", color2: "#FF2E93", art: "video", path: (id) => `#/brand/${id}/content/upload`, private: true },
   // Tugas (js/views/tugas.js, 2026-12-14): who does what, on a brand with a team.
   { key: "tugas", labelKey: "tg.tab", color: "#A974FF", color2: "#6A4CF0", path: (id) => `#/brand/${id}/content/tugas`, team: true },
 ];
-// Antrean Video: the brand's owner (Wepeka's account: every brand), and a
+// Siap Upload: the brand's owner (Wepeka's account: every brand), and a
 // Wepeka brand's client (Kerja Tim "Klien").
 const tabsHere = (brandId) => SUB_TABS.filter((tab) => (!tab.private || canSeePosting(brandId)) && (!tab.team || brandHasTeam(brandId)));
 
@@ -86,6 +89,7 @@ function dnaHintHTML(brandId, brand) {
 // ---- Pemula: the five cards -------------------------------------------------
 
 const isOpenPiece = (c) => c.status !== "published" && c.status !== "archived";
+const toCheck = (brandId, content) => (!canSeePosting(brandId) ? [] : content.filter((c) => (isClientView(brandId) ? postingState(c) === "client" : waitsOnMe(c))));
 
 // One short line of status per card, from the brand's own content.
 function cardStatus(key, brandId) {
@@ -93,6 +97,9 @@ function cardStatus(key, brandId) {
   const today = localISODate();
   if (key === "creator") {
     const open = content.filter(isOpenPiece);
+    // Videos waiting for their check come first: it's what they open it for.
+    const check = toCheck(brandId, content).length;
+    if (check) return { text: t("fd.st.check", { n: check }), warn: true };
     const late = open.filter((c) => c.scheduleDate && c.scheduleDate < today).length;
     if (late) return { text: t("cl.st.creatorLate", { n: late }), warn: true };
     return { text: open.length ? t("cl.st.creatorWip", { n: open.length }) : t("cl.st.creatorNone") };
@@ -104,13 +111,9 @@ function cardStatus(key, brandId) {
     return { text: n ? t("cl.st.calWeek", { n }) : t("cl.st.calEmpty") };
   }
   if (key === "list") return { text: content.length ? t("cl.st.listN", { n: content.length }) : t("cl.st.listNone") };
-  if (key === "antrean") {
-    if (isClientView(brandId)) {
-      const mine = content.filter((c) => postingState(c) === "client").length;
-      return { text: mine ? t("pq.cl.st", { n: mine }) : t("pq.st.none"), warn: mine > 0 };
-    }
-    const n = reviewQueue().length;
-    return { text: n ? t("pq.st.review", { n }) : t("pq.st.none"), warn: n > 0 };
+  if (key === "upload") {
+    const n = postingQueueView.uploadItems(brandId).length;
+    return { text: n ? t("pqu.st", { n }) : t("pqu.stNone") };
   }
   if (key === "tugas") return tugasView.cardStatus(brandId);
   if (key === "series") {
@@ -124,7 +127,6 @@ function cardStatus(key, brandId) {
 // pulling a file out of the drawer (owner, 2026-10-27: "dia bakal mbuka jadi
 // lebih besar kaya kertas arsipan"): a few real pieces as paper slips.
 const PEEK_MAX = 3;
-const STEP_OF = { idea: "idea", draft: "script", production: "shoot", editing: "edit", scheduled: "upload" };
 function peekItems(key, brandId) {
   const content = listContent(brandId);
   const today = localISODate();
@@ -133,7 +135,7 @@ function peekItems(key, brandId) {
     return content.filter(isOpenPiece)
       .sort((a, b) => (a.scheduleDate || "9999").localeCompare(b.scheduleDate || "9999"))
       .slice(0, PEEK_MAX)
-      .map((c) => ({ title: untitled(c), meta: t(`cw.step.${STEP_OF[c.status] || "idea"}`), warn: !!(c.scheduleDate && c.scheduleDate < today) }));
+      .map((c) => ({ title: untitled(c), meta: t(`cw.step.${stageOf(c)}`), warn: !!(c.scheduleDate && c.scheduleDate < today) }));
   }
   if (key === "calendar") {
     const end = addDays(today, 6);
@@ -144,13 +146,12 @@ function peekItems(key, brandId) {
       .map((c) => ({ title: untitled(c), meta: c.scheduleDate === today ? t("nw.when.today") : new Date(`${c.scheduleDate}T00:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric" }) }));
   }
   if (key === "list") return content.slice(0, PEEK_MAX).map((c) => ({ title: untitled(c), meta: statusLabel(c.status, STATUS_LABELS) }));
-  if (key === "antrean" && isClientView(brandId)) return content.filter((c) => postingState(c) === "client").slice(0, PEEK_MAX).map((c) => ({ title: untitled(c), meta: "" }));
-  if (key === "antrean") return reviewQueue().slice(0, PEEK_MAX).map(({ c, brand }) => ({ title: untitled(c), meta: brand.name }));
+  if (key === "upload") return postingQueueView.uploadItems(brandId).slice(0, PEEK_MAX).map(({ c }) => ({ title: untitled(c), meta: "" }));
   if (key === "series") return listSeries(brandId).slice(0, PEEK_MAX).map((s) => ({ title: s.name || t("common.untitled"), meta: "" }));
   if (key === "tugas") {
     const brand = getBrand(brandId);
     return tugasOf(myUid(), content, brand?.todos || {}, { usual: usualOf(brand) }).now.slice(0, PEEK_MAX)
-      .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: t(`cw.step.${STEP_OF[x.c.status] || "idea"}`) }));
+      .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: t(`cw.step.${stageOf(x.c)}`) }));
   }
   return t("cl.peek.copyItems").split(" · ").map((title) => ({ title, meta: "", chip: true }));
 }
@@ -262,12 +263,16 @@ export function render(root, { brandId, sub, contentId, calView = "" }) {
     cleanup = copyStudioView.render(mount, { brandId });
   } else if (activeSub === "series") {
     cleanup = seriesView.render(mount, { brandId });
-  } else if (activeSub === "antrean") {
+  } else if (activeSub === "upload") {
     cleanup = postingQueueView.render(mount, { brandId });
   } else if (activeSub === "tugas") {
     cleanup = tugasView.render(mount, { brandId });
   } else {
-    cleanup = creatorView.render(mount, { brandId, initialContentId: contentId });
+    // Creator's front is the Finder over every piece; a piece (its address,
+    // or a hand-over that names one) opens its own page.
+    const ctx = peekNavContext();
+    const piece = contentId || (ctx && !ctx.consumed && ctx.contentId);
+    cleanup = guided && !piece ? finderView.render(mount, { brandId }) : creatorView.render(mount, { brandId, initialContentId: contentId });
   }
 
   return () => cleanup?.();

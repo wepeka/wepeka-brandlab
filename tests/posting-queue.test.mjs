@@ -1,7 +1,7 @@
-// Antrean Video (js/views/posting-queue.js): what's past its date and still
-// not up is IN the "Semua" gallery, first, marked late (owner, 2026-11-12:
-// "yang sudah terlambat pun masih bisa dilihat di semua"; before that it
-// waited in a closed "Lewat tanggal" fold).
+// The videos inside Creator's Finder (js/views/content-finder.js, what was
+// Antrean Video until 2026-12-29) and Siap Upload (js/views/posting-queue.js).
+// What's past its date and still not up is IN the gallery, first, marked late
+// (owner, 2026-11-12: "yang sudah terlambat pun masih bisa dilihat di semua").
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -13,17 +13,17 @@ globalThis.fetch = async () => {
 
 const DAY = 86400000;
 
-test("Antrean: a late piece sits in the 'Semua' gallery, first and marked late; posted pieces aren't late", async () => {
+test("Finder: a late piece leads its stage and is marked late; posted pieces wait under Tayang", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   await store.initStore("test-uid-antrean");
   const day = (n) => store.localISODate(new Date(Date.now() + n * DAY));
   const b = store.createBrand({ name: "Kopi Pagi" });
   const cut = (status) => ({ type: "reels", versions: [{ id: "v1", n: 0, status, kind: "video" }], finalId: status === "approved" ? "v1" : null, notes: [] });
-  store.createContent(b.id, { title: "Besok tayang", status: "editing", scheduleDate: day(1), platform: "Instagram", format: "Reels", posting: cut("pending") });
-  store.createContent(b.id, { title: "Kemarin belum naik", status: "scheduled", scheduleDate: day(-1), platform: "Instagram", format: "Reels", posting: { ...cut("approved"), time: "23:00" } });
+  store.createContent(b.id, { title: "Besok tayang", status: "production", scheduleDate: day(1), platform: "Instagram", format: "Reels", posting: cut("pending") });
+  store.createContent(b.id, { title: "Kemarin belum naik", status: "editing", scheduleDate: day(-1), platform: "Instagram", format: "Reels", posting: { ...cut("pending"), time: "23:00" } });
   store.createContent(b.id, { title: "Kemarin sudah naik", status: "published", publishedDate: day(-1), scheduleDate: day(-1), platform: "Instagram", format: "Reels", posting: { ...cut("approved"), ig: { state: "published", byHand: true } } });
   const was = auth.currentUser;
   try {
@@ -31,7 +31,6 @@ test("Antrean: a late piece sits in the 'Semua' gallery, first and marked late; 
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
     render(root, { brandId: b.id })?.();
     const html = root.innerHTML;
-    assert.doesNotMatch(html, /<details/, "no closed fold any more");
     const galleries = html.match(/<div class="pq-gal">/g) || [];
     assert.equal(galleries.length, 1, "one gallery");
     const tile = (title) => {
@@ -43,7 +42,11 @@ test("Antrean: a late piece sits in the 'Semua' gallery, first and marked late; 
     assert.match(tile("Kemarin belum naik"), /class="pq-g [^"]*is-late/);
     assert.match(tile("Kemarin belum naik"), /pq-g-late">Terlambat</);
     assert.doesNotMatch(tile("Besok tayang"), /is-late/);
-    // Over all time a posted piece stays under its own "Sudah tayang" chip.
+    // The newest cut pulls a piece to Edit, even one still marked Syuting.
+    assert.match(html, /data-shelf="shoot"[^]*?<b>0<\/b>/);
+    assert.match(html, /data-shelf="edit"[^]*?<b>2<\/b>/);
+    // A posted piece stays under Tayang.
+    assert.match(html, /data-shelf="done"[^]*?<b>1<\/b>/);
     assert.doesNotMatch(html, /Kemarin sudah naik/);
   } finally {
     auth.currentUser = was;
@@ -53,11 +56,11 @@ test("Antrean: a late piece sits in the 'Semua' gallery, first and marked late; 
 // Sent to the client or not, on every tile of a brand with a Klien (owner,
 // 2026-11-14: "aku bingung di brandlab mana yang sudah aku kirim client yang
 // mana yang belum, bisa kamu kasih tanda?").
-test("Antrean: each tile says whether its newest cut went to the client", async () => {
+test("Finder: each tile says whether its newest cut went to the client", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   await store.initStore("test-uid-antrean-klien");
   const day = (n) => store.localISODate(new Date(Date.now() + n * DAY));
   const b = store.createBrand({ name: "Quatro" });
@@ -102,10 +105,10 @@ test("Antrean: each tile says whether its newest cut went to the client", async 
 
 // Every account on its own brands (owner, 2026-11-16): the same gallery,
 // Drive in the header, no Mac folder, clients, footage or "Dicek klien".
-test("Antrean: a customer's own brand gets the gallery with codes and Drive, without Wepeka's desk", async () => {
+test("Finder: a customer's own brand gets the gallery with codes and Drive, without Wepeka's desk", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   await store.initStore("u-customer-antrean");
   const day = (n) => store.localISODate(new Date(Date.now() + n * DAY));
   const b = store.createBrand({ name: "Kopi Pagi" });
@@ -120,18 +123,17 @@ test("Antrean: a customer's own brand gets the gallery with codes and Drive, wit
     assert.match(html, /Video jendela/);
     assert.match(html, /Belum ada video/);
     assert.match(html, /class="pq-g-code"[^>]*>KP-\d+</, "each piece gets its code");
-    assert.match(html, /Upload videonya, cek dan beri catatan revisi/, "the lead speaks to them, not to the editor");
     assert.doesNotMatch(html, /id="pq-client"/, "no Klien button");
-    assert.doesNotMatch(html, /data-status="client"/, "no 'Dicek klien' chip");
-    assert.doesNotMatch(html, /data-view="footage"/, "no footage bank");
-    assert.match(html, /id="pq-review"/, "review mode is there");
+    assert.doesNotMatch(html, /data-shelf="check"/, "working alone: no 'Perlu kamu cek' shelf");
+    assert.doesNotMatch(html, /data-shelf="footage"/, "no footage bank");
     // Working alone: the new cut is the one to post, nothing waits for a review.
     assert.match(html, /Video siap/);
-    assert.doesNotMatch(html, /Mulai review \(1\)/);
+    assert.doesNotMatch(html, /Mulai review/);
     // Once a teammate works on the brand, the cut waits for a look.
     store.updateBrand(b.id, { memberIds: ["u-editor"], members: { "u-editor": { role: "editor", name: "Dodi" } } });
     render(root, { brandId: b.id })?.();
     assert.match(root.innerHTML, /Mulai review \(1\)/);
+    assert.match(root.innerHTML, /data-shelf="check"[^]*?<b>1<\/b>/);
     assert.match(root.innerHTML, /Menunggu review/);
   } finally {
     auth.currentUser = was;
@@ -141,11 +143,11 @@ test("Antrean: a customer's own brand gets the gallery with codes and Drive, wit
 // Download on the tile (owner, 2026-11-14: "kasih tombol download video di
 // brandlab di antreannya"): Wepeka's side, a tile with a cut it can read
 // gets the button, labelled with the cut it saves; an empty tile doesn't.
-test("Antrean: a tile with a cut gets a download button for the IG pick (else the newest); no cut, no button", async () => {
+test("Finder: a tile with a cut gets a download button for the IG pick (else the newest); no cut, no button", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
-  const { render } = await import("../js/views/posting-queue.js");
+  const { render } = await import("../js/views/content-finder.js");
   const { canDownloadCut, downloadCutOf, ownDownloadLabel } = await import("../js/posting.js");
   await store.initStore("test-uid-antrean-dl");
   const day = (n) => store.localISODate(new Date(Date.now() + n * DAY));
@@ -180,7 +182,7 @@ test("Antrean: a tile with a cut gets a download button for the IG pick (else th
 
 // Siap upload (owner, 2026-11-24: "kalau orang sudah siap upload bisa
 // download videonya langsung dari brandlab trs bisa copas caption dsb").
-test("Antrean → Siap upload: only what's ready and not up yet, each with its file, its words and 'Sudah tayang'", async () => {
+test("Siap Upload: only what's ready and not up yet, each with its file, its words and 'Sudah tayang'", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { render } = await import("../js/views/posting-queue.js");
@@ -200,18 +202,16 @@ test("Antrean → Siap upload: only what's ready and not up yet, each with its f
     assert.equal(uploadCutOf(store.getContent(ready.id)).v.id, "b", "the approved cut");
     assert.equal(uploadCutOf(store.getContent(ready.id)).label, "Unduh video · FINAL");
     assert.deepEqual(hashtagsOf(store.getContent(ready.id).caption), ["#kopi", "#pagi"]);
-    localStorage.setItem("posting:queueView", "upload");
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
     render(root, { brandId: b.id })?.();
     const html = root.innerHTML;
-    assert.match(html, /class="pqu-list"/, "opens on Siap upload");
+    assert.match(html, /class="pqu-list"/);
     assert.match(html, /Sudah disetujui/);
     assert.doesNotMatch(html, /Masih direvisi/);
     assert.doesNotMatch(html, /pqu-card[^]*Sudah naik/);
     assert.match(html, /data-u-dl="[^"]+"/, "a computer gets the download");
     assert.match(html, /Salin hashtag \(2\)/);
     assert.match(html, /data-u-posted=/);
-    assert.match(html, /data-view="upload"/, "the view is offered");
     // "Sudah tayang": a post link is tidied, anything else refused.
     assert.equal(markPostedByHand(ready.id, "bukan link"), false);
     assert.equal(store.getContent(ready.id).status, "editing");
@@ -223,7 +223,6 @@ test("Antrean → Siap upload: only what's ready and not up yet, each with its f
     assert.equal(store.getContent(posted.id).status, "published");
   } finally {
     auth.currentUser = was;
-    try { localStorage.removeItem("posting:queueView"); } catch { /* fine */ }
   }
 });
 

@@ -68,7 +68,7 @@ export default {
   "ft.connect.body": { en: "Connect your Google Drive once first. The footage is kept in your own Drive, not in Brandlab.", id: "Hubungkan Google Drive kamu sekali dulu. Footage disimpan di Drive kamu sendiri, bukan di Brandlab." },
   "ft.connect.folder": { en: "Connect your Google Drive once first, so Brandlab can send into the client's folder.", id: "Hubungkan Google Drive kamu sekali dulu, supaya Brandlab bisa mengirim ke folder klien." },
   "ft.connect.waitLink": { en: "The client hasn't connected their Google Drive. They don't have to: a link to one folder of theirs is enough.", id: "Klien belum menghubungkan Google Drive-nya. Tidak harus: cukup link satu folder dari klien." },
-  "ft.connect.wait": { en: "The client hasn't connected their Google Drive yet. Footage can be uploaded once they connect it (Video Queue → Connect Google Drive).", id: "Klien belum menghubungkan Google Drive-nya. Footage bisa diupload setelah klien menghubungkan Drive (Antrean Video → Hubungkan Google Drive)." },
+  "ft.connect.wait": { en: "The client hasn't connected their Google Drive yet. Footage can be uploaded once they connect it (Creator → Connect Google Drive).", id: "Klien belum menghubungkan Google Drive-nya. Footage bisa diupload setelah klien menghubungkan Drive (Creator → Hubungkan Google Drive)." },
   "ft.own.checking": { en: "Checking your Google Drive…", id: "Mengecek Google Drive kamu…" },
   "ft.waiting": { en: "Waiting…", id: "Menunggu…" },
   "ft.retry": { en: "Try again", id: "Coba lagi" },

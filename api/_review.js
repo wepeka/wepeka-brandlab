@@ -23,6 +23,8 @@
 //
 // Plain Web Crypto (Node 18+ and browsers alike), so the preview harness can
 // run these same functions.
+import { approveCut, unapproveCut, dropApproval, canApproveCut } from "../js/approvals.js";
+
 const rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -102,35 +104,49 @@ function keepOnly(previews, keepId) {
 
 // The client's answer on the cut they were sent: approve it, or a note — at
 // a second of the video, or for the whole video (t: null) — any number of
-// times until the next cut comes.
-export function applyDecision(c, { versionId, verdict, note, name, now = Date.now() }) {
+// times until the next cut comes. Since 2026-12-29 (owner: "kalau udah
+// approve gabisa tambah komen") an approved cut still takes comments
+// ("comment": the approval stands), the approval can be taken back
+// ("unapprove"), and a brand can name who has to approve (js/approvals.js):
+// the cut is final only once all of them did.
+export function applyDecision(c, { brand = null, uid = "client", versionId, verdict, note, name, now = Date.now() }) {
   const p = c.posting || {};
   const cl = p.client;
   if (!cl || cl.versionId !== versionId) throw fail(409, "stale"); // a newer cut went out meanwhile
-  if (!["approve", "revise"].includes(verdict)) throw fail(400, "verdict");
+  if (!["approve", "revise", "comment", "unapprove"].includes(verdict)) throw fail(400, "verdict");
   if (p.ig?.state === "published" || c.status === "published") throw fail(409, "posted");
   const text = clean(note?.text, 800);
-  if (verdict === "revise" && !text) throw fail(400, "note");
+  if (["revise", "comment"].includes(verdict) && !text) throw fail(400, "note");
+  if (verdict === "approve" && !canApproveCut(brand, uid)) throw fail(403, "not-approver");
+  // Booked on Instagram: it goes up at its hour, so it can't quietly lose its approval.
+  if (verdict === "unapprove" && p.ig?.state === "scheduled") throw fail(409, "scheduled");
   const who = clean(name, 60);
-  const ok = verdict === "approve";
   const t = note?.t === null ? null : Math.max(0, Math.floor(Number(note?.t) || 0));
-  const next = {
-    ...p,
-    versions: (p.versions || []).map((v) => (v.id === versionId ? { ...v, status: ok ? "approved" : "revision" } : v)),
-    notes: [...(p.notes || []), ...(text ? [{ id: `c${now.toString(36)}${hex(rand(2))}`, versionId, t, text, at: now, done: false, by: "client", ...(who ? { name: who } : {}) }] : [])],
-    client: { ...cl, status: ok ? "approved" : "revision", decidedAt: now, name: who || cl.name || "" },
-  };
-  let removePaths = [];
-  let removeDrive = [];
-  let finalize = null;
-  if (ok) {
-    next.finalId = versionId;
-    // Only the approved cut stays: older ones leave the client's Drive.
-    ({ previews: next.previews, removePaths, removeDrive } = keepOnly(p.previews, versionId));
-    const kept = next.previews[versionId];
-    if (kept?.drive) finalize = { versionId, files: kept.drive, code: cl.code || "" };
-  } else if (p.finalId === versionId) next.finalId = null;
-  return { patch: { posting: next }, removePaths, removeDrive, finalize };
+  const notes = [...(p.notes || []), ...(text ? [{ id: `c${now.toString(36)}${hex(rand(2))}`, versionId, t, text, at: now, done: false, by: "client", ...(who ? { name: who } : {}) }] : [])];
+  const cut = (p.versions || []).find((v) => v.id === versionId);
+  const none = { removePaths: [], removeDrive: [], finalize: null };
+  // A comment on an approved cut changes nothing else.
+  // Booked with this cut: a late "revise" is kept as a comment too.
+  const booked = p.ig?.state === "scheduled" && p.finalId === versionId;
+  if ((verdict === "comment" && (cl.status === "approved" || cut?.status === "approved")) || (verdict === "revise" && booked)) return { patch: { posting: { ...p, notes } }, ...none };
+  if (verdict === "unapprove") return { patch: { posting: unapproveCut(brand, { ...p, notes }, { versionId, uid, client: true }).posting }, ...none };
+  if (verdict !== "approve") {
+    const next = {
+      ...dropApproval(p, versionId, uid),
+      versions: (p.versions || []).map((v) => (v.id === versionId ? { ...v, status: "revision" } : v)),
+      notes,
+      client: { ...cl, status: "revision", decidedAt: now, name: who || cl.name || "" },
+    };
+    if (p.finalId === versionId) next.finalId = null;
+    return { patch: { posting: next }, ...none };
+  }
+  const { posting: next, complete } = approveCut(brand, { ...p, notes, client: { ...cl, status: "approved", decidedAt: now, name: who || cl.name || "" } }, { versionId, uid, name: who, by: "client", now });
+  if (!complete) return { patch: { posting: next }, ...none };
+  // Only the approved cut stays: older ones leave the client's Drive.
+  const { previews, removePaths, removeDrive } = keepOnly(p.previews, versionId);
+  next.previews = previews;
+  const kept = previews[versionId];
+  return { patch: { posting: next }, removePaths, removeDrive, finalize: kept?.drive ? { versionId, files: kept.drive, code: cl.code || "" } : null };
 }
 
 // Wepeka approved a cut in Brandlab itself: the same clean-up in the

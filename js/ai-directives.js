@@ -188,6 +188,12 @@ export function parseDirectives(rawText) {
       if (!nav.some((n) => n.key === `campaign:${id}`)) nav.push({ key: `campaign:${id}`, label: t("cons.nav.campaign"), path: `campaigns/${id}` });
       return "";
     })
+    // One piece, by its code ("KP-12"): the button opens it in Creator.
+    .replace(/\[\[goto:piece:([A-Za-z0-9-]+)\]\]/g, (_, code) => {
+      const k = code.toUpperCase();
+      if (!nav.some((n) => n.key === `piece:${k}`)) nav.push({ key: `piece:${k}`, label: t("cons.nav.piece", { code: k }), path: "content/creator", piece: k });
+      return "";
+    })
     .replace(/\[\[open:insights\]\]/gi, () => {
       if (!nav.some((n) => n.key === "insights")) nav.push({ key: "insights", label: t("cons.nav.insights"), open: "insights" });
       return "";

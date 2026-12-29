@@ -73,6 +73,7 @@ export default {
   "ai.route.contentList": { en: "Content List", id: "Daftar Konten" },
   "ai.route.creator": { en: "Creator", id: "Creator" },
   "ai.route.calendar": { en: "Calendar", id: "Kalender" },
+  "ai.route.upload": { en: "Ready to post", id: "Siap Upload" },
   "ai.route.sales": { en: "Sales tracker", id: "Pelacak Penjualan" },
   "ai.route.copy": { en: "Quick copy", id: "Tulisan Cepat" },
   "ai.route.brainstorm": { en: "Brainstorm", id: "Brainstorm" },
