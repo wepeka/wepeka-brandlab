@@ -418,6 +418,18 @@ function start() {
     clips.forEach((v) => onScreen.observe(v));
   }
 
+  // ---- an ad copy's torn content card: in pieces until it is on screen,
+  // then whole (founder/ads.mjs) ----
+  const strips = document.querySelector("[data-strips]");
+  if (strips && !still) {
+    strips.classList.add("is-apart");
+    new IntersectionObserver(([en], io) => {
+      if (!en.isIntersecting) return;
+      io.disconnect();
+      strips.classList.remove("is-apart");
+    }, { threshold: 0.75, rootMargin: "0px 0px -14% 0px" }).observe(strips);
+  }
+
   // ---- the Beranda app cards (assets/landing/apps), their real hover motion ----
   // Small loops that play while the grid is on screen, each a beat after the
   // one before so the cards light up in turn rather than all at once.

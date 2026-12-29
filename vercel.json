@@ -53,6 +53,17 @@
   "rewrites": [
     {
       "source": "/founder",
+      "has": [
+        {
+          "type": "query",
+          "key": "h",
+          "value": "kepencar"
+        }
+      ],
+      "destination": "/founder/h-kepencar.html"
+    },
+    {
+      "source": "/founder",
       "destination": "/founder/index.html"
     }
   ],

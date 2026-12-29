@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sectionEvent, faqEvent } from "../founder/founder.js";
+import { ADS, withAd } from "../founder/ads.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const html = await readFile(path.join(ROOT, "founder/index.html"), "utf8");
@@ -58,5 +59,38 @@ describe("Founder's Deal page: pictures", () => {
     const lazy = [...html.matchAll(/data-(?:src|poster)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
     assert.ok(lazy.filter((f) => f.startsWith("/assets/landing/apps/")).length === 12, "six app cards, file + poster each");
     for (const src of [...stills, ...lazy]) assert.ok(existsSync(path.join(ROOT, src)), src);
+  });
+});
+
+describe("Founder's Deal page: copies for an ad", () => {
+  test("an ad copy changes the two hero lines and adds one part, nothing else", () => {
+    for (const [key, ad] of Object.entries(ADS)) {
+      const out = withAd(html, key);
+      assert.ok(out.includes(ad.h1) && out.includes(ad.sub));
+      assert.equal(out.match(/<h1 /g).length, 1);
+      assert.equal(out.match(/data-buy="hero"/g).length, 1);
+      assert.ok(out.indexOf(ad.section) > out.indexOf('data-buy="hero"') && out.indexOf(ad.section) < out.indexOf('data-track="kata"'));
+      const back = out.replace(ad.section, "").replace(ad.h1, "").replace(ad.sub, "");
+      const plain = html.replace(/(<h1 id="fd-title" class="fd-h1">)[\s\S]*?(<\/h1>)/, "$1$2").replace(/(<p class="fd-sub">)[\s\S]*?(<\/p>)/, "$1$2");
+      assert.equal(back, plain);
+    }
+    assert.throws(() => withAd(html, "nope"));
+  });
+
+  test("every ad copy has its route, clips and a valid GA4 name", async () => {
+    const routes = JSON.parse(await readFile(path.join(ROOT, "vercel.json"), "utf8")).rewrites;
+    const normal = routes.findIndex((r) => r.source === "/founder" && !r.has);
+    for (const [key, ad] of Object.entries(ADS)) {
+      const i = routes.findIndex((r) => r.destination === `/founder/h-${key}.html`);
+      assert.ok(i >= 0 && i < normal, key);
+      assert.deepEqual(routes[i].has, [{ type: "query", key: "h", value: key }]);
+      for (const [, src] of ad.section.matchAll(/data-clip="([^"]+)"/g)) assert.ok(existsSync(path.join(ROOT, `${src}.mp4`)) && existsSync(path.join(ROOT, `${src}.jpg`)), src);
+      for (const [, src] of ad.section.matchAll(/<img src="([^"]+)"/g)) assert.ok(existsSync(path.join(ROOT, src)), src);
+      for (const [, name] of ad.section.matchAll(/data-track="([^"]+)"/g)) assert.match(sectionEvent(name), /^[a-z][a-z0-9_]{0,39}$/);
+    }
+  });
+
+  test("ad copies keep to what the app does", () => {
+    for (const ad of Object.values(ADS)) assert.doesNotMatch(ad.h1 + ad.sub + ad.section, /otomatis|1-on-1|satu-satunya|gratis|terbaik|terbukti|omzet|upload video|\bgue\b|WPK/i);
   });
 });
