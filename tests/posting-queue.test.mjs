@@ -55,7 +55,7 @@ test("Creator: one gallery by date, the late piece first and marked; posted piec
     assert.match(tile("Kemarin belum naik"), /pq-g-late">Terlambat</);
     assert.doesNotMatch(tile("Besok tayang"), /is-late/);
     // The newest cut pulls a piece to Edit, even one still marked Syuting.
-    assert.match(html, /data-status="shoot"[^>]*>[^]*?<b>0<\/b>/);
+    assert.doesNotMatch(html, /data-status="shoot"/, "no piece there: no button for it");
     assert.match(html, /data-status="review"[^>]*>[^]*?<b>2<\/b>/);
     assert.match(html, /data-status="all"[^>]*>[^]*?<b>2<\/b>/);
     // A posted piece stays under Sudah tayang.
@@ -84,6 +84,7 @@ test("Finder: each tile says whether its newest cut went to the client", async (
   piece(b.id, "Belum pernah dikirim", { versions: [v("a1", 0, "pending")] });
   piece(b.id, "Terbaru sudah dikirim", { versions: [v("b1", 0, "revision"), v("b2", 1, "pending")], client: { versionId: "b2", status: "waiting", sentAt: Date.now() - 3600000 }, previews: { b1: { drive: [{ id: "d1" }] }, b2: { drive: [{ id: "d2" }] } } });
   piece(b.id, "Ada versi baru", { versions: [v("c1", 0, "revision"), v("c2", 1, "revision"), v("c3", 2, "pending")], client: { versionId: "c2", status: "revision", sentAt: Date.now() - 7200000 }, previews: { c2: { drive: [{ id: "d3" }] } } });
+  piece(b.id, "Disetujui, belum dikirim", { versions: [v("i1", 0, "approved")], finalId: "i1" });
   piece(b.id, "Klien setuju", { versions: [v("e1", 0, "approved")], finalId: "e1", client: { versionId: "e1", status: "approved", sentAt: Date.now() - 9000000 } });
   piece(b.id, "Klien minta ubah", { versions: [v("f1", 0, "revision")], client: { versionId: "f1", status: "revision", sentAt: Date.now() - 9000000 } });
   piece(b.id, "Sudah naik", { versions: [v("g1", 0, "approved")], finalId: "g1", ig: { state: "published", byHand: true } }, { status: "published", publishedDate: day(-1), scheduleDate: day(-1) });
@@ -102,8 +103,12 @@ test("Finder: each tile says whether its newest cut went to the client", async (
       assert.ok(at > 0, `${title} is in the gallery`);
       return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
     };
-    assert.match(tile("Belum pernah dikirim"), /pq-g-cl is-none[^>]*>.*Belum dikirim ke klien</s);
-    assert.match(tile("Terbaru sudah dikirim"), /pq-g-cl is-sent is-waiting[^>]*title="Revisi 1 sudah dikirim ke klien · [^"]+">.*Sudah dikirim ke klien</s);
+    // Where the status says it already, the tile doesn't say it twice.
+    assert.match(tile("Belum pernah dikirim"), /fd-g-band">[^]*Perlu dicek</);
+    assert.doesNotMatch(tile("Belum pernah dikirim"), /pq-g-cl/);
+    assert.match(tile("Terbaru sudah dikirim"), /fd-g-band">[^]*Dicek klien</);
+    assert.doesNotMatch(tile("Terbaru sudah dikirim"), /pq-g-cl/);
+    assert.match(tile("Disetujui, belum dikirim"), /pq-g-cl is-none[^>]*>.*Belum dikirim ke klien</s);
     assert.match(tile("Ada versi baru"), /pq-g-cl is-newer[^>]*title="Klien masih memegang Revisi 1 \(dikirim [^)]+\); versi terbaru belum dikirim">.*Revisi 2 belum dikirim</s);
     assert.match(tile("Klien setuju"), /pq-g-cl is-sent is-approved[^>]*>.*Disetujui klien</s);
     assert.match(tile("Klien minta ubah"), /pq-g-cl is-sent is-revision[^>]*>.*Klien minta revisi</s);
@@ -136,17 +141,19 @@ test("Finder: a customer's own brand gets the gallery with codes and Drive, with
     assert.match(html, /Video jendela/);
     assert.match(html, /Belum ada video/);
     assert.match(html, /class="pq-g-code"[^>]*>KP-\d+</, "each piece gets its code");
-    assert.doesNotMatch(html, /id="pq-client"/, "no Klien button");
+    const { toolItems } = await import("../js/views/video-tools.js");
+    const { tabsOf } = await import("../js/views/content-finder.js");
+    assert.ok(!toolItems(b.id, {}).some((x) => ["client", "editor", "folder"].includes(x.key)), "no Klien, Editor or Mac folder");
     assert.doesNotMatch(html, /data-status="(review|client|revision)"/, "working alone: nobody else checks the video");
-    assert.doesNotMatch(html, /data-tab="footage"/, "no footage bank");
+    assert.deepEqual(tabsOf(b.id), ["list", "feed", "stats"], "no footage bank");
     // Working alone: the new cut is the one to post, nothing waits for a review.
-    assert.match(html, /data-status="ready"[^>]*>[^]*?Siap upload<b>1<\/b>/);
+    assert.match(html, /data-status="ready"[^>]*>[^]*?<b>1<\/b><\/span><span class="fd-st-name">Siap upload</);
     assert.doesNotMatch(html, /Mulai review/);
     // Once a teammate works on the brand, the cut waits for a look.
     store.updateBrand(b.id, { memberIds: ["u-editor"], members: { "u-editor": { role: "editor", name: "Dodi" } } });
     render(root, { brandId: b.id })?.();
     assert.match(root.innerHTML, /Mulai review \(1\)/);
-    assert.match(root.innerHTML, /class="pq-filter +is-hot +" data-status="review"[^>]*>[^]*?Perlu dicek<b>1<\/b>/);
+    assert.match(root.innerHTML, /class="fd-st +is-hot +" data-status="review"[^>]*>[^]*?<b>1<\/b><\/span><span class="fd-st-name">Perlu dicek</);
   } finally {
     auth.currentUser = was;
   }
@@ -284,12 +291,29 @@ test("Creator: every piece sits in exactly one chip, and the stage leads", async
   // The client's side says what they were sent, whatever the team is doing.
   assert.deepEqual([at("edit", "ready", true), at("edit", "client", true), at("edit", "none", true)], ["ready", "client", "edit"]);
   const items = [{ slot: "idea" }, { slot: "review" }, { slot: "review" }, { slot: "published" }];
+  // Only the statuses the brand has pieces in, in the order the work goes.
   const keys = (o) => chipsOf(items, o).map((x) => x.key);
-  assert.deepEqual(keys({ hasClient: true }), ["idea", "script", "shoot", "edit", "review", "client", "revision", "ready", "scheduled", "published"]);
-  assert.ok(!keys({}).includes("client"), "no client on the brand: no chip for one");
-  assert.deepEqual(chipsOf([{ slot: "idea" }], { solo: true }).map((x) => x.key), ["idea", "script", "shoot", "edit", "ready", "scheduled", "published"]);
-  assert.equal(keys({ client: true })[0], "client", "a client reads first what waits on them");
-  assert.equal(chipsOf(items, { hasClient: true }).reduce((n, x) => n + x.n, 0), items.length, "nobody counted twice or left out");
+  assert.deepEqual(keys(), ["idea", "review", "published"]);
+  // A filter narrows the counts, not the row: it holds still while you search.
+  assert.deepEqual(chipsOf([items[0]], { among: items }).map((x) => [x.key, x.n]), [["idea", 1], ["review", 0], ["published", 0]]);
+  assert.deepEqual(chipsOf([], { among: [], keep: "shoot" }).map((x) => x.key), ["shoot"], "the picked one stays to be tapped off");
+  assert.equal(chipsOf([...items, { slot: "client" }], { client: true })[0].key, "client", "a client reads first what waits on them");
+  assert.equal(chipsOf(items).reduce((n, x) => n + x.n, 0), items.length, "nobody counted twice or left out");
+});
+
+// "Dari jauh kita udah tahu itu apa" (owner, 2026-12-30): a picture and a
+// colour of its own for every status. Blue used to mean both Script and
+// Perlu dicek, orange both Syuting and Perlu revisi.
+test("Creator: every status has its own picture and its own colour", async () => {
+  const { statusArt } = await import("../js/status-art.js");
+  const { statusHue, signOf } = await import("../js/views/video-tools.js");
+  const all = ["idea", "script", "shoot", "edit", "review", "client", "revision", "ready", "scheduled", "published"];
+  all.forEach((k) => assert.match(statusArt(k), /^<svg /, k));
+  assert.equal(new Set(all.map(statusArt)).size, all.length);
+  assert.equal(new Set(all.map((k) => statusHue(k).toLowerCase())).size, all.length);
+  // Refused by Instagram: a warning, not the clock of its Terjadwal.
+  assert.equal(signOf({ c: {}, state: "failed", slot: "scheduled" }).sign, "failed");
+  assert.match(statusArt("failed"), /^<svg /);
 });
 
 test("Creator: the series filter shows only that series, and one tap clears it", async () => {
@@ -303,12 +327,17 @@ test("Creator: the series filter shows only that series, and one tap clears it",
   const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
   await comeBackWith({});
   render(root, { brandId: b.id })?.();
-  assert.match(root.innerHTML, /id="fd-series"[^]*Semua seri[^]*Barista Cerita/);
+  const { menuHTML, tabsOf } = await import("../js/views/content-finder.js");
+  const menu = (ui) => menuHTML({ tabs: tabsOf(b.id), series: store.listSeries(b.id), ui: { tab: "list", period: "all", series: "all", view: "grid", unmatched: [], ...ui }, own: [], ownOpen: 0, tools: [] });
+  assert.match(menu({}), /id="fd-series"[^]*Semua seri[^]*Barista Cerita/);
+  assert.match(menu({ series: s.id }), /selected>Barista Cerita/);
+  assert.doesNotMatch(root.innerHTML, /data-off=/, "nothing filtered: no chip for it");
   assert.match(root.innerHTML, /Bukan series/);
   await comeBackWith({ series: s.id });
   render(root, { brandId: b.id })?.();
   assert.match(root.innerHTML, /Satu dari series/);
   assert.doesNotMatch(root.innerHTML, /Bukan series/);
+  assert.match(root.innerHTML, /data-off="series"[^>]*>Barista Cerita/, "what is filtered stays in sight");
   await comeBackWith({ series: s.id, status: "shoot" });
   render(root, { brandId: b.id })?.();
   assert.match(root.innerHTML, /data-clear/);
@@ -331,7 +360,8 @@ test("Creator: Konten, Feed and Statistik each render", async () => {
       await comeBackWith({ tab });
       render(root, { brandId: b.id })?.();
       assert.match(root.innerHTML, shows, tab);
-      assert.match(root.innerHTML, new RegExp(`data-tab="${tab}" class="active"`));
+      // Away from the gallery there's one way back to it.
+      assert.equal(/class="fd-back"/.test(root.innerHTML), tab !== "list", tab);
     }
   } finally {
     auth.currentUser = was;

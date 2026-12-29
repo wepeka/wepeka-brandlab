@@ -593,9 +593,13 @@ if (typeof window !== "undefined") {
   });
 }
 
+// None of these is a stage's colour (js/stage-colors.js), except "ready",
+// which IS the Upload stage: blue used to mean both Script and Perlu dicek,
+// orange both Syuting and Perlu revisi (owner, 2026-12-30: "dari jauh kita
+// udah tahu itu apa").
 const STATE_COLOR = {
-  none: "var(--text-faint)", review: "#3B9BFF", client: "#2EC4B6", revision: "#FF9F3D", ready: "#A974FF",
-  scheduled: "#FFC83D", published: "#36D27F", failed: "#FF5F57",
+  none: "var(--text-faint)", review: "#FF7AC6", client: "#2EC4B6", revision: "#FF5247", ready: "#36D27F",
+  scheduled: "#C6E548", published: "#E9E2D6", failed: "#FF5F57",
 };
 const STATE_ICON = { none: "upload", review: "eye", client: "users", revision: "refresh", ready: "check", scheduled: "clock", published: "instagram", failed: "x" };
 

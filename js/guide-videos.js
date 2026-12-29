@@ -706,7 +706,7 @@ export const markPartSeen = (videoKey, part = 0) => markVideoSeen(partSeenKey(vi
 // new account's first visit (offerPageVideo), and by any other caller that
 // opens a video with `hint: true`.
 function replayHint() {
-  const btn = document.querySelector("[data-page-help]");
+  const btn = document.querySelector("[data-page-help], [data-page-guide-key]");
   if (btn) showCalloutBubble(btn, t("guide.video.offer.replay"));
   else toast(t("guide.video.offer.replayMenu"));
 }
@@ -805,7 +805,7 @@ export function pageVideoDue(guideKey, { account = getCachedAccount(), seen = pa
 }
 
 // The page on screen says which one it is through its Panduan button.
-const pageGuideKey = () => document.querySelector("#view-root [data-page-help]")?.dataset.pageHelp || null;
+const pageGuideKey = () => { const d = document.querySelector("#view-root :is([data-page-help], [data-page-guide-key])")?.dataset; return d?.pageHelp || d?.pageGuideKey || null; };
 // Something else has the screen: a modal or sheet, the greeting, the
 // congratulations page after a payment.
 const screenTaken = () => !!document.querySelector(".overlay:not(.is-leaving), .brandlab-bumper, #mode-root, .pay-thanks");
@@ -872,8 +872,11 @@ export function pageReportButtonHTML(guideKey) {
   return `<button type="button" class="icon-btn help-btn page-report-btn" data-page-report="${escapeHtml(guideKey)}" title="${t("lapor.page.btn")}" aria-label="${t("lapor.page.btn")}">${icon("flag", { size: 13 })}</button>`;
 }
 
-function pageHelpMenu(btn) {
-  const guideKey = btn.dataset.pageHelp;
+// `guideKey` is passed by a page whose Panduan sits inside a menu (Creator,
+// js/views/content-finder.js): there `btn` is that menu's button, which says
+// which page it is with data-page-guide-key.
+export const openPageHelp = (btn, guideKey) => pageHelpMenu(btn, guideKey);
+function pageHelpMenu(btn, guideKey = btn.dataset.pageHelp) {
   // The explainer text: this page's own help entry, else the one the
   // eyebrow's (now hidden) "?" button carried.
   const helpKey = helpEntry(guideKey) ? guideKey : btn.parentElement?.querySelector("[data-help]")?.dataset.help;

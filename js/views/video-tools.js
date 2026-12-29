@@ -4,25 +4,24 @@
 // Instagram grid, and the full-screen review. It was one page, Antrean
 // Video, until the owner folded it into Creator (2026-12-29: "Jadiin create
 // dan antrean jadi satu saja").
-import { listBrands, listContent, getBrand, getContent, updateBrand, onChange, localISODate, organicViews, isClientMember, isOwnBrand } from "../store.js";
+import { listBrands, listContent, getBrand, getContent, updateBrand, localISODate, organicViews, isClientMember } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from "../dom.js";
 import { t, getLang } from "../i18n.js";
-import { createArtSVG } from "../create-art.js";
-import { weekStart, addDays } from "../goal-roadmap.js";
-import { canUsePosting, canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, editsHere, holdsHere, deskDriveKey, watchesCut, elsewhereText, ensureVideoCodes, drivePosterOf, isClientView, clientCutCount, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, openPosting, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, openNoteCount, readCutSizes, canSetApprovers, openApprovers, isSoloBrand, approvedToast, clientTeam, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, copyCutsForPhone } from "../posting.js";
+import { addDays } from "../goal-roadmap.js";
+import { canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, holdsHere, deskDriveKey, watchesCut, elsewhereText, drivePosterOf, isClientView, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, openNoteCount, readCutSizes, canSetApprovers, openApprovers, isSoloBrand, approvedToast, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
-import { videoCode, codedPiece } from "../video-codes.js";
+import { videoCode } from "../video-codes.js";
 import { driveVideoURL, driveImageURL } from "../drive.js";
 import { listRecentMedia, thumbnailFromMedia, testConnection, igRef } from "../instagram.js";
 import { canUseInstagramApi, currentUid, isAdmin } from "../account.js";
-import { showsFootage, bankHTML, wireBank, footageCount } from "../footage-bank.js";
+import { footageCount } from "../footage-bank.js";
 import { clientFolderOf, clientFolderHTML, folderURL, wireClientFolder } from "../client-folder.js";
-import { matchesQuery } from "../search-text.js";
-import { isMine, myPartsOf, noteFor, usualOf } from "../tugas.js";
+import { myPartsOf, noteFor, usualOf } from "../tugas.js";
 import { myUid } from "../tugas-ui.js";
 import { STEP_COLOR } from "../stage-colors.js";
+import { statusArt } from "../status-art.js";
 import { volumeHTML, wireVolume } from "../volume.js";
 
 export function whenLabel(c) {
@@ -34,6 +33,7 @@ export function whenLabel(c) {
   const d = new Date(`${c.scheduleDate}T00:00:00`);
   return `${d.toLocaleDateString(getLang() === "en" ? "en-US" : "id-ID", { weekday: "short", day: "numeric", month: "short" })}${time}`;
 }
+export const typeOf = (c) => c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
 export const TYPE_ICON = { reels: "play", carousel: "layers", foto: "image", story: "clock" };
 // Posted: Instagram's own "verified" seal in the frame's corner (owner, 2026-11-02:
 // "tanda centang verified di pojok kanan framenya"), so a piece that went out
@@ -51,70 +51,67 @@ export function partLineHTML(brand, c) {
   return parts.length ? `<span class="pq-g-mine"><b>${escapeHtml(parts.map((p) => t(`tg.part.${p}`)).join(", "))}</b>${word ? ` ${escapeHtml(word)}` : ""}</span>` : "";
 }
 
+// The picture and the colour that say where a piece stands (js/status-art.js):
+// its status, unless Instagram refused it or the editor has it.
+export const statusHue = (k) => STEP_COLOR[k] || stateColor(k);
+export function signOf({ c, state, slot }) {
+  const ed = state === "failed" ? null : editorChip(c);
+  const sign = state === "failed" ? "failed" : ed ? (ed.key === "pending" ? "edit" : "review") : slot;
+  return { sign, hue: statusHue(sign) };
+}
+
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-export function tileHTML({ brand, c, state, sub, mine, stage = "", finder = false, twin = null, label = "", color = "" }) {
-  const n = isClientView(c) ? clientCutCount(c) : c.posting?.versions?.length || 0;
-  const type = c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
+export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "" }) {
+  const type = typeOf(c);
   const code = videoCode(c);
-  const time = c.posting?.time;
   const empty = state === "none";
-  // At the editor (Claude), or its revision just in: said instead of the state.
+  // At the editor (Claude), or its revision just in: said instead of the status.
   const ed = editorChip(c);
+  const { sign, hue } = signOf({ c, state, slot });
+  const word = ed ? ed.label : label;
   // Posted: how it did, on the tile (owner: "dibuka bisa juga lihat ada views").
-  const posted = state === "published";
-  const views = posted ? organicViews(c) : null;
+  const views = state === "published" ? organicViews(c) : null;
   // Past its date and still not up: in the gallery like the rest, its date in
   // red (owner, 2026-11-12: "yang sudah terlambat pun masih bisa dilihat di semua").
-  const late = !posted && !!c.scheduleDate && c.scheduleDate < localISODate();
+  const late = slot !== "published" && !!c.scheduleDate && c.scheduleDate < localISODate();
   // The shoot's raw clips (owner, 2026-11-12: "video mana yang sudah ada
-  // footage2nya"): no cut yet = "Footage siap" on the tile; with cuts, a count.
+  // footage2nya"): "Footage siap" while there's no cut yet, a count after.
   const ft = footageCount(c);
   const ftLabel = t("pq.ft.clips", { n: ft });
-  // Sent to the client or not, under the title (owner, 2026-11-14: "mana
-  // yang sudah aku kirim client yang mana yang belum, bisa kamu kasih tanda?").
+  // Sent to the client or not (owner, 2026-11-14: "mana yang sudah aku kirim
+  // client yang mana yang belum"), unless the status already says it: "Dicek
+  // klien" has been sent; one still to check or to fix hasn't.
   const cm = clientSendMark(c);
+  const said = cm && ((slot === "client" && cm.st === "waiting") || (cm.key === "none" && ["review", "revision"].includes(slot)));
+  const mark = said ? null : cm;
   // Download on the cover (owner, 2026-11-14: "kasih tombol download video
   // di brandlab di antreannya"): the cut chosen for Instagram or else the
   // newest, from the Mac folder or the account's own Drive.
   const dlV = !empty && !isClientView(c) ? downloadCutOf(c) : null;
   const dl = dlV && canDownloadCut(c, dlV) ? ownDownloadLabel(c, dlV) : "";
-  // No video yet, in the Finder: a sheet with what's written so far.
-  if (finder && empty && !ft) {
-    const text = (c.script || c.idea || "").replace(/\s+/g, " ").trim();
-    return `<article class="pq-g is-sheet ${late ? "is-late" : ""}" style="--pst:${color || STEP_COLOR[stage]}">
-      <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}`.trim())}">
-        <span class="pq-g-sheet">${text ? escapeHtml(text.slice(0, 170)) : `<em>${t(!["edit", "upload"].includes(stage) ? "fd.sheet.none" : isClientView(c) ? "post.cst.none" : "post.state.none")}</em>`}</span>
-        <span class="pq-g-state"><i></i>${escapeHtml(label || t(`cw.step.${stage}`))}</span>
-      </button>
-      ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
-      <div class="pq-g-info">
-        <b>${escapeHtml(c.title || t("common.untitled"))}</b>
-        ${mine && !c.trialOf ? partLineHTML(brand, c) : ""}
-        <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon("calendar", { size: 11 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(whenLabel(c))}</small>
-      </div>
-    </article>`;
-  }
-  const notes = finder && !empty ? openNoteCount(c) : 0;
-  return `<article class="pq-g ${sub ? "is-trial" : ""} ${empty ? "is-empty" : ""} ${empty && ft ? "has-ft" : ""} ${posted ? "is-posted" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${color || stateColor(state)}">
-      <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}`.trim())}">
-        <span class="pq-g-img" data-thumb="${escapeHtml(c.id)}">${empty && ft ? `${icon("film", { size: 24 })}<small>${t("pq.ft.ready")}</small><small class="pq-g-ftn">${escapeHtml(ftLabel)}</small>` : empty ? `${icon(isClientView(c) ? "clock" : "upload", { size: 22 })}<small>${t(isClientView(c) ? "post.cst.none" : "post.state.none")}</small>` : icon(TYPE_ICON[type] || "play", { size: 26 })}</span>
-        ${ft && !empty ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${escapeHtml(ftLabel)}</span>` : ""}
-        ${posted ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : n > 1 ? `<span class="pq-g-n">${icon("layers", { size: 12 })}${n}</span>` : ""}
+  const notes = !empty ? openNoteCount(c) : 0;
+  const booked = ["ready", "scheduled"].includes(slot) && c.scheduleDate && !c.posting?.time;
+  // The status is a colour and a picture first, a word second: the whole tile
+  // while there's no cover, a band under the cover once there is one.
+  return `<article class="pq-g fd-g ${sub ? "is-trial" : ""} ${empty ? "is-sheet" : ""} ${empty && ft ? "has-ft" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${hue}">
+      <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}, ${word}`.trim())}">
+        <span class="pq-g-img" ${empty ? "" : `data-thumb="${escapeHtml(c.id)}"`}>${statusArt(sign)}</span>
+        ${ft ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${empty ? `${escapeHtml(t("pq.ft.ready"))} · ` : ""}${escapeHtml(ftLabel)}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
-        ${empty ? (label ? `<span class="pq-g-state"><i></i>${escapeHtml(label)}</span>` : "") : ed ? `<span class="pq-g-state is-editor" style="--pst:${ed.color}"><i></i>${escapeHtml(ed.label)}</span>` : `<span class="pq-g-state"><i></i>${escapeHtml(label || stateLabelOf(c))}</span>`}
+        ${slot === "published" && !empty ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : ""}
+        <span class="fd-g-band">${empty || slot === "published" ? "" : statusArt(sign)}<span>${escapeHtml(word)}</span></span>
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
-      ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 16 })}</button>` : ""}
+      ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 17 })}</button>` : ""}
       <div class="pq-g-info">
         <b>${escapeHtml(c.title || t("common.untitled"))}</b>
         ${mine && !c.trialOf ? partLineHTML(brand, c) : ""}
+        <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon(TYPE_ICON[type] || "play", { size: 12 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(whenLabel(c))}${booked ? ` <span class="is-faint" title="${escapeHtml(t("pq.noTime"))}">· --:--</span>` : ""}${c.posting?.trialReel ? `<span class="pq-g-trial">${t("post.trialReel.label")}</span>` : ""}</small>
         ${twin ? `<span class="fd-twin" title="${escapeHtml(t("dc.mark.title"))}">${icon("copy", { size: 12 })}${escapeHtml(t("dc.mark", { code: videoCode(twin) || twin.title || "" }))}</span>` : ""}
         ${notes ? `<span class="fd-notes">${icon("chat", { size: 13 })}${escapeHtml(t("post.appr.open", { n: notes }))}</span>` : ""}
-        ${cm ? `<span class="pq-g-cl is-${cm.key} ${cm.st ? `is-${cm.st}` : ""}" title="${escapeHtml(cm.title)}">${icon(cm.key === "sent" ? "check" : "send", { size: 12 })}${escapeHtml(cm.label)}</span>` : ""}
-        <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon("calendar", { size: 11 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(c.scheduleDate ? whenLabel(c) : t("pq.noDate"))}${c.scheduleDate && !time ? ` <span class="is-faint" title="${escapeHtml(t("pq.noTime"))}">· --:--</span>` : ""}</small>
-        <small>${icon(TYPE_ICON[type] || "play", { size: 11 })}${t(`post.type.${type}`)}${c.posting?.trialReel ? `<span class="pq-g-trial">${t("post.trialReel.label")}</span>` : ""}</small>
+        ${mark ? `<span class="pq-g-cl is-${mark.key} ${mark.st ? `is-${mark.st}` : ""}" title="${escapeHtml(mark.title)}">${icon(mark.key === "sent" ? "check" : "send", { size: 12 })}${escapeHtml(mark.label)}</span>` : ""}
       </div>
     </article>`;
 }
@@ -333,6 +330,28 @@ export function toolsHTML(brandId) {
   if (!isWepekaDesk()) return `${ownDriveHTML()}${approve}`;
   return `${sourceHTML(brandId)}${editorBtnHTML(brandId)}
     <button type="button" class="btn btn-secondary pq-client-btn" id="pq-client" aria-haspopup="true">${icon("users", { size: 15 })}<span>${t("pq.client.btn")}</span><i class="pq-client-dot is-${clientDriveLine(b).tone}"></i></button>${approve}`;
+}
+// The same tools as rows of Creator's one menu (js/views/content-finder.js):
+// what each is called, whether it still needs doing (`hot`), and what it does.
+export function toolItems(brandId, { sync, paint }) {
+  if (!canSeePosting(brandId) || isClientView(brandId)) return [];
+  const b = getBrand(brandId);
+  const items = [];
+  if (usesOutbox(brandId)) {
+    const o = outboxInfo();
+    if (o.checked && o.connected) items.push({ key: "folder", icon: "folder", label: t("pq.source.on", { name: o.name }), hint: t("pq.source.sync"), after: "refresh", run: () => sync(true) });
+    else if (o.checked) items.push({ key: "folder", icon: "folder", label: t(o.needsPermission ? "post.local.againCta" : "post.local.cta"), hot: true, run: async () => { await linkOutbox(); await sync(); } });
+  }
+  if (isBrandEditor(brandId) || !isWepekaDesk()) {
+    const d = driveInfo();
+    if (d.checked) items.push(d.connected ? { key: "drive", icon: "folder", label: t("pq.cl.driveOn", { email: d.email || "" }) } : { key: "drive", icon: "link", label: t("post.cl.driveCta"), hot: true, run: () => connectOwnDrive() });
+  }
+  if (!isBrandEditor(brandId) && isWepekaDesk()) {
+    if (editorBtnHTML(brandId)) items.push({ key: "editor", icon: "edit", label: t("pq.editor.btn", { name: brandEditorOf(b)?.name || "Wepeka" }), run: (at) => openEditorMenu(at, brandId) });
+    items.push({ key: "client", icon: "users", label: t("pq.client.btn"), dot: clientDriveLine(b).tone, run: (at) => openClientMenu(at, brandId) });
+  }
+  if (canSetApprovers(b) && !isSoloBrand(b)) items.push({ key: "approvers", icon: "check", label: t("post.appr.btn"), run: () => openApprovers(brandId, { onSaved: paint }) });
+  return items;
 }
 export function unmatchedHTML(list) {
   if (!list.length) return "";

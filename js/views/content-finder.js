@@ -8,21 +8,26 @@
 // Syuting, Edit) and what the video waits for after (Perlu dicek, Dicek
 // klien, Perlu revisi, Siap upload, Terjadwal, Sudah tayang). A piece sits in
 // exactly one chip and says the same word on its cover (slotOf).
-// Pictures or a list; a filter for the dates and the series; the feed, the
-// footage and the numbers behind their own tabs. A piece opens its page
-// (js/views/creator.js) with "Berikutnya" along this very list, and coming
-// back lands where you were.
+// Each status is a picture and a colour before it's a word (js/status-art.js),
+// so it reads from across the room. On the page itself only what people use
+// all the time: search, "Mulai review", "Konten baru" and the statuses
+// (owner, 2026-12-30: "banyak banget tombol, aku pusing"). The rest (feed,
+// footage, numbers, dates, series, list view, folder, client…) sits in one
+// menu, and a filter that is on shows as a chip you can tap away.
+// A piece opens its page (js/views/creator.js) with "Berikutnya" along this
+// very list, and coming back lands where you were.
 import { getBrand, getContent, listContent, listSeries, onChange, localISODate, isOwnBrand, canDo } from "../store.js";
 import { icon } from "../icons.js";
-import { qs, qsa, escapeHtml } from "../dom.js";
+import { qs, qsa, escapeHtml, openMenu, closeMenu } from "../dom.js";
 import { t } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
+import { statusArt } from "../status-art.js";
 import { weekStart, addDays } from "../goal-roadmap.js";
-import { STEP_COLOR, stageOf } from "../stage-colors.js";
-import { canSeePosting, canUsePosting, isClientView, isSoloBrand, isWepekaDesk, teamOn, clientsOf, clientTeam, postingState, stateColor, stateLabelOf, waitsOnMe, twinsAcross, reviewQueue, openNoteCount, ensureVideoCodes, editorChip, downloadCutOf, canDownloadCut, ownDownloadLabel } from "../posting.js";
+import { stageOf } from "../stage-colors.js";
+import { canSeePosting, canUsePosting, isClientView, clientTeam, postingState, stateLabelOf, waitsOnMe, twinsAcross, reviewQueue, openNoteCount, ensureVideoCodes, editorChip, downloadCutOf, canDownloadCut, ownDownloadLabel } from "../posting.js";
 import { canUseInstagramApi } from "../account.js";
 import { videoCode } from "../video-codes.js";
-import { showsFootage, bankHTML, wireBank, footageCount } from "../footage-bank.js";
+import { showsFootage, bankHTML, wireBank } from "../footage-bank.js";
 import { matchesQuery } from "../search-text.js";
 import { isMine, usualOf } from "../tugas.js";
 import { myUid } from "../tugas-ui.js";
@@ -30,19 +35,17 @@ import { consumeNavContext, go } from "../nav-context.js";
 import { remember, recall, setRow } from "../view-memory.js";
 import { openWeekPlanMenu } from "../consultant-panel.js";
 import { openContentEditor } from "./content-editor.js";
-import { guideVideoButtonHTML } from "../guide-videos.js";
-import { wireHelpButtons } from "../help.js";
+import { openPageHelp } from "../guide-videos.js";
 import { setPageGuide } from "../section-guide.js";
 import { startCreatorGuide, startCreatorGuideOnMount } from "../guides/creator-guide.js";
 import { statsHTML } from "./creator.js";
-import { whenLabel, TYPE_ICON, tileHTML, ordered, loadThumbs, toolsHTML, wireTools, unmatchedHTML, followFolder, feedHTML, loadGrid, igOf, IG, openReview } from "./video-tools.js";
+import { whenLabel, typeOf, TYPE_ICON, signOf, statusHue, tileHTML, ordered, loadThumbs, clientDriveHTML, toolItems, wireTools, unmatchedHTML, followFolder, feedHTML, loadGrid, igOf, IG, openReview } from "./video-tools.js";
 
 const VIEW_KEY = "finder:view";
-const VIEWS = [["grid", "grid"], ["list", "rows"]];
+const VIEWS = ["grid", "list"];
 const PERIODS = ["all", "week", "next", "month"];
 const PAGE = 48; // pieces before "Tampilkan lagi"
 const readView = () => { try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid"; } catch { return "grid"; } };
-const typeOf = (c) => c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
 const hasCut = (c) => !!c.posting?.versions?.length;
 
 // Every piece this person may see here, where it stands and what its video
@@ -72,19 +75,20 @@ export function slotOf({ stage, state }, client = false) {
   return stage;
 }
 const PLAN = ["idea", "script", "shoot", "edit"];
-// The chips, in the order the work goes. A client's own first: what waits on them.
-export function chipsOf(items, { client = false, solo = false, posting = true, hasClient = false } = {}) {
-  const has = (k) => items.some((x) => x.slot === k);
-  const keys = client ? ["client", "revision", "ready", "scheduled", "published", ...PLAN]
-    : [...PLAN, "review", "client", "revision", "ready", "scheduled", "published"].filter((k) => has(k)
-      || (k === "client" ? hasClient && !solo : ["review", "revision"].includes(k) ? posting && !solo : k !== "scheduled" || posting));
-  return keys.map((key) => ({ key, n: items.filter((x) => x.slot === key).length }));
+// The statuses to show, in the order the work goes (a client's own first:
+// what waits on them). Only the ones the brand has pieces in: an empty one is
+// a button with nothing behind it. `among` = every piece, so the row holds
+// still while a search or a filter narrows `items`.
+const ORDER = [...PLAN, "review", "client", "revision", "ready", "scheduled", "published"];
+const CLIENT_ORDER = ["client", "revision", "ready", "scheduled", "published", ...PLAN];
+export function chipsOf(items, { client = false, among = items, keep = "" } = {}) {
+  return (client ? CLIENT_ORDER : ORDER).filter((k) => k === keep || among.some((x) => x.slot === k))
+    .map((key) => ({ key, n: items.filter((x) => x.slot === key).length }));
 }
 const periodName = (k) => t(k === "all" ? "fd.period.all" : `pq.period.${k}`);
-const slotColor = (k) => STEP_COLOR[k] || stateColor(k);
 const slotName = (k, client) => t(PLAN.includes(k) ? `cw.step.${k}` : client && ["client", "revision"].includes(k) ? `fd.s.${k}.cl` : `fd.s.${k}`);
-// What a tile says: its chip's word, unless there's more to tell (an hour, a failed post).
-const slotLabel = (x, client) => (["scheduled", "published"].includes(x.slot) && hasCut(x.c) && x.state !== "none" ? stateLabelOf(x.c) : slotName(x.slot, client));
+// What a tile says: its status, unless Instagram refused it.
+const slotLabel = (x, client) => (x.state === "failed" ? stateLabelOf(x.c) : slotName(x.slot, client));
 const waiting = (x, client) => (client ? x.state === "client" : waitsOnMe(x.c));
 
 function rangeOf(period) {
@@ -114,12 +118,12 @@ function rowHTML(x, ui) {
   const ed = hasCut(c) ? editorChip(c) : null;
   const dlV = hasCut(c) && !isClientView(c) ? downloadCutOf(c) : null;
   const dl = dlV && canDownloadCut(c, dlV) ? ownDownloadLabel(c, dlV) : "";
-  const color = ed ? ed.color : slotColor(x.slot);
+  const { sign, hue } = signOf(x);
   return `<li class="fd-row ${x.sub ? "is-trial" : ""}">
       <button type="button" class="fd-row-open" data-open="${escapeHtml(c.id)}">
-        <span class="fd-row-img" data-thumb="${escapeHtml(c.id)}" style="--pst:${color}">${icon(TYPE_ICON[typeOf(c)] || "play", { size: 18 })}</span>
+        <span class="fd-row-img" ${hasCut(c) ? `data-thumb="${escapeHtml(c.id)}"` : ""} >${icon(TYPE_ICON[typeOf(c)] || "play", { size: 18 })}</span>
         <span class="fd-row-name"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small>${escapeHtml([c.platform, c.format].filter(Boolean).join(" · "))}</small></span>
-        <span class="fd-row-state"><span style="--pst:${color}"><i></i>${escapeHtml(ed ? ed.label : slotLabel(x, ui.client))}</span>${notesHTML(c)}${twinHTML(x)}</span>
+        <span class="fd-row-state"><span style="--pst:${hue}"><i class="fd-sign">${statusArt(sign)}</i>${escapeHtml(ed ? ed.label : slotLabel(x, ui.client))}</span>${notesHTML(c)}${twinHTML(x)}</span>
         ${whenHTML(x)}
       </button>
       ${code ? `<button type="button" class="fd-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
@@ -136,7 +140,28 @@ function piecesHTML(list, ui) {
   const shown = list.slice(0, ui.more), left = list.length - shown.length;
   const more = left > 0 ? `<button type="button" class="btn btn-secondary fd-more" data-more>${t("fd.more", { n: Math.min(left, PAGE) })}</button>` : "";
   if (ui.view === "list") return `<ul class="fd-rows">${shown.map((x) => rowHTML(x, ui)).join("")}</ul>${more}`;
-  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, finder: true, label: slotLabel(x, ui.client), color: slotColor(x.slot) })).join("")}</div>${more}`;
+  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client) })).join("")}</div>${more}`;
+}
+
+// The one menu: what to open, what to filter by, and the brand's tools.
+const TAB_ICON = { list: "grid", feed: "instagram", footage: "film", stats: "chart" };
+export const tabsOf = (brandId) => {
+  const works = canSeePosting(brandId) && canUsePosting(brandId);
+  return ["list", ...(works ? ["feed"] : []), ...(works && showsFootage(brandId) ? ["footage"] : []), "stats"];
+};
+export function menuHTML({ tabs, series, ui, own, ownOpen, tools }) {
+  const pickRow = (id, label, value, options) => `<label class="fd-menu-pick"><span>${escapeHtml(label)}</span><select class="input" id="${id}">${options.map(([v, name]) => `<option value="${escapeHtml(v)}" ${value === v ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></label>`;
+  const segRow = (attr, label, value, options) => `<div class="fd-menu-pick"><span>${escapeHtml(label)}</span><div class="segmented" role="group" aria-label="${escapeHtml(label)}">${options.map(([v, name]) => `<button type="button" data-${attr}="${v}" class="${value === v ? "active" : ""}" aria-pressed="${value === v}">${escapeHtml(name)}</button>`).join("")}</div></div>`;
+  return `<div class="fd-menu-sec">${tabs.map((k) => `<button type="button" data-tab="${k}" class="${ui.tab === k ? "is-on" : ""}" aria-pressed="${ui.tab === k}">${icon(TAB_ICON[k], { size: 17 })}<span>${t(k === "list" ? "fd.all" : `fd.tab.${k}`)}</span>${ui.tab === k ? icon("check", { size: 15 }) : ""}</button>`).join("")}</div>
+    ${ui.tab === "list" ? `<div class="fd-menu-sec">
+      ${pickRow("fd-period", t("fd.period"), ui.period, PERIODS.map((k) => [k, periodName(k)]))}
+      ${series.length ? pickRow("fd-series", t("fd.series"), ui.series, [["all", t("fd.series.all")], ...series.map((s) => [s.id, s.name || t("common.untitled")]), ["none", t("cr.sr.none")]]) : ""}
+      ${own.length ? segRow("scope", t("fd.whose"), ui.mine ? "mine" : "all", [["mine", `${t("tg.home.pill")}${ownOpen ? ` (${ownOpen})` : ""}`], ["all", t("pq.f.all")]]) : ""}
+      ${segRow("view", t("fd.views"), ui.view, VIEWS.map((k) => [k, t(`fd.view.${k}`)]))}
+    </div>` : ""}
+    <div class="fd-menu-sec">${tools.map((x) => (x.run
+      ? `<button type="button" data-tool="${x.key}" class="${x.hot ? "is-hot" : ""}" title="${escapeHtml(x.hint || "")}">${icon(x.icon, { size: 17 })}<span>${escapeHtml(x.label)}</span>${x.note ? `<small>${escapeHtml(x.note)}</small>` : ""}${x.after ? icon(x.after, { size: 15 }) : ""}${x.dot ? `<i class="pq-client-dot is-${x.dot}"></i>` : ""}</button>`
+      : `<p class="fd-menu-note">${icon(x.icon, { size: 17 })}<span>${escapeHtml(x.label)}</span></p>`)).join("")}${unmatchedHTML(ui.unmatched)}</div>`;
 }
 
 export function render(root, { brandId }) {
@@ -170,13 +195,14 @@ export function render(root, { brandId }) {
   const toReview = () => reviewQueue().filter((x) => x.brand.id === brandId);
   let row = []; // the pieces on screen, in order: what "Berikutnya" walks
   let rowName = "";
+  let now = null; // what the menu opens with
   const paint = () => {
     const brand = getBrand(brandId);
     if (!brand) { location.hash = "#/"; return; }
     if (works) ensureVideoCodes(); // a piece made since: it gets its number now
     const every = finderItems(brandId);
     const series = listSeries(brandId);
-    const tabs = ["list", ...(works ? ["feed"] : []), ...(works && showsFootage(brandId) ? ["footage"] : []), "stats"];
+    const tabs = tabsOf(brandId);
     if (!tabs.includes(ui.tab)) ui.tab = "list";
     if (!["all", "none", ...series.map((s) => s.id)].includes(ui.series) || !series.length) ui.series = "all";
     // Someone with work handed to them opens on just that (owner,
@@ -197,7 +223,7 @@ export function render(root, { brandId }) {
     // time it stays under its own chip, or every old post would fill it. A
     // search looks everywhere.
     const inAll = (x) => ui.period !== "all" || !!ui.q.trim() || x.slot !== "published";
-    const chips = chipsOf(items, { client, solo: isSoloBrand(brand), posting, hasClient: isWepekaDesk() || teamOn(brand) || clientsOf(brand).length > 0 });
+    const chips = chipsOf(items, { client, among: ui.mine ? own : every, keep: ui.status });
     if (ui.status !== "all" && !chips.some((x) => x.key === ui.status)) ui.status = "all";
     const list = sorted(items.filter((x) => (ui.status === "all" ? inAll(x) : x.slot === ui.status)), ui.status);
     row = ui.tab === "list" ? list.map((x) => x.c.id) : [];
@@ -208,55 +234,54 @@ export function render(root, { brandId }) {
     // Typing in the search box survives the repaint: same box, same caret.
     const box = qs("#fd-search", root);
     const typing = box && document.activeElement === box ? box.selectionStart : null;
-    const strip = qs(".pq-filters", root)?.scrollLeft || 0;
+    const strip = qs(".fd-sts", root)?.scrollLeft || 0;
     const reviewN = works ? toReview().length : 0;
-    const chip = (key, label, n, color, hot) => `<button type="button" class="pq-filter ${ui.status === key ? "is-on" : ""} ${hot ? "is-hot" : ""} ${n ? "" : "is-zero"}" data-status="${key}" aria-pressed="${ui.status === key}" style="--pst:${color}">${key === "all" ? "" : "<i></i>"}${escapeHtml(label)}<b>${n}</b></button>`;
-    const seg = (kind, on, keys, label) => `<div class="segmented pq-seg" role="group">${keys.map((k) => `<button type="button" data-${kind}="${k}" class="${on === k ? "active" : ""}" aria-pressed="${on === k}">${escapeHtml(label(k))}</button>`).join("")}</div>`;
+    const tools = [
+      ...(readOnly ? [] : [{ key: "week", icon: "sparkle", label: t("chat.week.button"), note: t("chat.week.cost"), run: (at) => openWeekPlanMenu(at, brandId) }]),
+      ...toolItems(brandId, { sync: (...a) => follow.sync(...a), paint }),
+      { key: "guide", icon: "help", label: t("guide.btn"), run: (at) => openPageHelp(at, "creator") },
+    ];
+    now = { tabs, series, ui, own, ownOpen, tools };
+    // A client whose Drive isn't connected can't watch anything yet: that
+    // one button stays on the page.
+    const drive = client ? clientDriveHTML(brandId) : "";
+    const sign = (key, label, n, hot) => `<button type="button" class="fd-st ${ui.status === key ? "is-on" : ""} ${hot ? "is-hot" : ""} ${n ? "" : "is-zero"}" data-status="${key}" aria-pressed="${ui.status === key}" ${key === "all" ? "" : `style="--pst:${statusHue(key)}"`}><span class="fd-st-pic">${statusArt(key)}<b>${n}</b></span><span class="fd-st-name">${escapeHtml(label)}</span></button>`;
+    // Only what is on: each one goes away with a tap.
+    const on = (attr, label) => `<button type="button" class="fd-on" ${attr} aria-label="${escapeHtml(t("fd.off", { name: label }))}">${escapeHtml(label)}${icon("x", { size: 13 })}</button>`;
+    const active = ui.tab !== "list" ? "" : [
+      ui.mine ? on('data-scope="all"', t("tg.home.pill")) : "",
+      ui.period !== "all" ? on('data-off="period"', periodName(ui.period)) : "",
+      ui.series !== "all" ? on('data-off="series"', ui.series === "none" ? t("cr.sr.none") : series.find((s) => s.id === ui.series)?.name || t("common.untitled")) : "",
+      othersWait ? `<button type="button" class="pq-scope-check" data-scope="all" data-scope-status="${client ? "client" : "review"}">${escapeHtml(t("pq.mine.check", { n: othersWait }))}${icon("arrowRight", { size: 13 })}</button>` : "",
+    ].join("");
     root.innerHTML = `
       <div class="pq fd">
-        <div class="calx-head">
+        <div class="fd-head">
           <div class="calx-head-title">
             <span class="cw-head-art">${createArtSVG("creator")}</span>
-            <div class="calx-head-text"><h1>${t("contentOs.tab.creator")}</h1><p class="calx-head-what">${client ? escapeHtml(t("fd.lead.cl", { team: clientTeam(brandId) })) : t("fd.lead")}</p></div>
+            <div class="calx-head-text"><h1>${t("contentOs.tab.creator")}</h1>${client ? `<p class="calx-head-what">${escapeHtml(t("fd.lead.cl", { team: clientTeam(brandId) }))}</p>` : ""}</div>
           </div>
-          <div class="pq-actions">
-            ${works && reviewN ? `<button type="button" class="cl-cta fd-review" id="pq-review"><span>${t("pq.review", { n: reviewN })}</span><span class="cl-cta-dot pq-dot">${icon("play", { size: 16 })}</span></button>` : ""}
-            ${readOnly ? "" : `<button type="button" class="cl-cta" id="new-content"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}
-          </div>
+          ${ui.tab === "list" ? `<div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="fd-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("fd.search"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /></div>` : ""}
+          <button type="button" class="btn btn-secondary fd-menu-btn" id="fd-menu" data-page-guide-key="creator">${icon("sliders", { size: 17 })}<span>${t("fd.menu")}</span>${tools.some((x) => x.hot) || ui.unmatched.length ? `<i title="${escapeHtml(t("fd.menu.todo"))}"></i>` : ""}</button>
+          ${works && reviewN ? `<button type="button" class="cl-cta fd-review" id="pq-review"><span>${t("pq.review", { n: reviewN })}</span><span class="cl-cta-dot pq-dot">${icon("play", { size: 16 })}</span></button>` : ""}
+          ${readOnly ? "" : `<button type="button" class="cl-cta fd-new" id="new-content"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}
         </div>
-        <div class="fd-tools">
-          ${readOnly ? "" : `<button type="button" class="btn cw-week is-hot" id="cr-week-plan">${icon("sparkle", { size: 15 })}<span>${t("chat.week.button")}</span><span class="btn-cost">${t("chat.week.cost")}</span></button>`}
-          ${posting ? toolsHTML(brandId) : ""}
-          ${guideVideoButtonHTML("creator")}
-        </div>
-        ${unmatchedHTML(ui.unmatched)}
-        ${own.length && ui.tab === "list" ? `<div class="pq-scope">
-          <div class="segmented pq-seg" role="group" aria-label="${escapeHtml(t("pq.mine.aria"))}">${[["mine", t("tg.home.pill"), ownOpen], ["all", t("fd.all"), 0]].map(([k, label, n]) => `<button type="button" data-scope="${k}" class="${(k === "mine") === ui.mine ? "active" : ""}" aria-pressed="${(k === "mine") === ui.mine}">${escapeHtml(label)}${n ? ` <b>${n}</b>` : ""}</button>`).join("")}</div>
-          ${othersWait ? `<button type="button" class="pq-scope-check" data-scope="all" data-scope-status="${client ? "client" : "review"}">${escapeHtml(t("pq.mine.check", { n: othersWait }))}${icon("arrowRight", { size: 13 })}</button>` : ""}
-        </div>` : ""}
-        <div class="pq-bar">
-          ${seg("tab", ui.tab, tabs, (k) => t(`fd.tab.${k}`))}
-          ${ui.tab === "list" ? `${seg("period", ui.period, PERIODS, periodName)}
-          <div class="fd-find">
-            <div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="fd-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("fd.search"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /></div>
-            <select class="input fd-pick is-period ${ui.period === "all" ? "" : "is-on"}" id="fd-period" aria-label="${escapeHtml(t("fd.period"))}">${PERIODS.map((k) => `<option value="${k}" ${ui.period === k ? "selected" : ""}>${escapeHtml(periodName(k))}</option>`).join("")}</select>
-            ${series.length ? `<select class="input fd-pick ${ui.series === "all" ? "" : "is-on"}" id="fd-series" aria-label="${escapeHtml(t("fd.series"))}">${[["all", t("fd.series.all")], ...series.map((s) => [s.id, s.name || t("common.untitled")]), ["none", t("cr.sr.none")]].map(([v, label]) => `<option value="${escapeHtml(v)}" ${ui.series === v ? "selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select>` : ""}
-            <div class="segmented fd-views" role="group" aria-label="${escapeHtml(t("fd.views"))}">${VIEWS.map(([key, ic]) => `<button type="button" data-view="${key}" class="${ui.view === key ? "active" : ""}" aria-pressed="${ui.view === key}" title="${escapeHtml(t(`fd.view.${key}`))}" aria-label="${escapeHtml(t(`fd.view.${key}`))}">${icon(ic, { size: 16 })}</button>`).join("")}</div>
-          </div>` : ""}
-        </div>
+        ${drive.includes("pq-drive") ? `<div>${drive}</div>` : ""}
+        ${ui.tab === "list" ? "" : `<div class="fd-back"><button type="button" class="btn btn-secondary" data-tab="list">${icon("chevronLeft", { size: 15 })}${t("fd.all")}</button><h2>${t(`fd.tab.${ui.tab}`)}</h2></div>`}
+        ${active ? `<div class="fd-ons">${active}</div>` : ""}
         ${ui.tab === "stats" ? statsHTML(every.map((x) => x.c)) : ui.tab === "feed" ? feedHTML(brandId) : ui.tab === "footage" ? bankHTML(brandId, ui, { whenLabel })
-          : every.length ? `<div class="pq-filters" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${chip("all", t("pq.f.all"), items.filter(inAll).length, "var(--text)")}${chips.map(({ key, n }) => chip(key, slotName(key, client), n, slotColor(key), items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
+          : every.length ? `<div class="fd-sts ${ui.status === "all" ? "" : "has-on"}" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${sign("all", t("pq.f.all"), items.filter(inAll).length)}${chips.map(({ key, n }) => sign(key, slotName(key, client), n, items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
             : `<div class="cw-empty"><span class="cw-empty-art">${createArtSVG("creator")}</span><h2>${t("cr.empty.title")}</h2><p>${t("cr.empty.body")}</p>${readOnly ? "" : `<button type="button" class="cl-cta" id="new-content-empty"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}</div>`}
       </div>`;
     if (typing !== null) {
       const again = qs("#fd-search", root);
       if (again) { again.focus(); again.setSelectionRange(typing, typing); }
     }
-    // On a phone the chips are a strip: the picked one stays in sight.
-    const bar = qs(".pq-filters", root);
+    // On a phone the statuses are a strip: the picked one stays in sight.
+    const bar = qs(".fd-sts", root);
     if (bar) {
       bar.scrollLeft = strip;
-      const a = bar.getBoundingClientRect(), b = qs(".pq-filter.is-on", bar)?.getBoundingClientRect();
+      const a = bar.getBoundingClientRect(), b = qs(".fd-st.is-on", bar)?.getBoundingClientRect();
       if (b && (b.left < a.left || b.right > a.right)) bar.scrollLeft += b.left - a.left - 16;
     }
     wire();
@@ -274,25 +299,39 @@ export function render(root, { brandId }) {
     const c = getContent(id);
     go(`#/brand/${brandId}/content/creator/${id}`, { contentId: id, quiet: true, ...(posting && hasCut(c) && stageOf(c) === "edit" ? { step: "edit" } : {}) });
   };
-  const wire = () => {
-    wireHelpButtons(root);
-    wireTools(root, brandId, { sync: (...a) => follow.sync(...a), paint });
-    const on = (sel, fn) => qsa(sel, root).forEach((b) => b.addEventListener("click", () => fn(b)));
-    const pick = (change) => { Object.assign(ui, { more: PAGE }, change); paint(); };
-    qs("#cr-week-plan", root)?.addEventListener("click", (e) => openWeekPlanMenu(e.currentTarget, brandId));
-    ["#new-content", "#new-content-empty"].forEach((id) => qs(id, root)?.addEventListener("click", () => newContent()));
-    qs("#pq-review", root)?.addEventListener("click", () => openReview(toReview(), paint));
+  const pick = (change) => { Object.assign(ui, { more: PAGE }, change); paint(); };
+  // What can be picked on the page and in the menu alike.
+  const wirePicks = (box, done = () => {}) => {
+    const on = (sel, fn) => qsa(sel, box).forEach((b) => b.addEventListener("click", () => { done(); fn(b); }));
     on("[data-tab]", (b) => pick({ tab: b.dataset.tab }));
     on("[data-scope]", (b) => pick({ scope: b.dataset.scope, status: b.dataset.scopeStatus || "all" }));
-    on("[data-period]", (b) => pick({ period: b.dataset.period }));
+    on("[data-view]", (b) => { try { localStorage.setItem(VIEW_KEY, b.dataset.view); } catch { /* this visit only */ } pick({ view: b.dataset.view }); });
+    return on;
+  };
+  const openTools = (btn) => {
+    const r = btn.getBoundingClientRect();
+    const menu = openMenu(btn, { className: "fd-menu", top: r.bottom + 6, left: Math.max(8, r.right - 320) });
+    if (!menu) return; // the same button again closes it
+    menu.innerHTML = menuHTML(now);
+    const { tools } = now;
+    const on = wirePicks(menu, closeMenu);
+    wireTools(menu, brandId, { sync: (...a) => { closeMenu(); follow.sync(...a); }, paint }); // a folder that found no brand
+    // What a tool opens hangs from the menu button, which stays on the page.
+    on("[data-tool]", (b) => tools.find((x) => x.key === b.dataset.tool)?.run(qs("#fd-menu", root) || btn));
+    [["#fd-period", "period"], ["#fd-series", "series"]].forEach(([id, key]) => qs(id, menu)?.addEventListener("change", (e) => { closeMenu(); pick({ [key]: e.target.value }); }));
+  };
+  const wire = () => {
+    wireTools(root, brandId, { sync: (...a) => follow.sync(...a), paint });
+    const on = wirePicks(root);
+    qs("#fd-menu", root)?.addEventListener("click", (e) => openTools(e.currentTarget));
+    ["#new-content", "#new-content-empty"].forEach((id) => qs(id, root)?.addEventListener("click", () => newContent()));
+    qs("#pq-review", root)?.addEventListener("click", () => openReview(toReview(), paint));
+    on("[data-off]", (b) => pick({ [b.dataset.off]: "all" }));
     on("[data-status]", (b) => pick({ status: b.dataset.status }));
-    on("[data-view]", (b) => { try { localStorage.setItem(VIEW_KEY, b.dataset.view); } catch { /* this visit only */ } ui.view = b.dataset.view; paint(); });
     on("[data-more]", () => { ui.more += PAGE; paint(); });
     on("[data-clear]", () => pick({ q: "", period: "all", series: "all", status: "all" }));
     on("[data-open]", (b) => openPiece(b.dataset.open));
     on("[data-select]", (b) => openPiece(b.dataset.select));
-    qs("#fd-series", root)?.addEventListener("change", (e) => pick({ series: e.target.value }));
-    qs("#fd-period", root)?.addEventListener("change", (e) => pick({ period: e.target.value }));
     qs("#fd-search", root)?.addEventListener("input", (e) => {
       ui.q = e.target.value;
       clearTimeout(ui.qTimer);

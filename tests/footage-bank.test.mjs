@@ -78,7 +78,8 @@ test("Finder: the tile says which videos have footage, and the Footage view list
       assert.ok(at > 0, `${title} is in the gallery`);
       return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
     };
-    assert.match(html, /data-tab="footage"/, "the Footage tab is offered on a brand with footage");
+    const { tabsOf } = await import("../js/views/content-finder.js");
+    assert.ok(tabsOf(b.id).includes("footage"), "Footage is offered on a brand with footage");
     assert.match(tile("Mic Up dua"), /has-ft/);
     assert.match(tile("Mic Up dua"), /Footage siap/);
     assert.match(tile("Mic Up dua"), /2 klip/);
@@ -114,7 +115,7 @@ test("a brand with no client and no footage gets no Footage tab", async () => {
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
     (await import("../js/nav-context.js")).go(`#/brand/${b.id}/content/creator`, { tab: "footage" });
     render(root, { brandId: b.id })?.();
-    assert.doesNotMatch(root.innerHTML, /data-tab="footage"/);
+    assert.ok(!(await import("../js/views/content-finder.js")).tabsOf(b.id).includes("footage"));
     assert.doesNotMatch(root.innerHTML, /class="fb"/, "falls back to the gallery");
     assert.match(root.innerHTML, /class="pq-gal"/);
   } finally {
