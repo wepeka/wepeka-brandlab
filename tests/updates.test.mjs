@@ -88,11 +88,17 @@ test("the update email: each update with its steps, screenshots and button; one 
   const all = composeUpdatesEmail(UPDATES.map(postFields));
   assert.ok(Buffer.byteLength(all.html) < 100 * 1024, `email is ${Buffer.byteLength(all.html)} bytes`);
   assert.match(composeUpdatesEmail([posts[0]]).subject, /^Update Brandlab: [^+]+$/);
-  // A long day: 12 cards, the rest pointed to Pengumuman, still under the clip.
+  // A long day: as many cards as fit (12 at most), the rest pointed to
+  // Pengumuman, still under the clip — and nothing left out of the count.
   const many = Array.from({ length: 15 }, (_, i) => ({ ...postFields(UPDATES[i % UPDATES.length]), title: `Update ${i + 1}` }));
   const big = composeUpdatesEmail(many);
   assert.match(big.html, /15 update baru di Brandlab/);
-  assert.match(big.html, /Ada <b>3 update lainnya<\/b>/);
+  const left = Number(big.html.match(/Ada <b>(\d+) update lainnya<\/b>/)?.[1]);
+  const cards = many.filter((p) => big.html.includes(`${p.title}</h2>`)).length;
+  assert.ok(cards >= 6 && cards <= 12, `${cards} cards`);
+  assert.equal(cards + left, 15);
+  const short = Array.from({ length: 15 }, (_, i) => ({ title: `Kecil ${i + 1}`, body: "b", steps: ["1", "2"], kind: "fix" }));
+  assert.match(composeUpdatesEmail(short).html, /Ada <b>3 update lainnya<\/b>/, "short ones: twelve cards");
   assert.ok(Buffer.byteLength(big.html) < 102 * 1024, `long email is ${Buffer.byteLength(big.html)} bytes`);
 });
 

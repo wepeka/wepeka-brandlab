@@ -23,7 +23,7 @@
 //
 // Plain Web Crypto (Node 18+ and browsers alike), so the preview harness can
 // run these same functions.
-import { approveCut, unapproveCut, dropApproval, canApproveCut } from "../js/approvals.js";
+import { approveCut, unapproveCut, dropApproval, canApproveCut } from "./_approvals.js";
 
 const rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");

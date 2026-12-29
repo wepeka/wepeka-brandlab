@@ -111,3 +111,13 @@ test("store: a comment the server got meanwhile survives an approval from a tab 
   now = fs.__docs.get("content/c1").posting;
   assert.deepEqual([now.time, now.notes.length, now.versions.length], ["07:00", 1, 3]);
 });
+
+test("the server's copy (api/_approvals.js) is the app's js/approvals.js", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const mirror = read("api/_approvals.js").split("\n").slice(3).join("\n").replace("./_permissions.js", "./permissions.js");
+  assert.equal(mirror, read("js/approvals.js"), "edit js/approvals.js, then copy it to api/_approvals.js");
+  // api/ is bundled on its own: nothing in it may reach into js/.
+  const files = readdirSync(new URL("../api", import.meta.url), { recursive: true }).filter((f) => String(f).endsWith(".js"));
+  for (const f of files) assert.doesNotMatch(read(`api/${f}`), /(?:from|import\()\s*["'](?:\.\.\/)+js\//, `api/${f}`);
+});

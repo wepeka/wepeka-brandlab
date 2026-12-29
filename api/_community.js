@@ -316,19 +316,15 @@ ${shotsHTML}
 const UPDATE_PILL = { feature: ["Fitur baru", "#eef2ff", "#4338ca"], fix: ["Perbaikan", "#dcfce7", "#166534"], info: ["Info", "#fef3c7", "#92400e"] };
 const appLink = (link, appUrl) => (/^#\//.test(String(link || "")) ? `${appUrl}/${link}` : /^https:\/\//i.test(String(link || "")) ? String(link) : `${appUrl}/#/updates`);
 export function composeUpdatesEmail(posts = [], { appUrl = APP_URL, now = Date.now() } = {}) {
-  // Twelve cards at most (Gmail cuts a mail past ~102 KB); the rest are a
-  // line pointing to Pengumuman.
   const all = (Array.isArray(posts) ? posts : []).filter((p) => p && p.title);
-  const list = all.slice(0, 12);
-  const more = all.length - list.length;
   const n = all.length;
-  const subject = (n === 1 ? `Update Brandlab: ${String(list[0].title).trim()}` : `Update Brandlab: ${String(list[0]?.title || "").trim()} + ${n - 1} lainnya`).slice(0, 190);
+  const subject = (n === 1 ? `Update Brandlab: ${String(all[0].title).trim()}` : `Update Brandlab: ${String(all[0]?.title || "").trim()} + ${n - 1} lainnya`).slice(0, 190);
   const updatesUrl = `${appUrl}/#/updates`;
   const settingsUrl = `${appUrl}/#/settings/reminders`;
   const day = new Date(now + 7 * 3600 * 1000).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  const heading = n === 1 ? String(list[0].title).trim() : `${n} update baru di Brandlab`;
+  const heading = n === 1 ? String(all[0].title).trim() : `${n} update baru di Brandlab`;
   const lead = n === 1
-    ? (bodyBlocks(list[0].body)[0]?.p || "")
+    ? (bodyBlocks(all[0].body)[0]?.p || "")
     : "Ini yang baru dan yang kami perbaiki. Tiap update ada cara pakainya dan contoh tampilannya.";
   const card = (p) => {
     const [pill, pillBg, pillFg] = UPDATE_PILL[p.kind] || UPDATE_PILL.feature;
@@ -349,6 +345,18 @@ ${stepsTableHTML(p.steps)}
 ${bigButton(appLink(p.link, appUrl), `${esc(p.linkLabel || "Coba sekarang")} &rarr;`, "#140d1f", "#ffffff")}
 </td></tr></table>`;
   };
+  // Gmail cuts a mail past ~102 KB: twelve cards at most, fewer when they're
+  // long; the rest are a line pointing to Pengumuman.
+  const cards = [];
+  let bytes = 0;
+  for (const p of all.slice(0, 12)) {
+    const html = card(p);
+    bytes += new TextEncoder().encode(html).length;
+    if (cards.length && bytes > 80 * 1024) break;
+    cards.push(html);
+  }
+  const list = all.slice(0, cards.length);
+  const more = all.length - list.length;
   const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f6efe9;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(list.map((p) => p.title).join(" · ").slice(0, 140))}</div>
@@ -372,7 +380,7 @@ ${n > 1 ? `<table role="presentation" cellpadding="0" cellspacing="0" style="mar
 ${bigButton(updatesUrl, "Buka Brandlab &rarr;", "#ffffff", "#140d1f")}
 </td></tr>
 </table>
-${list.map(card).join("\n")}
+${cards.join("\n")}
 ${more > 0 ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin-top:14px;border-collapse:separate;background:#ffffff;border-radius:22px;"><tr><td style="padding:22px 28px;${font}font-size:15px;line-height:1.5;color:#292524;">Ada <b>${more} update lainnya</b>. <a href="${esc(updatesUrl)}" style="color:#5b21b6;font-weight:700;">Lihat semua di Pengumuman &rarr;</a></td></tr></table>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin-top:14px;border-collapse:separate;background:#ffffff;border-radius:22px;"><tr><td style="padding:4px 28px 24px;${font}">${communityHTML()}</td></tr></table>
 <p style="max-width:520px;margin:18px auto 0;${font}font-size:12px;line-height:1.6;color:#6b6259;text-align:center;">Kamu menerima email ini karena punya akun Brandlab. Update Brandlab dikirim paling banyak sekali sehari. Nggak mau terima? Matikan di <a href="${esc(settingsUrl)}" style="color:#6b6259;">Pengaturan &rarr; Pengingat</a>.<br>Wepeka Brandlab &middot; <a href="${esc(appUrl)}" style="color:#6b6259;">${esc(appUrl.replace(/^https?:\/\//, ""))}</a></p>
