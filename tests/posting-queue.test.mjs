@@ -1,4 +1,4 @@
-// The videos inside Creator's Finder (js/views/content-finder.js, what was
+// Creator's gallery (js/views/content-finder.js, what was
 // Antrean Video until 2026-12-29) and Siap Upload (js/views/posting-queue.js).
 // What's past its date and still not up is IN the gallery, first, marked late
 // (owner, 2026-11-12: "yang sudah terlambat pun masih bisa dilihat di semua").
@@ -13,7 +13,19 @@ globalThis.fetch = async () => {
 
 const DAY = 86400000;
 
-test("Finder: a late piece leads its stage and is marked late; posted pieces wait under Tayang", async () => {
+// Come back to the page with these picks (js/view-memory.js).
+const kept = new Map();
+globalThis.sessionStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+const comeBackWith = async (picks) => {
+  const { arrive, remember } = await import("../js/view-memory.js");
+  location.hash = "#/a";
+  arrive("#/a");
+  remember(picks);
+  arrive("#/b");
+  arrive("#/a");
+};
+
+test("Creator: one gallery by date, the late piece first and marked; posted pieces wait under Sudah tayang", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
@@ -43,10 +55,11 @@ test("Finder: a late piece leads its stage and is marked late; posted pieces wai
     assert.match(tile("Kemarin belum naik"), /pq-g-late">Terlambat</);
     assert.doesNotMatch(tile("Besok tayang"), /is-late/);
     // The newest cut pulls a piece to Edit, even one still marked Syuting.
-    assert.match(html, /data-shelf="shoot"[^]*?<b>0<\/b>/);
-    assert.match(html, /data-shelf="edit"[^]*?<b>2<\/b>/);
-    // A posted piece stays under Tayang.
-    assert.match(html, /data-shelf="done"[^]*?<b>1<\/b>/);
+    assert.match(html, /data-status="shoot"[^>]*>[^]*?<b>0<\/b>/);
+    assert.match(html, /data-status="review"[^>]*>[^]*?<b>2<\/b>/);
+    assert.match(html, /data-status="all"[^>]*>[^]*?<b>2<\/b>/);
+    // A posted piece stays under Sudah tayang.
+    assert.match(html, /data-status="published"[^>]*>[^]*?<b>1<\/b>/);
     assert.doesNotMatch(html, /Kemarin sudah naik/);
   } finally {
     auth.currentUser = was;
@@ -124,17 +137,16 @@ test("Finder: a customer's own brand gets the gallery with codes and Drive, with
     assert.match(html, /Belum ada video/);
     assert.match(html, /class="pq-g-code"[^>]*>KP-\d+</, "each piece gets its code");
     assert.doesNotMatch(html, /id="pq-client"/, "no Klien button");
-    assert.doesNotMatch(html, /data-shelf="check"/, "working alone: no 'Perlu kamu cek' shelf");
-    assert.doesNotMatch(html, /data-shelf="footage"/, "no footage bank");
+    assert.doesNotMatch(html, /data-status="(review|client|revision)"/, "working alone: nobody else checks the video");
+    assert.doesNotMatch(html, /data-tab="footage"/, "no footage bank");
     // Working alone: the new cut is the one to post, nothing waits for a review.
-    assert.match(html, /Video siap/);
+    assert.match(html, /data-status="ready"[^>]*>[^]*?Siap upload<b>1<\/b>/);
     assert.doesNotMatch(html, /Mulai review/);
     // Once a teammate works on the brand, the cut waits for a look.
     store.updateBrand(b.id, { memberIds: ["u-editor"], members: { "u-editor": { role: "editor", name: "Dodi" } } });
     render(root, { brandId: b.id })?.();
     assert.match(root.innerHTML, /Mulai review \(1\)/);
-    assert.match(root.innerHTML, /data-shelf="check"[^]*?<b>1<\/b>/);
-    assert.match(root.innerHTML, /Menunggu review/);
+    assert.match(root.innerHTML, /class="pq-filter +is-hot +" data-status="review"[^>]*>[^]*?Perlu dicek<b>1<\/b>/);
   } finally {
     auth.currentUser = was;
   }
@@ -252,6 +264,75 @@ test("upload kit: one component for Antrean and Creator — the cut, the cover, 
     assert.match(empty, /pqu-nofile/);
     assert.doesNotMatch(empty, /data-u-cover/);
     assert.equal(uploadCopyHTML(store.getContent(noCut.id), "caption"), "", "nothing to copy");
+  } finally {
+    auth.currentUser = was;
+  }
+});
+
+// The old Antrean's statuses and Creator's stages in ONE row (owner,
+// 2026-12-30: "antrian yang lama ada yang belum dicek, sudah dicek dan
+// lain-lain. Nah itu kamu gabungin").
+test("Creator: every piece sits in exactly one chip, and the stage leads", async () => {
+  const { slotOf, chipsOf } = await import("../js/views/content-finder.js");
+  const at = (stage, state, client) => slotOf({ stage, state }, client);
+  assert.deepEqual(["idea", "script", "shoot", "edit"].map((k) => at(k, "none")), ["idea", "script", "shoot", "edit"]);
+  assert.deepEqual(["review", "client", "revision"].map((s) => at("edit", s)), ["review", "client", "revision"]);
+  assert.deepEqual([at("upload", "ready"), at("upload", "none"), at("upload", "scheduled"), at("upload", "failed")], ["ready", "ready", "scheduled", "scheduled"]);
+  assert.deepEqual([at("done", "none"), at("done", "ready"), at("upload", "published")], ["published", "published", "published"]);
+  // Moved back to Syuting by hand: the stage wins over the cut it already has.
+  assert.equal(at("shoot", "review"), "shoot");
+  // The client's side says what they were sent, whatever the team is doing.
+  assert.deepEqual([at("edit", "ready", true), at("edit", "client", true), at("edit", "none", true)], ["ready", "client", "edit"]);
+  const items = [{ slot: "idea" }, { slot: "review" }, { slot: "review" }, { slot: "published" }];
+  const keys = (o) => chipsOf(items, o).map((x) => x.key);
+  assert.deepEqual(keys({ hasClient: true }), ["idea", "script", "shoot", "edit", "review", "client", "revision", "ready", "scheduled", "published"]);
+  assert.ok(!keys({}).includes("client"), "no client on the brand: no chip for one");
+  assert.deepEqual(chipsOf([{ slot: "idea" }], { solo: true }).map((x) => x.key), ["idea", "script", "shoot", "edit", "ready", "scheduled", "published"]);
+  assert.equal(keys({ client: true })[0], "client", "a client reads first what waits on them");
+  assert.equal(chipsOf(items, { hasClient: true }).reduce((n, x) => n + x.n, 0), items.length, "nobody counted twice or left out");
+});
+
+test("Creator: the series filter shows only that series, and one tap clears it", async () => {
+  const store = await import("../js/store.js");
+  const { render } = await import("../js/views/content-finder.js");
+  await store.initStore("u-series-filter");
+  const b = store.createBrand({ name: "Kopi Pagi" });
+  const s = store.createSeries(b.id, { name: "Barista Cerita" });
+  store.createContent(b.id, { title: "Satu dari series", status: "draft", seriesId: s.id });
+  store.createContent(b.id, { title: "Bukan series", status: "draft" });
+  const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
+  await comeBackWith({});
+  render(root, { brandId: b.id })?.();
+  assert.match(root.innerHTML, /id="fd-series"[^]*Semua seri[^]*Barista Cerita/);
+  assert.match(root.innerHTML, /Bukan series/);
+  await comeBackWith({ series: s.id });
+  render(root, { brandId: b.id })?.();
+  assert.match(root.innerHTML, /Satu dari series/);
+  assert.doesNotMatch(root.innerHTML, /Bukan series/);
+  await comeBackWith({ series: s.id, status: "shoot" });
+  render(root, { brandId: b.id })?.();
+  assert.match(root.innerHTML, /data-clear/);
+});
+
+// Every tab opens: the feed's code once lost a helper on its way here, and
+// the tab silently did nothing.
+test("Creator: Konten, Feed and Statistik each render", async () => {
+  const store = await import("../js/store.js");
+  const { auth } = await import("../js/firebase.js");
+  const { render } = await import("../js/views/content-finder.js");
+  await store.initStore("u-tabs");
+  const b = store.createBrand({ name: "Kopi Pagi" });
+  store.createContent(b.id, { title: "Satu video", status: "editing", platform: "Instagram", format: "Reels", posting: { type: "reels", notes: [], versions: [{ id: "v1", n: 0, status: "pending", kind: "video" }] } });
+  const was = auth.currentUser;
+  try {
+    auth.currentUser = { uid: "u-tabs" };
+    const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
+    for (const [tab, shows] of [["list", /class="pq-gal"/], ["feed", /class="pq-feed"/], ["stats", /cw-stats-view/]]) {
+      await comeBackWith({ tab });
+      render(root, { brandId: b.id })?.();
+      assert.match(root.innerHTML, shows, tab);
+      assert.match(root.innerHTML, new RegExp(`data-tab="${tab}" class="active"`));
+    }
   } finally {
     auth.currentUser = was;
   }

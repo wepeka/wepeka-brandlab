@@ -385,7 +385,7 @@ function wireToMac(scope) {
 
 export function wireBank(root, ui, repaint) {
   qsa("[data-fb-open]", root).forEach((b) => b.addEventListener("click", () => {
-    openPosting({ contentId: b.dataset.fbOpen, step: b.dataset.fbStep || "edit", from: t("fd.shelf.footage") });
+    openPosting({ contentId: b.dataset.fbOpen, step: b.dataset.fbStep || "edit", from: t("fd.tab.footage") });
   }));
   qsa("[data-fb-more]", root).forEach((b) => b.addEventListener("click", () => {
     ui.fbOpen ||= new Set();

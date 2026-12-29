@@ -54,7 +54,7 @@ export function partLineHTML(brand, c) {
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-export function tileHTML({ brand, c, state, sub, mine, stage = "", finder = false, twin = null }) {
+export function tileHTML({ brand, c, state, sub, mine, stage = "", finder = false, twin = null, label = "", color = "" }) {
   const n = isClientView(c) ? clientCutCount(c) : c.posting?.versions?.length || 0;
   const type = c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
   const code = videoCode(c);
@@ -83,26 +83,27 @@ export function tileHTML({ brand, c, state, sub, mine, stage = "", finder = fals
   // No video yet, in the Finder: a sheet with what's written so far.
   if (finder && empty && !ft) {
     const text = (c.script || c.idea || "").replace(/\s+/g, " ").trim();
-    return `<article class="pq-g is-sheet ${late ? "is-late" : ""}" style="--pst:${STEP_COLOR[stage]}">
+    return `<article class="pq-g is-sheet ${late ? "is-late" : ""}" style="--pst:${color || STEP_COLOR[stage]}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}`.trim())}">
-        <span class="pq-g-sheet">${text ? escapeHtml(text.slice(0, 170)) : `<em>${t("fd.sheet.none")}</em>`}</span>
-        <span class="pq-g-state"><i></i>${escapeHtml(t(`cw.step.${stage}`))}</span>
+        <span class="pq-g-sheet">${text ? escapeHtml(text.slice(0, 170)) : `<em>${t(!["edit", "upload"].includes(stage) ? "fd.sheet.none" : isClientView(c) ? "post.cst.none" : "post.state.none")}</em>`}</span>
+        <span class="pq-g-state"><i></i>${escapeHtml(label || t(`cw.step.${stage}`))}</span>
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
       <div class="pq-g-info">
         <b>${escapeHtml(c.title || t("common.untitled"))}</b>
+        ${mine && !c.trialOf ? partLineHTML(brand, c) : ""}
         <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon("calendar", { size: 11 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(whenLabel(c))}</small>
       </div>
     </article>`;
   }
   const notes = finder && !empty ? openNoteCount(c) : 0;
-  return `<article class="pq-g ${sub ? "is-trial" : ""} ${empty ? "is-empty" : ""} ${empty && ft ? "has-ft" : ""} ${posted ? "is-posted" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${stateColor(state)}">
+  return `<article class="pq-g ${sub ? "is-trial" : ""} ${empty ? "is-empty" : ""} ${empty && ft ? "has-ft" : ""} ${posted ? "is-posted" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${color || stateColor(state)}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}`.trim())}">
         <span class="pq-g-img" data-thumb="${escapeHtml(c.id)}">${empty && ft ? `${icon("film", { size: 24 })}<small>${t("pq.ft.ready")}</small><small class="pq-g-ftn">${escapeHtml(ftLabel)}</small>` : empty ? `${icon(isClientView(c) ? "clock" : "upload", { size: 22 })}<small>${t(isClientView(c) ? "post.cst.none" : "post.state.none")}</small>` : icon(TYPE_ICON[type] || "play", { size: 26 })}</span>
         ${ft && !empty ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${escapeHtml(ftLabel)}</span>` : ""}
         ${posted ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : n > 1 ? `<span class="pq-g-n">${icon("layers", { size: 12 })}${n}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
-        ${empty ? "" : ed ? `<span class="pq-g-state is-editor" style="--pst:${ed.color}"><i></i>${escapeHtml(ed.label)}</span>` : `<span class="pq-g-state"><i></i>${escapeHtml(stateLabelOf(c))}</span>`}
+        ${empty ? (label ? `<span class="pq-g-state"><i></i>${escapeHtml(label)}</span>` : "") : ed ? `<span class="pq-g-state is-editor" style="--pst:${ed.color}"><i></i>${escapeHtml(ed.label)}</span>` : `<span class="pq-g-state"><i></i>${escapeHtml(label || stateLabelOf(c))}</span>`}
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
       ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 16 })}</button>` : ""}
@@ -159,6 +160,7 @@ export async function loadGrid(brandId) {
 
 // The profile grid: what's coming on top (newest first, as Instagram shows
 // it), then what's already on the account.
+const isIG = (c) => !c.platform || /instagram/i.test(c.platform);
 export function feedHTML(brandId) {
   const brand = getBrand(brandId);
   const handle = String(brand?.instagram?.username || "").replace(/^@/, "");

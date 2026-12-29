@@ -628,7 +628,7 @@ const CONSULTANT_SCREENS = [
   { path: "goals", label: "My Goals" },
   { path: "content", label: "Create (content workspace)" },
   { path: "content/list", label: "Content list" },
-  { path: "content/creator", label: "Creator (all pieces by stage: idea, script, shoot, edit, upload, with their videos and notes; or one piece opened)" },
+  { path: "content/creator", label: "Creator (all pieces in one gallery by date, with a row of statuses to filter: idea, script, shoot, edit, to check, with the client, needs changes, ready to upload, scheduled, posted; and a filter by series; or one piece opened)" },
   { path: "content/upload", label: "Siap Upload (videos approved and ready to post)" },
   { path: "content/calendar", label: "Content calendar" },
   { path: "content/copy", label: "Copywriting" },

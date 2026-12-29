@@ -1628,7 +1628,7 @@ function weekRangeLabel(from) {
   return month(from) === month(to) ? `${day(from)}–${day(to)} ${month(to)}` : `${day(from)} ${month(from)} – ${day(to)} ${month(to)}`;
 }
 
-export function sidebarGroups(items, by, series) {
+function sidebarGroups(items, by, series) {
   const other = { key: "other", label: t("cr.group.other"), items: items.filter(isDone) };
   const open = items.filter((c) => !isDone(c));
   if (by === "week") {

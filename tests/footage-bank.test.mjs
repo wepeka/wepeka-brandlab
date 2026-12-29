@@ -78,17 +78,17 @@ test("Finder: the tile says which videos have footage, and the Footage view list
       assert.ok(at > 0, `${title} is in the gallery`);
       return html.slice(html.lastIndexOf("<article", at), html.indexOf("</article>", at));
     };
-    assert.match(html, /data-shelf="footage"/, "the Footage shelf is offered on a brand with footage");
+    assert.match(html, /data-tab="footage"/, "the Footage tab is offered on a brand with footage");
     assert.match(tile("Mic Up dua"), /has-ft/);
     assert.match(tile("Mic Up dua"), /Footage siap/);
     assert.match(tile("Mic Up dua"), /2 klip/);
     assert.match(tile("Mic Up satu"), /class="pq-g-ft"[^>]*>.*?1 klip<\/span>/s, "a piece with a cut shows the count");
     assert.doesNotMatch(tile("Bukan Cuma Main"), /pq-g-ft|has-ft/);
 
-    go(`#/brand/${b.id}/content/creator`, { shelf: "footage" });
+    go(`#/brand/${b.id}/content/creator`, { tab: "footage" });
     render(root, { brandId: b.id })?.();
     html = root.innerHTML;
-    assert.match(html, /class="fb"/, "the Footage shelf is open");
+    assert.match(html, /class="fb"/, "the Footage tab is open");
     assert.match(html, /3 klip footage/);
     assert.ok(html.indexOf("Mic Up dua") < html.indexOf("Mic Up satu"), "the newest arrival first");
     assert.equal((html.match(/data-fb-clip=/g) || []).length, 3, "a still per clip");
@@ -101,7 +101,7 @@ test("Finder: the tile says which videos have footage, and the Footage view list
   }
 });
 
-test("a brand with no client and no footage gets no Footage shelf", async () => {
+test("a brand with no client and no footage gets no Footage tab", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { ADMIN_UIDS } = await import("../js/account.js");
@@ -112,9 +112,9 @@ test("a brand with no client and no footage gets no Footage shelf", async () => 
   try {
     auth.currentUser = { uid: ADMIN_UIDS[0] };
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
-    (await import("../js/nav-context.js")).go(`#/brand/${b.id}/content/creator`, { shelf: "footage" });
+    (await import("../js/nav-context.js")).go(`#/brand/${b.id}/content/creator`, { tab: "footage" });
     render(root, { brandId: b.id })?.();
-    assert.doesNotMatch(root.innerHTML, /data-shelf="footage"/);
+    assert.doesNotMatch(root.innerHTML, /data-tab="footage"/);
     assert.doesNotMatch(root.innerHTML, /class="fb"/, "falls back to the gallery");
     assert.match(root.innerHTML, /class="pq-gal"/);
   } finally {
