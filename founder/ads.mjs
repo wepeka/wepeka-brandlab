@@ -1,8 +1,8 @@
 // Copies of the Founder's Deal page that carry on from one ad.
-// `/founder?h=<key>` serves dist/founder/h-<key>.html (scripts/build.mjs writes
-// it, vercel.json routes to it): the ad's own headline, plus the part the ad
-// talks about right under the price. Built into the HTML, so nobody sees the
-// normal headline flash first. /founder without the parameter stays as it is.
+// `/founder/<key>` is dist/founder/<key>/index.html (scripts/build.mjs writes
+// it): the ad's own headline, plus the part the ad talks about right under the
+// price. Built into the HTML, so nobody sees the normal headline flash first.
+// /founder itself stays as it is.
 
 const clip = (name, label, h, m, m2) => `<figure class="fd-show fd-show--phone" style="--m:${m};--m2:${m2};"><div class="fd-show-view"><button type="button" class="fd-show-shot" data-clip="/assets/landing/clips/${name}" aria-label="Putar lebih besar: ${label}"><video muted loop playsinline preload="none" data-poster="/assets/landing/clips/${name}.jpg" data-src="/assets/landing/clips/${name}.mp4" width="920" height="${h}" aria-hidden="true" tabindex="-1"></video><span class="fd-show-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></button></div></figure>`;
 

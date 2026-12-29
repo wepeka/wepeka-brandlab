@@ -77,13 +77,10 @@ describe("Founder's Deal page: copies for an ad", () => {
     assert.throws(() => withAd(html, "nope"));
   });
 
-  test("every ad copy has its route, clips and a valid GA4 name", async () => {
-    const routes = JSON.parse(await readFile(path.join(ROOT, "vercel.json"), "utf8")).rewrites;
-    const normal = routes.findIndex((r) => r.source === "/founder" && !r.has);
+  test("every ad copy has an address of its own, its pictures and valid GA4 names", () => {
     for (const [key, ad] of Object.entries(ADS)) {
-      const i = routes.findIndex((r) => r.destination === `/founder/h-${key}.html`);
-      assert.ok(i >= 0 && i < normal, key);
-      assert.deepEqual(routes[i].has, [{ type: "query", key: "h", value: key }]);
+      assert.match(key, /^[a-z0-9-]+$/);
+      assert.ok(!existsSync(path.join(ROOT, "founder", key)), `founder/${key} is taken`);
       for (const [, src] of ad.section.matchAll(/data-clip="([^"]+)"/g)) assert.ok(existsSync(path.join(ROOT, `${src}.mp4`)) && existsSync(path.join(ROOT, `${src}.jpg`)), src);
       for (const [, src] of ad.section.matchAll(/<img src="([^"]+)"/g)) assert.ok(existsSync(path.join(ROOT, src)), src);
       for (const [, name] of ad.section.matchAll(/data-track="([^"]+)"/g)) assert.match(sectionEvent(name), /^[a-z][a-z0-9_]{0,39}$/);
