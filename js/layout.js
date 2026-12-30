@@ -1,6 +1,6 @@
 import { icon } from "./icons.js";
 import { listBrands, getBrand, listOverdueAndDueSoon, onChange, isOwnBrand, canDo } from "./store.js";
-import { logout } from "./auth.js";
+import { logout, getUserEmail, getUserName, getUserFirstName } from "./auth.js";
 import { avatarHTML, escapeHtml, formatDate, getDominantColor, pickTintTextColor, pickTintForeground, pickTintForegroundLight, qs, qsa, openMenu, closeMenu, toast } from "./dom.js";
 import { getTheme, toggleTheme } from "./theme.js";
 import { getMode, toggleMode, MODE_SWITCH_ENABLED } from "./mode.js";
@@ -301,7 +301,7 @@ export function shellHTML({ brandId, active }) {
         ${shareBtnHTML(brand)}
         ${updatesBtnHTML(active)}
         ${waTopbarHTML()}
-        <button class="icon-btn" id="app-menu-btn" title="${t("topbar.menu")}" aria-label="${t("topbar.menu")}" aria-haspopup="menu" aria-expanded="false" data-tour="settings">${icon("dots", { size: 18 })}<span class="notif-badge app-menu-badge" ${unreadCount() ? "" : "hidden"}></span></button>
+        <button class="icon-btn account-btn" id="app-menu-btn" title="${t("topbar.account")}" aria-label="${t("topbar.account")}" aria-haspopup="menu" aria-expanded="false" data-tour="settings">${accountInitialHTML()}<span class="notif-badge app-menu-badge" ${unreadCount() ? "" : "hidden"}></span></button>
       </div>
     </header>
     ${brand ? `<nav class="bottom-nav" aria-label="${t("nav.main")}">${tabsHTML}</nav>` : ""}
@@ -369,7 +369,14 @@ function planBadgeHTML() {
   </a>`;
 }
 
-// Daily AI meter — one row inside the ⋯ menu, so people see how much of
+// The account button's face: the first letter of the person's own name, the
+// way Gmail and Drive do it. No name or email yet: the dots it used to be.
+const accountInitialHTML = () => {
+  const letter = [...getUserFirstName()][0];
+  return letter ? `<span class="account-initial" aria-hidden="true">${escapeHtml(letter.toUpperCase())}</span>` : icon("dots", { size: 18 });
+};
+
+// Daily AI meter — one row inside the account menu, so people see how much of
 // today's quota is used before they hit the wall mid-task.
 function aiUsageRowHTML() {
   const used = aiUsageToday();
@@ -406,10 +413,12 @@ function aiUsagePopoverHTML() {
   `;
 }
 
-// The ⋯ menu: everything that used to be its own topbar button (mode,
+// The account menu (the initial top right, until 2026-12-30 a ⋯): the
+// account and settings first, then help, then the rest. Everything that used
+// to be its own topbar button is here (mode,
 // theme, AI meter, settings, logout). Copy Studio lives under Konten and the
 // Sales Tracker under Tujuan — neither is listed here.
-// On phones the topbar is one row (brand switcher + ⋯), so the trial badge
+// On phones the topbar is one row (brand switcher + this), so the trial badge
 // and "Update" live at the top of this menu there (.menu-mobile-only). Help
 // that isn't about the page on screen (ask the AI, every guide video, website
 // tour) is here too — the page's own help is its "Panduan" pill.
@@ -421,23 +430,27 @@ function appMenuHTML(brandId, hasVideos) {
   const trialRow = account && (isTrial(account) || isReadOnly(account))
     ? `<button type="button" class="menu-mobile-only" data-go="#/pricing">${icon("arrowUp", { size: 15 })}${isReadOnly(account) ? t(isTrial(account) ? "app.plan.trialEnded" : "app.plan.readonly") : t("app.plan.trialShort", { days: trialDaysLeft(account) })} · ${t("app.plan.upgrade")}</button>`
     : "";
+  const name = getUserName();
+  const email = getUserEmail();
   return `
+    ${email ? `<div class="menu-account">${name ? `<b>${escapeHtml(name)}</b>` : ""}<span>${escapeHtml(email)}</span></div><div class="menu-divider"></div>` : ""}
+    <button type="button" data-go="#/settings">${icon("gear", { size: 15 })}${t("topbar.settings")}</button>
+    <button type="button" data-go="#/settings/meta">${icon("cloud", { size: 15 })}${t("topbar.connections")}</button>
     ${trialRow}
     <button type="button" class="menu-mobile-only" data-go="#/updates">${icon("megaphone", { size: 15 })}${t("ann.topbar")}${unread ? `<span class="menu-count">${unread > 9 ? "9+" : unread}</span>` : ""}</button>
-    <div class="menu-divider menu-mobile-only"></div>
+    <div class="menu-divider"></div>
     ${brandId ? `<button type="button" data-act="consultant">${icon("chat", { size: 15 })}${t("help.askAi")}</button>` : ""}
     ${hasVideos ? `<button type="button" data-act="videos">${icon("play", { size: 15 })}${t("guide.library.menu")}</button>` : ""}
     <button type="button" data-act="tour">${icon("target", { size: 15 })}${t("help.tour")}</button>
+    <button type="button" data-act="report">${icon("flag", { size: 15 })}${t("lapor.menu")}</button>
+    <div class="menu-divider"></div>
     <button type="button" data-act="community">${icon("users", { size: 15 })}${t("community.menu")}</button>
     <button type="button" data-go="#/billboard">${icon("megaphone", { size: 15 })}${t("bb.menu")}</button>
     <button type="button" data-act="founder-circle">${icon("sparkle", { size: 15 })}${t("circle.menu")}</button>
-    <button type="button" data-act="report">${icon("flag", { size: 15 })}${t("lapor.menu")}</button>
-    <div class="menu-divider"></div>
     ${MODE_SWITCH_ENABLED ? `<button type="button" data-act="mode">${icon(other === "guided" ? "target" : "sparkle", { size: 15 })}${t("menu.modeSwitch", { current: t(`mode.${mode}.name`), other: t(`mode.${other}.name`) })}</button>` : ""}
     <button type="button" data-act="theme">${icon(getTheme() === "light" ? "moon" : "sun", { size: 15 })}${t("topbar.toggleTheme")}</button>
     <button type="button" class="menu-ai-row" data-act="ai">${aiUsageRowHTML()}</button>
     <div class="menu-divider"></div>
-    <button type="button" data-go="#/settings">${icon("gear", { size: 15 })}${t("topbar.settings")}</button>
     <button type="button" data-act="logout">${icon("logout", { size: 15 })}${t("topbar.logout")}</button>
   `;
 }

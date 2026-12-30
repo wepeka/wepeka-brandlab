@@ -251,6 +251,7 @@ export default {
   "team.access.offTile": { en: "Access turned off by {name}", id: "Akses dimatikan oleh {name}" },
   "team.access.removedToast": { en: "The owner turned your access to this brand off.", id: "Pemilik brand mematikan akses kamu ke brand ini." },
   "team.ai.disabled": { en: "The owner turned your access to this brand off, so AI isn't available here.", id: "Pemilik brand mematikan akses kamu ke brand ini, jadi AI di sini belum bisa dipakai." },
+  "team.wa.message.klien": { en: "Hi! You can see the content for {brands} in Brandlab. Open this link to watch it and leave notes: {link}", id: "Halo! Konten {brands} sudah bisa kamu lihat di Brandlab. Buka link ini untuk menonton dan memberi catatan: {link}" },
   "team.wa.message": { en: "Hi! I'm inviting you to work on {brands} with me in Brandlab. Open this link to join: {link}", id: "Halo! Aku mengundangmu kerja bareng di {brands} lewat Brandlab. Buka link ini untuk bergabung: {link}" },
 
   // Errors from /api/team
@@ -266,6 +267,13 @@ export default {
   // Invite page (#/undangan/<token>)
   "invite.title": { en: "{owner} invites you to their team", id: "{owner} mengundangmu ke timnya" },
   "invite.sub": { en: "Work on this brand together in Brandlab.", id: "Kerjakan brand ini bareng-bareng di Brandlab." },
+  // The same page for a client (js/views/invite.js tx).
+  "invite.title.klien": { en: "{owner} invites you to see this brand's content", id: "{owner} mengajakmu melihat konten brand ini" },
+  "invite.sub.klien": { en: "Watch the videos, leave notes, and approve them in Brandlab.", id: "Tonton videonya, beri catatan, dan setujui di Brandlab." },
+  "invite.accept.klien": { en: "See the content", id: "Lihat kontennya" },
+  "invite.code.join.klien": { en: "See the content", id: "Lihat kontennya" },
+  "invite.joiningSub.klien": { en: "You can see {owner}'s content now.", id: "Kamu sudah bisa melihat konten dari {owner}." },
+  "invite.deadTitle.klien": { en: "Brand invite", id: "Undangan brand" },
   "invite.as": { en: "as {role}", id: "sebagai {role}" },
   "invite.for": { en: "Invite for {email}", id: "Undangan untuk {email}" },
   "invite.google": { en: "Continue with Google", id: "Lanjut dengan Google" },

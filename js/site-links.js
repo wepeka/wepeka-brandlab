@@ -9,6 +9,9 @@ export const WEPEKA_SITE_URL = "https://www.wepeka.com";
 // here already signed in; logged-out visitors get the sign-up/login screen
 // there first.
 export const WEPEKA_CONNECT_URL = `${WEPEKA_SITE_URL}/brandlab/connect`;
+// The same route for someone without an account yet: signed out, it opens
+// the site's "Buat akun" page instead of its login page.
+export const WEPEKA_JOIN_URL = `${WEPEKA_CONNECT_URL}?join=1`;
 // The same door for a signed-out visitor who pressed a plan's buy button:
 // sign in (or register) there, then come back with that plan's checkout
 // opening straight away (js/buy-intent.js). `planKey` as in api/_plans.js.

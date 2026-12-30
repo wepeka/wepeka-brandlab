@@ -28,7 +28,7 @@ import { gaEvent } from "../analytics.js";
 import { rp } from "../purchase.js";
 import { TRIAL_DAYS } from "../account.js";
 import { TRIAL_AI_PER_DAY } from "../ai-usage.js";
-import { WEPEKA_CONNECT_URL, WEPEKA_SITE_URL, SUPPORT_WA_NUMBER, buyUrl } from "../site-links.js";
+import { WEPEKA_JOIN_URL, WEPEKA_SITE_URL, SUPPORT_WA_NUMBER, buyUrl } from "../site-links.js";
 import { termsLink, privacyLink } from "../legal-links.js";
 import { showPayLoading, hidePayLoading } from "../pay-loading.js";
 import { localNumber } from "../upgrade-doors.js";
@@ -116,7 +116,7 @@ const headHTML = (eyebrow, title, sub) => `
 const checksHTML = (points, cls = "") => `<ul class="lp-checks ${cls}">${points.map((p) => `<li>${icon("check", { size: 15 })}<span>${x(p)}</span></li>`).join("")}</ul>`;
 
 const trialLink = (place, label, cls = "lp-btn--pink") =>
-  `<a class="btn lp-btn ${cls}" href="${WEPEKA_CONNECT_URL}" data-lp-cta="${place}">${label}${arrow()}</a>`;
+  `<a class="btn lp-btn ${cls}" href="${WEPEKA_JOIN_URL}" data-lp-cta="${place}">${label}${arrow()}</a>`;
 const enterLink = (place, cls = "lp-btn--pink") =>
   `<a class="btn lp-btn ${cls}" href="#/login" data-lp-enter="${place}">${t("landing.enter")}${arrow()}</a>`;
 
@@ -178,7 +178,7 @@ const LIVE = {
           ${enterLink("hero")}
           <button type="button" class="btn btn-secondary lp-btn" data-lp-goto="harga">${x(F.seePlans)}</button>
         </div>
-        <p class="lp-hero-alt">${t("auth.noAccount")} <a href="${WEPEKA_CONNECT_URL}" data-lp-cta="hero-alt">${x(COPY.cta)}</a></p>`;
+        <p class="lp-hero-alt">${t("auth.noAccount")} <a href="${WEPEKA_JOIN_URL}" data-lp-cta="hero-alt">${x(COPY.cta)}</a></p>`;
     }
     return `
       <div class="lp-hero-btns">
@@ -217,7 +217,7 @@ const LIVE = {
     const slot = now.soldOut ? "" : facts.live ? `${x(F.slotsChip, { n: now.left, price: rp(now.wave.price) })} <s>${rp(LIFETIME_NORMAL_PRICE)}</s>` : x(F.slotsChipUnknown);
     const button = returning
       ? `<a class="btn lp-btn lp-btn--pink" href="#/login" data-lp-enter="sticky">${t("landing.enter")}${arrow()}</a>`
-      : `<a class="btn lp-btn lp-btn--pink" href="${WEPEKA_CONNECT_URL}" data-lp-cta="sticky"><span class="lp-sticky-long">${title}</span><span class="lp-sticky-short">${x(F.sticky.cta)}</span>${arrow()}</a>`;
+      : `<a class="btn lp-btn lp-btn--pink" href="${WEPEKA_JOIN_URL}" data-lp-cta="sticky"><span class="lp-sticky-long">${title}</span><span class="lp-sticky-short">${x(F.sticky.cta)}</span>${arrow()}</a>`;
     return `
       <span class="lp-sticky-ic">${icon("sparkle", { size: 18 })}</span>
       <span class="lp-sticky-text"><strong>${title}</strong>${slot ? `<span>${slot}</span>` : ""}</span>
@@ -242,7 +242,7 @@ function navHTML(returning) {
         </nav>
         <div class="lp-nav-actions">
           <a class="btn btn-sm ${returning ? "lp-btn--pink" : "btn-secondary"}" href="#/login" id="lp-login" data-lp-enter="nav">${t("landing.enter")}</a>
-          ${returning ? "" : `<a class="btn btn-sm lp-btn--pink lp-nav-try" href="${WEPEKA_CONNECT_URL}" data-lp-cta="nav">${t("landing.tryShort")}</a>`}
+          ${returning ? "" : `<a class="btn btn-sm lp-btn--pink lp-nav-try" href="${WEPEKA_JOIN_URL}" data-lp-cta="nav">${t("landing.tryShort")}</a>`}
         </div>
       </div>
     </header>`;

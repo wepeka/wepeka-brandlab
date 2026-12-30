@@ -419,16 +419,16 @@ export default {
 
   // ---------- store.js: milestone descriptions (same suffix as store.ms.*) ----------
   "store.msd.followers": { en: "Your account's total followers right now — check it straight from your main platform's profile.", id: "Total followers akun ini sekarang — cek langsung dari profil platform utama kamu." },
-  "store.msd.originalPublished": { en: "How many original posts you've published since this campaign started — counted automatically from the Content tab, no manual entry needed.", id: "Jumlah konten asli yang udah kamu terbitkan sejak campaign ini mulai — dihitung otomatis dari tab Konten, nggak perlu diisi manual." },
-  "store.msd.cumulativeContent": { en: "Total original content since this campaign started — counted automatically from the Content tab, no manual entry needed.", id: "Total konten asli sejak campaign ini mulai — dihitung otomatis dari tab Konten, nggak perlu diisi manual." },
-  "store.msd.activeWeeks": { en: "Counted automatically from publish dates in the Content tab: how many weeks in a row (up to this week) had at least one published post. A gap of more than 14 days resets the count to zero.", id: "Dihitung otomatis dari tanggal terbit konten di tab Konten: berapa minggu berturut-turut (sampai minggu ini) ada minimal satu konten terbit. Vakum lebih dari 14 hari bikin hitungannya mulai lagi dari nol." },
+  "store.msd.originalPublished": { en: "How many original posts you've published since this campaign started — counted automatically from Create, no manual entry needed.", id: "Jumlah konten asli yang udah kamu terbitkan sejak campaign ini mulai — dihitung otomatis dari Create, nggak perlu diisi manual." },
+  "store.msd.cumulativeContent": { en: "Total original content since this campaign started — counted automatically from Create, no manual entry needed.", id: "Total konten asli sejak campaign ini mulai — dihitung otomatis dari Create, nggak perlu diisi manual." },
+  "store.msd.activeWeeks": { en: "Counted automatically from publish dates in Create: how many weeks in a row (up to this week) had at least one published post. A gap of more than 14 days resets the count to zero.", id: "Dihitung otomatis dari tanggal terbit konten di Create: berapa minggu berturut-turut (sampai minggu ini) ada minimal satu konten terbit. Vakum lebih dari 14 hari bikin hitungannya mulai lagi dari nol." },
   "store.msd.meaningfulEngagement": { en: "Total real interactions (likes, comments, shares, saves, reposts, DMs) from real people — not bots or engagement pods.", id: "Total interaksi asli (like, komentar, share, save, repost, DM) dari orang beneran — bukan bot atau engagement pod." },
   "store.msd.shares": { en: "How many times people shared or reposted your content — the strongest sign your content is worth passing on.", id: "Berapa kali kontenmu di-share/repost orang lain — sinyal paling kuat kalau kontenmu layak diterusin ke orang lain." },
   "store.msd.saves": { en: "How many times people saved your content — usually a sign it's genuinely useful, not just funny for a second.", id: "Berapa kali orang nyimpen kontenmu — biasanya nandain konten itu beneran berguna, bukan cuma lucu sekilas." },
   "store.msd.meaningfulDms": { en: "Direct messages from people who actually ask, open up, or offer something — not spam or template messages.", id: "Pesan langsung dari orang yang beneran nanya, curhat, atau nawarin sesuatu — bukan spam atau pesan template." },
   "store.msd.meaningfulComments": { en: "Comments that actually respond to your content — not just an emoji or \"nice post\".", id: "Komentar yang isinya beneran nanggepin konten kamu — bukan cuma emoji atau \"nice post\"." },
   "store.msd.highErVideos": { en: "Videos whose engagement rate (likes + comments + shares + saves + reposts divided by reach) breaks 10% — a sign the content really resonates. 10% is normal for accounts under 5K followers; bigger accounts usually run lower, so adjust the target if needed.", id: "Video yang engagement rate-nya (like+komen+share+save+repost dibagi reach) tembus 10%+ — tanda kontennya resonate kuat. Angka 10% wajar buat akun di bawah 5K followers; akun besar biasanya lebih rendah, jadi sesuaikan target kalau perlu." },
-  "store.msd.healthyEr": { en: "Check the colour of each piece's engagement rate in the Content List (Content tab): green = healthy, yellow = average, red = underperforming. Tick this once most of your content is yellow or green. Don't let followers grow while engagement drops.", id: "Cek warna engagement rate tiap konten di Daftar Konten (tab Konten): hijau = sehat, kuning = cukup, merah = kurang. Centang kalau kebanyakan kontenmu sudah kuning atau hijau. Jangan cuma followers yang naik tapi engagement-nya malah turun." },
+  "store.msd.healthyEr": { en: "Check the colour of each piece's engagement rate in the Content List (Create): green = healthy, yellow = average, red = underperforming. Tick this once most of your content is yellow or green. Don't let followers grow while engagement drops.", id: "Cek warna engagement rate tiap konten di Daftar Konten (Create): hijau = sehat, kuning = cukup, merah = kurang. Centang kalau kebanyakan kontenmu sudah kuning atau hijau. Jangan cuma followers yang naik tapi engagement-nya malah turun." },
   "store.msd.engagementHealthy": { en: "Your engagement rate shouldn't drop even as followers grow — quality has to rise along with quantity.", id: "Engagement rate-nya nggak boleh jatuh biarpun followers naik — kualitas harus ikut naik, bukan cuma kuantitas." },
   "store.msd.recurringEngagers": { en: "People who engage with more than one of your posts — showing they really follow along, not just passing by.", id: "Orang yang engage ke lebih dari satu konten kamu — nunjukkin mereka beneran ngikutin, bukan cuma numpang lewat." },
   "store.msd.aboveAvgPosts": { en: "Content that does far better than the rest of your content — usually a sign you've found \"a format that clicks\".", id: "Konten yang hasilnya jauh di atas rata-rata konten kamu yang lain — biasanya nandain kamu nemu \"format yang kena\"." },
@@ -536,7 +536,7 @@ export default {
   "camp.optional": { en: "(optional)", id: "(opsional)" },
 
   // ---------- campaigns.js: list ----------
-  "camp.list.eyebrow": { en: "Goals", id: "Tujuan" },
+  "camp.list.eyebrow": { en: "My Goals", id: "My Goals" },
   "camp.list.salesTracker": { en: "Sales Tracker", id: "Pelacak Penjualan" },
   "camp.list.salesTrackerSub": { en: "Log every sale here — Sales Growth, the totals and the AI's advice all count from it.", id: "Catat tiap penjualan di sini — Sales Growth, total, dan saran AI semuanya ngitung dari situ." },
   // Pemula calls that goal "Naikkan Penjualan" (goal.launch.salesTitlePlain).
@@ -844,7 +844,7 @@ export default {
   "camp.detail.msTarget": { en: "Target", id: "Target" },
   // #8: campaign-scoped "published but still no engagement numbers" card.
   "camp.detail.pendingEngagementTitle": { en: "{count} content pieces still need engagement numbers", id: "{count} konten masih butuh angka engagement" },
-  "camp.detail.pendingEngagementSub": { en: "Click one to fill it in — no need to hunt through the Content tab.", id: "Klik salah satu buat isi angkanya — nggak perlu cari-cari di tab Konten." },
+  "camp.detail.pendingEngagementSub": { en: "Click one to fill it in — no need to hunt through Create.", id: "Klik salah satu buat isi angkanya — nggak perlu cari-cari di Create." },
   "camp.detail.forceTitle": { en: "Move on even though it's not reached?", id: "Lanjut walau belum tercapai?" },
   "camp.detail.forceWeeks": { en: "Every target is reached, but the minimum of {min} active weeks isn't met yet ({left} weeks to go).", id: "Semua target udah tercapai, tapi minimal aktif {min} minggu belum terpenuhi ({left} minggu lagi)." },
   "camp.detail.forceOpen": { en: "Some required milestones still aren't reached. This level will be marked done as it is.", id: "Masih ada milestone wajib yang belum tercapai. Level ini akan ditandai selesai apa adanya." },
@@ -1063,7 +1063,7 @@ export default {
   "goal.launch.suggestTarget": { en: "Suggested: ~{n} (about 10% of your social media target)", id: "Saran: ~{n} (sekitar 10% dari target social media-mu)" },
   "goal.launch.previewTitle": { en: "Here's what gets deployed", id: "Ini yang bakal dijalankan" },
   "goal.launch.deploy": { en: "Deploy Grow Brand", id: "Jalankan Grow Brand" },
-  "goal.launch.failed": { en: "Something went wrong while setting this up. Check the Goals tab — if it isn't there, try once more.", id: "Ada masalah pas menyiapkan campaign ini. Cek tab Tujuan — kalau belum muncul, coba sekali lagi." },
+  "goal.launch.failed": { en: "Something went wrong while setting this up. Check My Goals — if it isn't there, try once more.", id: "Ada masalah pas menyiapkan campaign ini. Cek My Goals — kalau belum muncul, coba sekali lagi." },
   "goal.launch.deployedToastOne": { en: "\"{name}\" is live.", id: "\"{name}\" sudah jalan." },
   "goal.launch.err.followers": { en: "Fill in your followers today (0 is fine) and a target higher than that.", id: "Isi followers hari ini (0 juga boleh) dan target yang lebih tinggi dari itu." },
   "goal.launch.err.members": { en: "Fill in your member count today (0 is fine) and a target higher than that.", id: "Isi jumlah member hari ini (0 juga boleh) dan target yang lebih tinggi dari itu." },

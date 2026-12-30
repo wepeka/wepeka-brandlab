@@ -46,6 +46,10 @@ export function onAuthChange(fn) {
 export function getUserEmail() {
   return auth.currentUser?.email || "";
 }
+// The name on the account, for the topbar's account menu ("" when unknown).
+export function getUserName() {
+  return (auth.currentUser?.displayName || "").trim();
+}
 // "Rani" for a greeting: the first word of the display name, else the
 // email's name part (same rule as the welcome bumper in main.js).
 export function getUserFirstName() {

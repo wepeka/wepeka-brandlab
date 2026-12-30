@@ -29,8 +29,8 @@ const HELP_CONTENT = {
     en: { title: "Creator", body: "Where one piece of content goes from idea to published: Idea → Script → Shooting → Editing → Ready to upload → Published. Start with New content, give it a title, then write the script and caption yourself or ask for a first draft with Hook, script & caption with AI — the AI follows this brand's DNA and tone of voice; you pick and edit." },
   },
   "campaigns": {
-    id: { title: "Tujuan", body: "Campaign yang lagi dikejar brand ini. Tiap campaign dipecah jadi level, dan tiap level punya milestone. Tiap milestone tahu sumber angkanya (tab Konten, Instagram Insights, performa konten, atau catatanmu) dan punya satu tombol buat memperbaruinya. Mulai dari Campaign baru: Grow Brand buat tumbuh pelan-pelan, Event buat acara bertanggal." },
-    en: { title: "Goals", body: "The campaigns this brand is working toward. Each campaign is split into levels, and each level has milestones. Every milestone knows where its number comes from (the Content tab, Instagram Insights, content performance, or your own notes) and has one button to update it. Start from New campaign: Grow Brand to grow step by step, Event for something with a date." },
+    id: { title: "My Goals", body: "Campaign yang lagi dikejar brand ini. Tiap campaign dipecah jadi level, dan tiap level punya milestone. Tiap milestone tahu sumber angkanya (Create, Instagram Insights, performa konten, atau catatanmu) dan punya satu tombol buat memperbaruinya. Mulai dari Campaign baru: Grow Brand buat tumbuh pelan-pelan, Event buat acara bertanggal." },
+    en: { title: "My Goals", body: "The campaigns this brand is working toward. Each campaign is split into levels, and each level has milestones. Every milestone knows where its number comes from (Create, Instagram Insights, content performance, or your own notes) and has one button to update it. Start from New campaign: Grow Brand to grow step by step, Event for something with a date." },
   },
   "campaign-detail": {
     id: { title: "Halaman campaign", body: "Dibaca dari atas ke bawah: posisi kamu sekarang (angka utama), level-levelnya, lalu milestone di level ini dan kontennya. Tiap milestone punya tombol sendiri buat diperbarui — sebagian terhitung otomatis dari konten yang terbit, sisanya kamu isi lewat tombol di barisnya. Bingung mau bikin konten apa? Buka Brainstorm dari halaman ini." },
@@ -57,7 +57,7 @@ const HELP_CONTENT = {
     en: { title: "Settings", body: "Applies to all your brands, not just one: your brand list, language, account & plan, Trash (deleted items, restorable for 30 days) and data backup. Pro also adds the platform and content format lists." },
   },
   "sales": {
-    id: { title: "Pelacak Penjualan", body: "Tempat mencatat penjualan. Yang kamu isi cuma satu: tiap ada yang beli, pilih produk dan jumlahnya. Total, tren mingguan, angka penjualan di tab Tujuan, saran AI, dan export Excel/PDF semuanya ngikut dari catatan itu. Brandlab belum bisa baca data penjualan otomatis, jadi semua angka di sini dari kamu." },
+    id: { title: "Pelacak Penjualan", body: "Tempat mencatat penjualan. Yang kamu isi cuma satu: tiap ada yang beli, pilih produk dan jumlahnya. Total, tren mingguan, angka penjualan di My Goals, saran AI, dan export Excel/PDF semuanya ngikut dari catatan itu. Brandlab belum bisa baca data penjualan otomatis, jadi semua angka di sini dari kamu." },
     en: { title: "Sales Tracker", body: "Where sales get logged. You only type one thing: whenever someone buys, pick the product and how many. Totals, the weekly trend, the sales numbers under Goals, AI advice and the Excel/PDF export all follow from that log. Brandlab can't read sales data automatically, so every number here comes from you." },
   },
   "copy-studio": {
