@@ -8,13 +8,16 @@
 // memory, and one cut off by a closed tab, a phone call or an empty battery
 // is still there next time, up to its last second.
 //   clips { id, uid, piece, n, at, type, state: "rec"|"ok", dur, size, w, h,
-//           from (where in the script it started, 0–1), thumb, savedAt }
+//           from (where in the script it started, 0–1), thumb, savedAt,
+//           pauses (ms filmed at each pause, for js/recording-sync.js) }
 //   parts { clip, seq, ms (filmed so far), blob }
 // `n` is the clip's place in the row; `piece` the content's id.
 //
 // Where that storage isn't there (some private windows) or is full, the
 // clip stays in memory instead: isLoose(id) says so, and the screen asks to
 // save it before the page is closed.
+import { syncPausedTake } from "./recording-sync.js";
+
 const DB = "brandlab-clips";
 export const SAVED_DAYS = 7; // a clip already saved elsewhere is cleared after this
 const LOST_DAYS = 30; // a clip whose content no longer exists
@@ -119,9 +122,11 @@ async function readParts(id) {
   return [...kept, ...(memParts.get(id) || [])].sort((a, b) => a.seq - b.seq);
 }
 // The clip as one file. The parts stay on disk: only what is read is loaded.
+// An iPhone slips a bit of silence into the sound at every pause; it's taken
+// out here, so whoever reads the clip gets sound and picture in step.
 export async function clipBlob(clip) {
   const parts = await readParts(clip.id);
-  return new Blob(parts.map((p) => p.blob), { type: String(clip.type || "video/mp4").split(";")[0] });
+  return syncPausedTake(new Blob(parts.map((p) => p.blob), { type: String(clip.type || "video/mp4").split(";")[0] }), clip.pauses);
 }
 
 // ---- the row of a piece ----------------------------------------------------------

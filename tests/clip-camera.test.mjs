@@ -84,6 +84,17 @@ describe("the row of clips", () => {
   });
 });
 
+test("where a clip was paused is kept, and its file goes through the iPhone sound fix", async () => {
+  await startClip({ id: "paused", uid: "u", piece: "r", n: 1, at: Date.now(), type: "video/mp4" });
+  await addPart("paused", 0, fixture("klip-a.mp4"), 1300);
+  const clip = await patchClip("paused", { state: "ok", dur: 1300, pauses: [600] });
+  assert.deepEqual(clip.pauses, [600]);
+  const blob = await clipBlob(clip);
+  assert.equal(blob.size, fixture("klip-a.mp4").size, "Chrome leaves no silence behind: the file stays as it was");
+  assert.match(fs.readFileSync(new URL("../js/clip-store.js", import.meta.url), "utf8"), /syncPausedTake\(new Blob\(/);
+  await dropClip("paused", "r");
+});
+
 describe("one video out of several clips", () => {
   test("as long as the clips together, every picture and sound still there, in order", async () => {
     const blobs = [fixture("klip-a.mp4"), fixture("klip-b.mp4"), fixture("klip-a.mp4")];
@@ -105,6 +116,14 @@ describe("one video out of several clips", () => {
     const { blob } = await joinClips([fixture("klip-a.mp4"), fixture("klip-b.mp4")]);
     const again = await readClip((await joinClips([blob, blob])).blob);
     assert.equal(again.video.samples.length, 2 * (await readClip(blob)).video.samples.length);
+  });
+  test("the phone turned between two clips: not joined, or one would lie on its side", async () => {
+    const bytes = Buffer.from(await fixture("klip-b.mp4").arrayBuffer());
+    for (let at = bytes.indexOf("tkhd"); at > 0; at = bytes.indexOf("tkhd", at + 4)) {
+      const matrix = at - 4 + bytes.readUInt32BE(at - 4) - 44;
+      [0, 0x10000, 0, -0x10000, 0, 0].forEach((v, i) => bytes.writeInt32BE(v, matrix + i * 4));
+    }
+    await assert.rejects(joinClips([fixture("klip-a.mp4"), new Blob([bytes], { type: "video/mp4" })]), { code: "different" });
   });
   test("it says so when they don't fit together", async () => {
     await assert.rejects(joinClips([fixture("klip-a.mp4"), fixture("klip-lebar.mp4")]), { code: "different" });

@@ -311,13 +311,17 @@ function trackBox(src, row, length, place, wide, scaleAll) {
     box("mdia", withLength(src.mdhd, 24, 32, end), src.hdlr, box("minf", ...src.extra, stbl)));
 }
 
+// How a track is turned and how big it's shown (the end of its `tkhd`): one
+// video has one of these, so a phone turned between two clips can't be joined.
+const shown = (track) => track.tkhd.slice(-44);
+
 // → { blob, duration }. `clips`: Blobs in the order they are to be seen.
 export async function joinClips(blobs) {
   const clips = [];
   for (const b of blobs) clips.push(await readClip(b));
   const [first] = clips;
   for (const c of clips) {
-    if (!!c.audio !== !!first.audio || !same(c.video.stsd, first.video.stsd) || (c.audio && !same(c.audio.stsd, first.audio.stsd))) throw fail("different");
+    if (!!c.audio !== !!first.audio || !same(c.video.stsd, first.video.stsd) || !same(shown(c.video), shown(first.video)) || (c.audio && !same(c.audio.stsd, first.audio.stsd))) throw fail("different");
   }
   const { video, audio, length } = layOut(clips);
   // The new file: head, tables, then every clip's pictures and sound as they are.

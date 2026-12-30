@@ -752,6 +752,11 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     timerId = null;
     recordedMs += performance.now() - segmentStart;
     elapsed = recordedMs;
+    if (clip) {
+      const mine = clip;
+      mine.pauses = [...(mine.pauses || []), Math.round(recordedMs)];
+      saving = saving.then(() => patchClip(mine.id, { pauses: mine.pauses }));
+    }
     timeEl.textContent = formatDuration(elapsed);
     rollAfterPause = rolling;
     stopRolling();
@@ -808,7 +813,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       showHint(t("tp.rec.err.recordFailed"));
       return;
     }
-    await patchClip(done.id, { state: "ok", dur: Math.max(1, Math.round(elapsed)), size: done.size, thumb: done.thumb || "", type: done.type });
+    await patchClip(done.id, { state: "ok", dur: Math.max(1, Math.round(elapsed)), size: done.size, thumb: done.thumb || "", type: done.type, pauses: done.pauses || [] });
     releaseClip(done.id);
     // The one it replaces only goes once the new one is there.
     if (old) await dropClip(old.id, piece);
