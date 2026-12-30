@@ -324,7 +324,10 @@ test("Creator: every status has its own picture and its own colour", async () =>
   const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
   await comeBackWith({});
   render(root, { brandId: b.id })?.();
-  assert.doesNotMatch(root.innerHTML, /st-art/, "Semua: no pictures at all");
+  const row = () => root.innerHTML.match(/class="fd-sts"[^]*?<\/nav>|class="fd-sts"[^]*?(?=class="pq-gal")/)[0];
+  assert.doesNotMatch(row(), /st-art/, "Semua: the row is words");
+  // On a tile: small, in the corner, one each (owner, the same day: "ikon kecil di pojok kanan atas").
+  assert.equal((root.innerHTML.match(/class="fd-sign fd-g-sign is-(script|idea)"><svg class="st-art"/g) || []).length, 2);
   assert.match(root.innerHTML, /fd-g-band"><span>Script</);
   // No picture yet: the title is the cover, not the stage again and again.
   assert.match(root.innerHTML, /class="fd-cv is-xl"[^]*?<b>Satu<\/b><\/span>/);
@@ -332,7 +335,7 @@ test("Creator: every status has its own picture and its own colour", async () =>
   await comeBackWith({ status: "script" });
   render(root, { brandId: b.id })?.();
   assert.equal((root.innerHTML.match(/<button[^>]*data-status="[a-z]+"[^>]*><svg class="st-art"/g) || []).length, 1, "one status picked, one picture in the row");
-  assert.match(root.innerHTML, /fd-g-band"><svg class="st-art"[^]*?<span>Script</);
+  assert.match(root.innerHTML, /fd-g-sign is-script"><svg class="st-art"[^]*?fd-g-band"><span>Script</);
   // Refused by Instagram: a warning, not the clock of its Terjadwal.
   assert.equal(signOf({ c: {}, state: "failed", slot: "scheduled" }).sign, "failed");
   assert.match(statusArt("failed"), /^<svg /);

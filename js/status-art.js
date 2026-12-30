@@ -2,9 +2,10 @@
 // the room without the word (owner, 2026-12-30: "ada gambarnya kayak icon …
 // jadi secara visual aja dari jauh kita udah tahu itu apa"). Same language as
 // the pictures in Create (js/create-art.js): solid shapes in two tones of the
-// status' own colour, `i-main` light and `i-ink` deep. It shows only for
-// the status that was picked: a wall of pictures made people dizzy (owner, the
-// same day: "bentuknya teks, tapi ketika kamu klik … bakal muncul icon"). The colours: js/stage-colors.js for the
+// status' own colour, `i-main` light and `i-ink` deep. In the
+// row of statuses it shows only for the one that was picked (owner, the same
+// day: "bentuknya teks, tapi ketika kamu klik … bakal muncul icon"); on a tile
+// it is small, in the corner (js/views/video-tools.js). The colours: js/stage-colors.js for the
 // stages before a video, js/posting.js STATE_COLOR for what a video waits for.
 const PAGE = '<rect class="i-main" x="16" y="8" width="76" height="104" rx="13"/>';
 const DRAW = {

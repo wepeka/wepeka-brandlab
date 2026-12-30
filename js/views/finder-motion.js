@@ -30,7 +30,7 @@ export function before(root) {
   const bar = qs(".fd-sts", fd);
   // Tapped again while it was still sliding: carry on from where it is.
   const pill = bar && (qs(".fd-pill", bar) || qs(".fd-st.is-on", bar));
-  const cards = new Map(qsa(CARD, fd).filter((el) => !el.closest(".fd-gone")).map((el) => [idOf(el), { el, r: el.getBoundingClientRect(), word: qs(".fd-g-band > span", el)?.getBoundingClientRect() || null }]));
+  const cards = new Map(qsa(CARD, fd).filter((el) => !el.closest(".fd-gone")).map((el) => [idOf(el), { el, r: el.getBoundingClientRect() }]));
   return {
     page: fd.dataset.page, list: !!qs(".fd-rows", fd), cards,
     order: bar ? qsa(".fd-st", bar).map((b) => b.dataset.status) : [], on: bar ? qs(".fd-st.is-on", bar)?.dataset.status : "",
@@ -114,7 +114,6 @@ function cards(fd, was, bar) {
     if (old && (inSight(old.r) || inSight(r))) {
       const dx = old.r.left - r.left, dy = old.r.top - r.top;
       if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: MOVE, easing: OUT });
-      wordOf(el, old, dx, dy);
       return;
     }
     if (!inSight(r)) return;
@@ -122,15 +121,4 @@ function cards(fd, was, bar) {
     el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], { duration: 380, delay: (crossing ? 100 : 50) + Math.min(n, 12) * 24, easing: OUT, fill: "backwards" });
     n += 1;
   });
-}
-
-// A card that stays: its status' picture pops into the band, and the word
-// steps aside for it.
-function wordOf(el, old, dx) {
-  const word = qs(".fd-g-band > span", el), pic = qs(".fd-g-band .st-art", el);
-  if (!word || !old.word || !!pic === !!qs(".fd-g-band .st-art", old.el)) return;
-  // Read without the card's own move: the card carries the word along.
-  const x = old.word.left - dx - word.getBoundingClientRect().left;
-  word.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], { duration: MOVE, easing: OUT });
-  pic?.animate([{ opacity: 0, transform: "scale(.3) rotate(-14deg)" }, { opacity: 1, transform: "none" }], { duration: 440, delay: 120, easing: SPRING, fill: "backwards" });
 }

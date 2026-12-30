@@ -32,7 +32,7 @@ export const UPDATES = [
     id: "2026-12-30-creator-sampul",
     kind: "feature",
     title: "Creator lebih gampang dilihat",
-    body: "Konten yang belum punya video sekarang punya cover sendiri: judulnya tampil besar dengan warna brand kamu. Jadi dari jauh kamu sudah tahu itu konten apa, bukan cuma tulisan Ide atau Script.\n\n- Tahapnya tetap kelihatan di pita warna di bawah cover\n- **Semua konten** dan **Statistik** jadi tombol di atas, tidak lagi di dalam menu\n- Kotak pencarian jadi ikon di kanan atas, dan terbuka waktu ditekan\n- Klien yang kamu undang melihat semua tahap, dari **Ide** sampai **Sudah tayang**. Video yang menunggu mereka ditulis **Perlu dicek**, dan yang masih dikerjakan ditulis **Sedang dibuat**",
+    body: "Konten yang belum punya video sekarang punya cover sendiri: judulnya tampil besar dengan warna brand kamu. Jadi dari jauh kamu sudah tahu itu konten apa, bukan cuma tulisan Ide atau Script.\n\n- Ikon kecil di pojok kanan atas menunjukkan tahapnya, jadi sekilas kamu tahu mana yang masih script dan mana yang perlu dicek\n- **Semua konten** dan **Statistik** jadi tombol di atas, tidak lagi di dalam menu\n- Kotak pencarian jadi ikon di kanan atas, dan terbuka waktu ditekan\n- Klien yang kamu undang melihat semua tahap, dari **Ide** sampai **Sudah tayang**. Video yang menunggu mereka ditulis **Perlu dicek**, dan yang masih dikerjakan ditulis **Sedang dibuat**",
     steps: [
       "Buka **Create**, lalu **Creator**. Konten yang belum punya video tampil dengan judulnya.",
       "Tekan **Statistik** di atas untuk melihat angkanya, dan **Semua konten** untuk kembali.",
@@ -40,7 +40,7 @@ export const UPDATES = [
       "Mau warnanya sesuai brand? Buka **My Brand** dan isi warna brand kamu. Cover ikut warnanya.",
     ],
     images: [
-      { src: "/assets/announcements/2026-12-30/creator-sampul.jpg", caption: "Judul jadi cover, tahapnya di pita warna di bawahnya." },
+      { src: "/assets/announcements/2026-12-30/creator-sampul.jpg", caption: "Judul jadi cover, tahapnya kelihatan dari ikon di pojok kanan atas." },
       { src: "/assets/announcements/2026-12-30/creator-cari.jpg", caption: "Tekan ikon cari, lalu ketik." },
       { src: "/assets/announcements/2026-12-30/creator-tombol-hp.jpg", caption: "Di HP tombolnya sama, tepat di bawah judul." },
     ],

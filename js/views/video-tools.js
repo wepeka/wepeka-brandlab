@@ -35,11 +35,6 @@ export function whenLabel(c) {
 }
 export const typeOf = (c) => c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
 export const TYPE_ICON = { reels: "play", carousel: "layers", foto: "image", story: "clock" };
-// Posted: Instagram's own "verified" seal in the frame's corner (owner, 2026-11-02:
-// "tanda centang verified di pojok kanan framenya"), so a piece that went out
-// still sits in its week but reads as done at a glance.
-export const SEAL = `<svg viewBox="0 0 40 40" width="26" height="26" aria-hidden="true"><path fill="#0095F6" d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Z"/><path fill="#fff" d="m17.2 27.5-6.6-6.6 2.4-2.4 4.2 4.2 9.8-9.8 2.4 2.4z"/></svg>`;
-
 // On their own list: which part is theirs, and the note that came with it.
 export function partLineHTML(brand, c) {
   const parts = myPartsOf(c, myUid(), usualOf(brand));
@@ -59,7 +54,7 @@ export function signOf({ c, state, slot }) {
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "", art = false }) {
+export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "" }) {
   const type = typeOf(c);
   const code = videoCode(c);
   const empty = state === "none";
@@ -91,15 +86,17 @@ export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, l
   const booked = ["ready", "scheduled"].includes(slot) && c.scheduleDate && !c.posting?.time;
   // Every tile is a cover with its status on a band under it: the picture of
   // the piece, or while there's none its title in the brand's colours
-  // (js/cover-art.js). `art`: the status' picture too, once it's the one picked.
+  // (js/cover-art.js). The status' picture is small, in the corner of every
+  // tile (owner, 2026-12-30: "ikon kecil di pojok kanan atas, jadi kita bisa
+  // lihat sekilas: oh ini perlu dicek, oh ini skrip").
   const pictured = !empty || /^(https:|data:image\/)/.test(c.thumbnail || "");
   return `<article class="pq-g fd-g ${sub ? "is-trial" : ""} ${empty ? "is-sheet" : ""} ${empty && ft ? "has-ft" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${hue}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}, ${word}`.trim())}">
         <span class="pq-g-img" ${pictured ? `data-thumb="${escapeHtml(c.id)}"` : ""}>${coverHTML(brand, c)}</span>
         ${ft ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${empty ? `${escapeHtml(t("pq.ft.ready"))} · ` : ""}${escapeHtml(ftLabel)}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
-        ${slot === "published" && !empty ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : ""}
-        <span class="fd-g-band">${art && slot !== "published" ? statusArt(sign) : ""}<span>${escapeHtml(word)}</span></span>
+        <span class="fd-sign fd-g-sign is-${sign}">${statusArt(sign)}</span>
+        <span class="fd-g-band"><span>${escapeHtml(word)}</span></span>
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
       ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 17 })}</button>` : ""}

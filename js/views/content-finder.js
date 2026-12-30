@@ -150,7 +150,7 @@ function piecesHTML(list, ui) {
   const shown = list.slice(0, ui.more), left = list.length - shown.length;
   const more = left > 0 ? `<button type="button" class="btn btn-secondary fd-more" data-more>${t("fd.more", { n: Math.min(left, PAGE) })}</button>` : "";
   if (ui.view === "list") return `<ul class="fd-rows">${shown.map((x) => rowHTML(x, ui)).join("")}</ul>${more}`;
-  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client), art: ui.status !== "all" })).join("")}</div>${more}`;
+  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client) })).join("")}</div>${more}`;
 }
 
 // The page's three doors, always in sight (owner, 2026-12-30: "more-nya kamu
