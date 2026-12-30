@@ -196,24 +196,28 @@ export function composeInviteEmail({ ownerName, brandNames, role, link, email, a
   const brands = joinNames(brandNames);
   const r = ROLE_TEXT[role] || ROLE_TEXT.editor;
   const who = ownerName || "Pemilik brand";
-  const subject = `${who} mengundangmu ke tim ${brands} di Brandlab`;
+  // A client is asked to look at the brand's content, not to join a team.
+  const klien = isClientRole(role);
+  const subject = klien ? `${who} mengajakmu melihat konten ${brands} di Brandlab` : `${who} mengundangmu ke tim ${brands} di Brandlab`;
   const text = [
     `Halo!`,
     ``,
-    `${who} mengundangmu bergabung ke tim ${brands} di Wepeka Brandlab sebagai ${r.name}. Kamu ${r.what}.`,
+    klien
+      ? `${who} mengajakmu melihat konten ${brands} di Wepeka Brandlab sebagai ${r.name}. Kamu ${r.what}.`
+      : `${who} mengundangmu bergabung ke tim ${brands} di Wepeka Brandlab sebagai ${r.name}. Kamu ${r.what}.`,
     ``,
-    `Buka link ini untuk bergabung:`,
+    klien ? `Buka link ini untuk melihatnya:` : `Buka link ini untuk bergabung:`,
     link,
     ``,
     `Link berlaku 7 hari dan hanya bisa dipakai dengan email ini (${email}).`,
     `Tidak kenal ${who}? Abaikan saja email ini.`,
   ].join("\n");
   const html = shell({
-    preheader: `Kerjakan ${brands} bareng-bareng di Brandlab.`,
-    title: `${who} mengundangmu ke timnya`,
+    preheader: klien ? `Tonton videonya, beri catatan, dan setujui di Brandlab.` : `Kerjakan ${brands} bareng-bareng di Brandlab.`,
+    title: klien ? `${who} mengajakmu melihat konten ${brands}` : `${who} mengundangmu ke timnya`,
     appUrl,
-    body: `<p style="margin:0 0 12px;">${esc(who)} mengundangmu bergabung ke tim <b>${esc(brands)}</b> di Brandlab sebagai <b>${esc(r.name)}</b>. Kamu ${esc(r.what)}.</p>
-<p style="margin:0 0 18px;"><a href="${esc(link)}" style="display:inline-block;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:700;font-size:15px;background:#111;color:#fff;">Gabung ke tim</a></p>
+    body: `<p style="margin:0 0 12px;">${klien ? `${esc(who)} mengajakmu melihat konten <b>${esc(brands)}</b> di Brandlab sebagai <b>${esc(r.name)}</b>.` : `${esc(who)} mengundangmu bergabung ke tim <b>${esc(brands)}</b> di Brandlab sebagai <b>${esc(r.name)}</b>.`} Kamu ${esc(r.what)}.</p>
+<p style="margin:0 0 18px;"><a href="${esc(link)}" style="display:inline-block;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:700;font-size:15px;background:#111;color:#fff;">${klien ? "Lihat kontennya" : "Gabung ke tim"}</a></p>
 <p style="margin:0 0 14px;color:#666;font-size:13px;">Tombolnya tidak bisa diklik? Salin link ini ke browser:<br><a href="${esc(link)}" style="color:#444;word-break:break-all;">${esc(link)}</a></p>
 <p style="margin:0;color:#888;font-size:13px;">Link berlaku 7 hari dan hanya bisa dipakai dengan email ini (${esc(email)}). Tidak kenal ${esc(who)}? Abaikan saja email ini.</p>`,
   });

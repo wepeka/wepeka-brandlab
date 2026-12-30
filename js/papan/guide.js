@@ -10,4 +10,4 @@ export const PAPAN_GUIDE = `Panduan alat Papan (pakai ini kalau ditanya cara mem
 - Menu ⋯ kanan atas: Semua papan, Notulen rapat (bisa diunduh PDF, tugasnya bisa masuk Tujuan), Unduh papan (PDF), Riwayat versi, Mulai voting / Hasil voting, Persetujuan klien, Lihat sebagai klien, Ajak semua lihat layarku, tema, pintasan keyboard.
 - Presentasi (kanan atas): pilih frame, AI merangkum tiap bagian jadi kesimpulan + poin, ada slide Referensi & video; unduh PPTX atau PDF, atau presentasikan langsung.
 - Bagikan: satu link papan, siapa pun yang membuka langsung masuk tanpa login (bisa coret-coret atau lihat saja); undang anggota tim untuk akses Brandlab penuh.
-- Halaman Semua papan (ikon kotak-kotak di kiri nama papan, atau klik tab Papan): folder per proyek, kartu tiap papan, daftar rapat & notulen, tugas dari papan, dan sisa kuota (maks. 20 papan per brand, 30 gambar per papan).`;
+- Halaman Semua papan (ikon kotak-kotak di kiri nama papan, atau klik menu Board): folder per proyek, kartu tiap papan, daftar rapat & notulen, tugas dari papan, dan sisa kuota (maks. 20 papan per brand, 30 gambar per papan).`;

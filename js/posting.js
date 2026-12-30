@@ -31,7 +31,7 @@ import { can, roleOfMember } from "./permissions.js";
 import { approvalsOf, approvalStand, approveCut, unapproveCut, dropApproval, canApproveCut, approversOf, approverChoices } from "./approvals.js";
 import { volumeHTML, wireVolume } from "./volume.js";
 import { setSoloCheck, stageOf } from "./stage-colors.js";
-import { driveStatus, connectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
+import { driveStatus, connectDrive, disconnectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
 import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileURL, outboxThumb, writeDecisions, addToOutbox, writeRootFile } from "./outbox.js";
 import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
 import { ensureCodes, videoCode, codedPiece, trialFields, nextTrialLetter, brandCodePrefix } from "./video-codes.js";
@@ -273,7 +273,7 @@ export function clientDriveGap(x) {
 // the hour or right away. Anything else still books the slot and is marked
 // posted by hand.
 // Since 2026-11-24 any brand connected through "Hubungkan akun Meta"
-// (Pengaturan → Akun Meta) posts from Brandlab too: the cut from the
+// (Pengaturan → Sambungan) posts from Brandlab too: the cut from the
 // owner's Google Drive, by whoever on the brand has Posting (the owner,
 // Admin, Editor & Sosmed — js/permissions.js), the token on the server
 // (api/instagram/post.js reads the vault).
@@ -565,6 +565,22 @@ async function goConnect(contentId, asked = false) {
 export const driveInfo = () => ({ ...DRIVE });
 export const ensureDrive = (force = false) => checkDrive(force);
 export const connectOwnDrive = () => goConnect("");
+// Pengaturan → Sambungan's "Putuskan". True when it's disconnected.
+export async function disconnectOwnDrive() {
+  if (UPLOADS.size) { toast(t("conn.drive.busy"), "error"); return false; }
+  const ok = await confirmDialog({ title: t("conn.drive.offTitle"), message: t("conn.drive.offBody"), confirmLabel: t("meta.disconnect"), danger: true });
+  if (!ok) return false;
+  try {
+    await disconnectDrive();
+  } catch {
+    toast(t("conn.drive.offFailed"), "error");
+    await checkDrive(true);
+    return false;
+  }
+  await checkDrive(true);
+  toast(t("conn.drive.offDone"));
+  return true;
+}
 async function askConnect(contentId) {
   const ok = await googleGuide({ title: t("post.drive.askTitle"), lead: t("post.drive.guide.lead"), go: t("post.drive.guide.go") });
   if (ok) goConnect(contentId, true);

@@ -24,8 +24,7 @@ import { helpButtonHTML, wireHelpButtons } from "../help.js";
 import { guideVideoButtonHTML } from "../guide-videos.js";
 import { renderRemindersPanel } from "../reminders.js";
 import { renderTeamPanel, openInviteModal } from "./team-panel.js";
-import { renderMetaPanel } from "../meta-connect.js";
-import { canUseOwnMeta } from "../account.js";
+import { renderConnections } from "../connections.js";
 
 // One list for both modes. `pro` panels only show in Pro; the AI panel
 // only exists for the Wepeka admin account (it edits the shared key —
@@ -35,9 +34,10 @@ const PANELS = [
   { key: "brands", labelKey: "settings.panel.brands" },
   // Kerja Tim (js/views/team-panel.js): both modes — inviting your team.
   { key: "team", labelKey: "settings.panel.team" },
-  // Instagram, Facebook Page and Meta ad account per brand (js/meta-connect.js);
-  // open to the accounts Meta lets in until its App Review passes.
-  { key: "meta", labelKey: "settings.panel.meta", meta: true },
+  // Sambungan (js/connections.js): Google Drive, and Instagram, Facebook Page
+  // and Meta ad account per brand. The key stays "meta": Meta's login comes
+  // back to #/settings/meta (api/instagram/[action].js).
+  { key: "meta", labelKey: "settings.panel.meta" },
   { key: "language", labelKey: "settings.panel.language" },
   { key: "account", labelKey: "settings.panel.account" },
   // Opt-in upload reminders (js/reminders.js) — both modes; all off by default.
@@ -55,7 +55,7 @@ const PANELS = [
 function visiblePanels() {
   const pro = getMode() === "advanced";
   const admin = isAdmin(currentUid());
-  return PANELS.filter((p) => (!p.pro || pro) && (!p.admin || admin) && (!p.meta || canUseOwnMeta()));
+  return PANELS.filter((p) => (!p.pro || pro) && (!p.admin || admin));
 }
 
 export function render(root, { panel } = {}) {
@@ -91,7 +91,7 @@ function paint(root, state, refresh) {
   else if (state.panel === "formats") renderListEditor(content, t("settings.panel.formats"), getSettings().formats, addFormat, removeFormat, t("set.formats.ph"));
   else if (state.panel === "brands") renderBrands(content, refresh);
   else if (state.panel === "team") renderTeamPanel(content, { planName });
-  else if (state.panel === "meta") renderMetaPanel(content);
+  else if (state.panel === "meta") renderConnections(content);
   else if (state.panel === "ai") renderAi(content);
   else if (state.panel === "bg") renderBrandsBg(content);
   else if (state.panel === "language") renderLanguage(content);
@@ -159,7 +159,7 @@ function renderBrands(content, refresh) {
     <div class="card">
       <h3 style="font-size:16px;margin-bottom:14px;">${t("set.brands.title")}</h3>
       ${brands.map((b) => isOwnBrand(b) ? `
-        <div class="list-editor-row">
+        <div class="list-editor-row brand-row">
           ${avatarHTML(b, "flex:none;width:28px;height:28px;border-radius:8px;font-size:12px;margin-right:10px;")}
           <span class="row-label">${escapeHtml(b.name)} ${b.archived ? `<span class="text-faint">${t("set.brands.archived")}</span>` : ""} <span class="text-faint">· ${t("set.brands.contentCount", { count: listContent(b.id, { includeArchived: true }).length })}</span></span>
           <button class="btn btn-secondary btn-sm" data-share-brand="${b.id}">${icon("users", { size: 13 })}${t("team.share")}</button>

@@ -110,7 +110,7 @@ export default {
   "post.appr.set": { en: "Choose who approves", id: "Atur siapa yang menyetujui" },
   "post.appr.setTitle": { en: "Who has to approve", id: "Siapa yang menyetujui" },
   "post.appr.setWhat": { en: "Tick the accounts that have to approve every video of this brand. A video only becomes final once all of them have approved.", id: "Centang akun yang harus menyetujui setiap video brand ini. Video baru jadi final setelah semuanya setuju." },
-  "post.appr.mayNot": { en: "No approval access yet (set it in Kerja Tim)", id: "Belum punya akses menyetujui (atur di Kerja Tim)" },
+  "post.appr.mayNot": { en: "No approval access yet (set it in Kerja Tim)", id: "Belum punya akses menyetujui (atur di Pengaturan → Tim)" },
   "post.appr.sumNone": { en: "Nobody ticked: one approval from anyone is enough.", id: "Belum ada yang dicentang: cukup satu persetujuan dari siapa saja." },
   "post.appr.sumOne": { en: "Only this account can approve.", id: "Hanya akun ini yang bisa menyetujui." },
   "post.appr.sumAll": { en: "All {n} accounts have to approve.", id: "{n} akun ini semuanya harus setuju." },
@@ -159,7 +159,7 @@ export default {
   "post.ig.account": { en: "Instagram account", id: "Akun Instagram" },
   "post.ig.connected": { en: "Connected", id: "Terhubung" },
   "post.ig.notConnected": { en: "Not connected", id: "Belum terhubung" },
-  "post.ig.connectHint": { en: "Connect this brand's Instagram first (Settings → Meta accounts).", id: "Hubungkan Instagram brand ini dulu (Pengaturan → Akun Meta)." },
+  "post.ig.connectHint": { en: "Connect this brand's Instagram first (Settings → Connections).", id: "Hubungkan Instagram brand ini dulu (Pengaturan → Sambungan)." },
   "post.ig.date": { en: "Date", id: "Tanggal" },
   "post.ig.time": { en: "Time (WIB)", id: "Jam (WIB)" },
   "post.ig.caption": { en: "Caption", id: "Caption" },
@@ -197,7 +197,7 @@ export default {
 
   "post.fb.share": { en: "Also share to Facebook", id: "Bagikan juga ke Facebook" },
   "post.fb.shareHint": { en: "Page {page}, right after Instagram. Remembered for the next uploads.", id: "Halaman {page}, tayang tepat sesudah Instagram. Pilihan ini diingat untuk upload berikutnya." },
-  "post.fb.connectHint": { en: "To share on Facebook too, connect the brand's Facebook Page in Settings → Meta accounts.", id: "Mau ikut tayang di Facebook? Hubungkan Halaman Facebook di Pengaturan → Akun Meta." },
+  "post.fb.connectHint": { en: "To share on Facebook too, connect the brand's Facebook Page in Settings → Connections.", id: "Mau ikut tayang di Facebook? Hubungkan Halaman Facebook di Pengaturan → Sambungan." },
   "post.fb.with": { en: "Also goes to Facebook · {page}", id: "Ikut tayang di Facebook · {page}" },
   "post.fb.going": { en: "Sending to Facebook…", id: "Lagi dikirim ke Facebook…" },
   "post.fb.goingBody": { en: "Page {page}. Usually a few minutes; this changes by itself.", id: "Halaman {page}. Biasanya beberapa menit, nanti berubah sendiri." },
@@ -307,7 +307,7 @@ export default {
   "post.edit.openEmpty": { en: "Open", id: "Buka" },
 
   // Client review link (js/review-share.js, api/_review.js)
-  "post.client.noClient": { en: "No client on this brand yet. Invite them in Team as \"Client\": they open Brandlab, connect their Google Drive once, and the videos are kept there, not in Brandlab.", id: "Belum ada klien di brand ini. Undang lewat Kerja Tim sebagai \"Klien\": mereka buka Brandlab, hubungkan Google Drive sekali, videonya disimpan di sana, bukan di Brandlab." },
+  "post.client.noClient": { en: "No client on this brand yet. Invite them in Team as \"Client\": they open Brandlab, connect their Google Drive once, and the videos are kept there, not in Brandlab.", id: "Belum ada klien di brand ini. Undang lewat Pengaturan → Tim sebagai \"Klien\": mereka buka Brandlab, hubungkan Google Drive sekali, videonya disimpan di sana, bukan di Brandlab." },
   "post.client.invite": { en: "Invite client", id: "Undang klien" },
   "post.note.wholePlain": { en: "Note", id: "Catatan" },
   "post.cst.none": { en: "Being made", id: "Sedang dibuat" },

@@ -30,7 +30,7 @@ export function isAdmin(uid) {
   return !!uid && ADMIN_UIDS.includes(uid);
 }
 
-// Meta (Pengaturan → Akun Meta: Instagram, Facebook Page, ad account per
+// Meta (Pengaturan → Sambungan: Instagram, Facebook Page, ad account per
 // brand; import posts, numbers synced by the server, posting) — every entry
 // point checks this one function. Until Meta's App Review passes only
 // people with a role on the Meta app can log in at all, so it stays with
@@ -39,7 +39,7 @@ export function isAdmin(uid) {
 // META_FOR_EVERYONE = true here and META_OPEN=1 on the server
 // (api/instagram/[action].js).
 export const META_FOR_EVERYONE = false;
-// This account's own Meta login (Pengaturan → Akun Meta): the rule above.
+// This account's own Meta login (Pengaturan → Sambungan): the rule above.
 export function canUseOwnMeta() {
   const acc = getCachedAccount();
   return META_FOR_EVERYONE || isAdmin(currentUid()) || acc?.metaBeta === true || acc?.instagramBeta === true;

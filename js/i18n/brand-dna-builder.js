@@ -62,7 +62,7 @@ export default {
   "dna.done.nextGoal": { en: "Set a goal", id: "Pasang tujuan" },
   "dna.done.later": { en: "Later", id: "Nanti dulu" },
   // Pemula, Tujuan still locked: what "Nanti dulu" leaves open.
-  "dna.done.laterToast": { en: "Okay! Goals opens once the Brand Book is done — pick it up anytime from Home.", id: "Oke! Tujuan kebuka setelah Brand Book selesai — lanjut kapan aja dari Beranda." },
+  "dna.done.laterToast": { en: "Okay! My Goals opens once the Brand Book is done — pick it up anytime from Home.", id: "Oke! My Goals kebuka setelah Brand Book selesai — lanjut kapan aja dari Beranda." },
   "dna.proBrief.title": { en: "Already have a brief? Get an AI draft of every answer", id: "Sudah punya brief? Minta draf AI untuk semua jawaban" },
   "dna.proBrief.hint": { en: "Paste the client brief or a few paragraphs about the brand. AI drafts all eight answers (only the empty ones), then you review and save.", id: "Tempel brief klien atau beberapa paragraf soal brand-nya. AI bikin draf kedelapan jawaban (yang masih kosong saja), lalu kamu cek dan simpan." },
   "dna.proBrief.ph": { en: "Who it's for, the problem it solves, why it's different, the offer, the tone…", id: "Buat siapa, masalah yang diselesaikan, bedanya apa, penawarannya, gaya bahasanya…" },
@@ -204,7 +204,7 @@ export default {
   "beginner.tour.hero.title": { en: "Your step right now", id: "Langkah kamu sekarang" },
   "beginner.tour.hero.body": { en: "There's just one thing to do right now. Click the button, finish it, then come back here for the next step.", id: "Cuma satu hal yang perlu kamu kerjain sekarang. Klik tombolnya, kerjain sampai selesai, nanti balik lagi ke sini buat langkah berikutnya." },
   "beginner.tour.journey.title": { en: "Your journey", id: "Perjalanan kamu" },
-  "beginner.tour.journey.body": { en: "Three basic steps, suggested in this order from the left — finished ones get checked off. Content is open from day one if you want to jump ahead; only Goals waits for Brand DNA and the Brand Book to be done. No need to memorize any features.", id: "Tiga langkah dasar, disarankan urut dari kiri — yang sudah selesai dicentang. Konten sudah terbuka dari awal kalau mau langsung lompat; cuma Tujuan yang nunggu Brand DNA dan Brand Book selesai. Nggak perlu hafal fitur apa pun." },
+  "beginner.tour.journey.body": { en: "Three basic steps, suggested in this order from the left — finished ones get checked off. Create is open from day one if you want to jump ahead; only My Goals waits for Brand DNA and the Brand Book to be done. No need to memorize any features.", id: "Tiga langkah dasar, disarankan urut dari kiri — yang sudah selesai dicentang. Create sudah terbuka dari awal kalau mau langsung lompat; cuma My Goals yang nunggu Brand DNA dan Brand Book selesai. Nggak perlu hafal fitur apa pun." },
   "beginner.tour.ai.title": { en: "Ask Brandlab", id: "Tanya Brandlab" },
   "beginner.tour.ai.body": { en: "Stuck on any step? Ask here in everyday language. This AI already knows your brand.", id: "Bingung di langkah mana pun? Tanya di sini pakai bahasa sehari-hari. AI ini sudah kenal brand kamu." },
   "beginner.minutes": { en: "~{n} min", id: "±{n} menit" },

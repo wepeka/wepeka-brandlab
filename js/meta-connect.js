@@ -4,7 +4,7 @@
 // shows what Meta shared so the brand can pick, and reads the names and ids
 // the server writes on the brand doc (brand.instagram / facebook / ads).
 //
-// Everything sits in one place, Pengaturan → Akun Meta (#/settings/meta),
+// Everything sits in one place, Pengaturan → Sambungan (#/settings/meta),
 // one row per brand this person may manage: the owner, or a member with My
 // Brand edit and Posting (the Admin role) — the same rule as the server.
 import { auth } from "./firebase.js";
@@ -404,7 +404,7 @@ export async function handleMetaReturn() {
   if (brandId) setTimeout(() => syncMetaNow(brandId), 500);
 }
 
-// ---------- Pengaturan → Akun Sosmed ----------
+// ---------- Pengaturan → Sambungan ----------
 // Colourful on purpose (owner, 2026-11-25: "terlalu flat kurang menarik"):
 // each way in is a tile in its platform's colours with what it brings; a
 // connected brand shows its accounts and its numbers as tiles.

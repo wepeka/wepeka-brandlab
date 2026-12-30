@@ -176,7 +176,7 @@ async function ownerActive(d, brand) {
   if (!accountCanWrite(await read(d, `accounts/${brand.ownerId}`), d.now())) fail("inactive", 403);
 }
 
-// Back to where the login started: Pengaturan → Akun Meta (js/meta-connect.js).
+// Back to where the login started: Pengaturan → Sambungan (js/meta-connect.js).
 const appLink = (query, brandId) => `${APP_URL}/?${new URLSearchParams({ ...query, ...(brandId ? { brand: brandId } : {}) })}#/settings/meta`;
 export const DISCONNECTED = {
   instagram: { igUserId: "", username: "", connected: false, connectedAt: null, status: "" },

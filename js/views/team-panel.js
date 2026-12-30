@@ -147,8 +147,10 @@ function teamError(e) {
   return msg === key ? t("team.err.generic") : msg;
 }
 
-function waShare(link, brandNames) {
-  const text = t("team.wa.message", { brands: brandNames.join(", "), link });
+// The WhatsApp words for an invite: a client is asked to look, not to work.
+const waText = (link, brandNames, role) => t(CLIENT_KEYS.includes(role) ? "team.wa.message.klien" : "team.wa.message", { brands: brandNames.join(", "), link });
+function waShare(link, brandNames, role) {
+  const text = waText(link, brandNames, role);
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 }
 async function copy(text) {
@@ -320,9 +322,9 @@ export async function renderTeamPanel(content, { planName = (a) => a?.plan || ""
     if (win) win.opener = null;
     try {
       const out = await teamApi("rotate", { inviteId: btn.dataset.wa });
-      const text = t("team.wa.message", { brands: (inv?.brandNames || []).join(", "), link: out.link });
+      const text = waText(out.link, inv?.brandNames || [], inv?.role);
       if (win) win.location = `https://wa.me/?text=${encodeURIComponent(text)}`;
-      else waShare(out.link, inv?.brandNames || []);
+      else waShare(out.link, inv?.brandNames || [], inv?.role);
     } catch (e) {
       win?.close();
       toast(teamError(e), "error");
@@ -442,7 +444,7 @@ export async function openInviteModal({ brandId = null, onDone = null } = {}) {
       `;
       foot.innerHTML = `<button class="btn btn-primary" data-close-done>${t("common.close")}</button>`;
       qs("#inv-copy", overlay).addEventListener("click", () => copy(out.link));
-      qs("#inv-wa", overlay).addEventListener("click", () => waShare(out.link, names));
+      qs("#inv-wa", overlay).addEventListener("click", () => waShare(out.link, names, role));
       qs("[data-close-done]", overlay).addEventListener("click", () => closeOverlay(overlay));
       invites.at = 0;
       onDone?.(out);
@@ -608,7 +610,7 @@ export async function openShareDialog({ brandId = null, role = "" } = {}) {
       err("");
       try {
         const out = await teamApi("invite", { email, brandIds: [current], role: qs("#share-role", overlay).dataset.roleValue });
-        result = { email, link: out.link, emailSent: out.emailSent, mailLimit: out.mailLimit };
+        result = { email, role: qs("#share-role", overlay).dataset.roleValue, link: out.link, emailSent: out.emailSent, mailLimit: out.mailLimit };
         await paint(true);
       } catch (ex) {
         btn.disabled = false;
@@ -616,7 +618,7 @@ export async function openShareDialog({ brandId = null, role = "" } = {}) {
       }
     });
     qs("#share-result-copy", overlay)?.addEventListener("click", () => copy(result.link));
-    qs("#share-result-wa", overlay)?.addEventListener("click", () => waShare(result.link, [brand.name]));
+    qs("#share-result-wa", overlay)?.addEventListener("click", () => waShare(result.link, [brand.name], result.role));
     qsa("[data-perm-member]", overlay).forEach((b) => b.addEventListener("click", () => openAccessDialog({ brand, uid: b.dataset.permMember, onSaved: () => paint() })));
     qsa("[data-role-member]", overlay).forEach((btn) => wireRolePicker(btn, { roles: rolesHere(), hint: roleHint, onPick: async (role) => {
       try {
@@ -674,9 +676,9 @@ export async function openShareDialog({ brandId = null, role = "" } = {}) {
       if (win) win.opener = null;
       try {
         const out = await teamApi("rotate", { inviteId: btn.dataset.shareWa });
-        const text = t("team.wa.message", { brands: (inv?.brandNames || [brand.name]).join(", "), link: out.link });
+        const text = waText(out.link, inv?.brandNames || [brand.name], inv?.role);
         if (win) win.location = `https://wa.me/?text=${encodeURIComponent(text)}`;
-        else waShare(out.link, inv?.brandNames || [brand.name]);
+        else waShare(out.link, inv?.brandNames || [brand.name], inv?.role);
       } catch (ex) {
         win?.close();
         toast(teamError(ex), "error");

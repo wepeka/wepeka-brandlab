@@ -1,7 +1,22 @@
-// "Hubungkan akun Meta" (js/meta-connect.js, Pengaturan → Akun Meta):
+// "Hubungkan akun Meta" (js/meta-connect.js, Pengaturan → Sambungan):
 // Instagram, Facebook Page and Meta ad account per brand.
 export default {
-  "settings.panel.meta": { en: "Social accounts", id: "Akun Sosmed" },
+  "settings.panel.meta": { en: "Connections", id: "Sambungan" },
+  "conn.lead": { en: "Other accounts Brandlab works with. Connect once.", id: "Akun lain yang dipakai Brandlab. Cukup sekali." },
+  "conn.checking": { en: "Checking…", id: "Sedang dicek…" },
+  "conn.connect": { en: "Connect", id: "Sambungkan" },
+  "conn.retry": { en: "Check again", id: "Cek lagi" },
+  "conn.drive.none": { en: "Not connected. This is where your videos are kept.", id: "Belum tersambung. Tempat menyimpan videomu." },
+  "conn.drive.on": { en: "Connected to {email}.", id: "Tersambung ke {email}." },
+  "conn.drive.onPlain": { en: "Connected.", id: "Sudah tersambung." },
+  "conn.drive.again": { en: "The link broke. Connect it again.", id: "Sambungannya putus. Sambungkan lagi." },
+  "conn.drive.unknown": { en: "Couldn't check right now.", id: "Belum bisa dicek sekarang." },
+  "conn.drive.busy": { en: "A video is still uploading. Wait for it to finish first.", id: "Masih ada video yang diupload. Tunggu sampai selesai dulu." },
+  "conn.drive.offTitle": { en: "Disconnect Google Drive?", id: "Putuskan Google Drive?" },
+  "conn.drive.offBody": { en: "Your videos stay in Google Drive. Brandlab can't play or save videos there until you connect again.", id: "Videomu tetap ada di Google Drive. Brandlab tidak bisa memutar atau menyimpan video di sana sampai disambungkan lagi." },
+  "conn.drive.offDone": { en: "Google Drive disconnected.", id: "Google Drive sudah diputus." },
+  "conn.drive.offFailed": { en: "That didn't work. Try again in a moment.", id: "Belum berhasil diputus. Coba lagi sebentar lagi." },
+  "conn.ig.closed": { en: "Not open for your account yet. For now, fill in the numbers from a screenshot.", id: "Belum dibuka untuk akunmu. Sementara, isi angkanya dari screenshot." },
   "meta.title": { en: "Social accounts", id: "Akun Sosmed" },
   "meta.intro": { en: "Connect each brand's social accounts. Brandlab then pulls your content numbers every night, can post or schedule for you, and (through the Meta account) shows what came from ads.", id: "Sambungkan akun sosmed tiap brand. Setelah tersambung, Brandlab menarik angka kontenmu tiap malam, bisa memposting atau menjadwalkan, dan (lewat akun Meta) memisahkan angka dari iklan." },
   "meta.proOnly": { en: "Instagram must be a professional account (Business or Creator).", id: "Akun Instagram harus akun profesional (Bisnis atau Kreator)." },
@@ -99,7 +114,7 @@ export default {
   "meta.err.inactive": { en: "The brand owner's plan has ended.", id: "Paket pemilik brand sudah berakhir." },
   "meta.err.too-soon": { en: "Just synced. Try again in a few minutes.", id: "Baru saja disinkron. Coba lagi beberapa menit lagi." },
   "meta.err.not-connected": { en: "This brand isn't connected to Meta.", id: "Brand ini belum terhubung ke Meta." },
-  "meta.err.reconnect": { en: "The link to Meta broke. Connect again in Settings → Meta accounts.", id: "Sambungan ke Meta putus. Hubungkan lagi di Pengaturan → Akun Meta." },
+  "meta.err.reconnect": { en: "The link to Meta broke. Connect again in Settings → Connections.", id: "Sambungan ke Meta putus. Hubungkan lagi di Pengaturan → Sambungan." },
   "meta.err.no-access": { en: "This Meta login can't open that account any more. Log in to Meta again.", id: "Login Meta ini sudah tidak bisa membuka akun itu. Login Meta lagi." },
   "meta.err.server": { en: "Something went wrong. Try again.", id: "Ada yang gagal. Coba lagi." },
   // The progress panel (js/fetch-panel.js) on "Sinkron sekarang".

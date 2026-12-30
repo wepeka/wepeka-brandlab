@@ -3,7 +3,7 @@ import { icon } from "../icons.js";
 import { qs, toast, passwordFieldHTML, wirePasswordToggles } from "../dom.js";
 import { unlockPaywall } from "../paywall.js";
 import { t } from "../i18n.js";
-import { WEPEKA_CONNECT_URL } from "../site-links.js";
+import { WEPEKA_CONNECT_URL, WEPEKA_JOIN_URL } from "../site-links.js";
 import { agreeLine } from "../legal-links.js";
 
 const friendlyAuthError = (err) => authErrorMessage(err, "auth.err.generic");
@@ -12,9 +12,11 @@ export const GOOGLE_G_SVG = `<svg width="16" height="16" viewBox="0 0 24 24"><pa
 
 // Account creation happens exclusively on wepeka.com now (see auth.js) — this
 // screen only signs people into a Brandlab account that already exists:
-// the Wepeka SSO handoff (primary path), Google, or email + password for
+// Google, the Wepeka SSO handoff, or email + password for
 // anyone whose credentials were mirrored from wepeka.com or set up before
 // this change. There is no "mode" anymore — one screen, login only.
+// Google and email come first (2026-12-30: the big "akun Wepeka" button
+// opened a second login page); wepeka.com's own door is a line at the end.
 export function renderAuthScreen(root) {
   function paint() {
     root.innerHTML = `
@@ -29,12 +31,8 @@ export function renderAuthScreen(root) {
           <h1 class="auth-title">${t("auth.login.title")}</h1>
           <p class="page-sub" style="margin:8px 0 22px;">${t("auth.login.sub")}</p>
 
-          <a class="btn btn-primary btn-block auth-wepeka-btn" href="${WEPEKA_CONNECT_URL}">
-            ${t("auth.wepeka.login")}
-          </a>
-          <p class="auth-wepeka-note">${t("auth.wepeka.note")}</p>
+          <button type="button" class="btn btn-secondary btn-block" id="google-btn" style="gap:8px;">${GOOGLE_G_SVG}${t("auth.google.login")}</button>
           <div class="auth-divider"><span>${t("auth.or")}</span></div>
-          <button type="button" class="btn btn-secondary btn-block" id="google-btn" style="margin-bottom:14px;gap:8px;">${GOOGLE_G_SVG}${t("auth.google.login")}</button>
 
           <form id="auth-form" novalidate>
             <div class="field">
@@ -45,15 +43,12 @@ export function renderAuthScreen(root) {
               <label for="auth-password">${t("auth.field.password")}</label>
               ${passwordFieldHTML("auth-password", { autocomplete: "current-password" })}
             </div>
+            <p class="auth-forgot"><a href="#" id="forgot-link">${t("auth.forgot")}</a></p>
             <div id="auth-error" class="auth-error" style="display:none;"></div>
-            <button type="submit" class="btn btn-secondary btn-block" style="margin-top:10px;">
-              ${icon("arrowRight", { size: 15 })}${t("auth.login.cta")}
-            </button>
+            <button type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">${t("auth.login.cta")}</button>
           </form>
-          <p class="hint" style="display:block;margin-top:18px;text-align:center;">
-            ${t("auth.noAccount")} <a href="${WEPEKA_CONNECT_URL}" style="color:var(--accent);">${t("auth.wepeka.registerCta")}</a>
-            · <a href="#" id="forgot-link" style="color:var(--accent);">${t("auth.forgot")}</a>
-          </p>
+          <p class="hint auth-more">${t("auth.noAccount")} <a href="${WEPEKA_JOIN_URL}"><b>${t("auth.signUp")}</b></a></p>
+          <p class="hint auth-more">${t("auth.wepeka.from")} <a href="${WEPEKA_CONNECT_URL}">${t("auth.wepeka.enter")}</a></p>
           <p class="auth-legal">${agreeLine("legal.agreeLogin")}</p>
         </div>
       </div>
@@ -107,7 +102,7 @@ export function renderAuthScreen(root) {
       } catch (err) {
         if (err?.code === NEW_GOOGLE_ACCOUNT) {
           toast(t("auth.google.needWepeka"), "error");
-          location.href = WEPEKA_CONNECT_URL;
+          location.href = WEPEKA_JOIN_URL;
           return;
         }
         showError(friendlyAuthError(err));

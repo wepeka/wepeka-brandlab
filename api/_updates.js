@@ -69,6 +69,26 @@ export const UPDATES = [
     linkLabel: "Buka Creator",
   },
   {
+    id: "2026-12-30-menu-akun-sambungan",
+    kind: "feature",
+    title: "Pengaturan, Google Drive, dan login sekarang lebih gampang dicari",
+    body: "Titik tiga di kanan atas sekarang jadi inisial namamu, di tempat yang sama. Pengaturan ada di paling atas menunya.\n\n- Menu baru **Sambungan**: lihat apakah Google Drive sudah tersambung, sambungkan, atau putuskan dari situ\n- Tombol Google Drive di Creator tetap ada\n- Halaman masuk lebih ringkas: Google, atau email dan password. **Daftar gratis** langsung membuka halaman buat akun\n- Di HP, nama brand di atas terbaca utuh, dan halaman Pengaturan pas di layar\n- Undangan untuk klien sekarang mengajak melihat konten, bukan bergabung ke tim",
+    steps: [
+      "Klik inisial namamu di kanan atas.",
+      "Pilih **Sambungan (Drive, Instagram)**.",
+      "Di baris Google Drive, tekan **Sambungkan**, lalu ikuti halaman Google sampai selesai.",
+      "Mau berhenti atau ganti akun Google? Tekan **Putuskan**, lalu sambungkan lagi. Videomu tetap ada di Google Drive.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-30/menu-akun.jpg", caption: "Klik inisial namamu di kanan atas untuk membuka akun dan Pengaturan." },
+      { src: "/assets/announcements/2026-12-30/sambungan.jpg", caption: "Sambungan: Google Drive dan Instagram di satu tempat." },
+      { src: "/assets/announcements/2026-12-30/menu-akun-hp.jpg", caption: "Di HP: menu akun dan Kelola Brand." },
+      { src: "/assets/announcements/2026-12-30/masuk-brandlab.jpg", caption: "Halaman masuk yang baru." },
+    ],
+    link: "#/settings/meta",
+    linkLabel: "Buka Sambungan",
+  },
+  {
     id: "2026-12-30-creator-satu-layar",
     kind: "feature",
     title: "Creator dan Antrean Video sekarang jadi satu",
@@ -379,7 +399,7 @@ export const UPDATES = [
     body: "Berita branding dan marketing terbaru dari Wepeka Billboard sekarang bisa dibaca langsung di Brandlab. Berita terbaru juga muncul sebagai banner di Beranda.",
     steps: [
       "Lihat banner **Wepeka Billboard** di Beranda, lalu tekan **Baca di Wepeka Billboard**.",
-      "Atau buka menu titik tiga di kanan atas, lalu pilih **Wepeka Billboard**.",
+      "Atau klik inisial namamu di kanan atas, lalu pilih **Wepeka Billboard**.",
       "Tidak mau lihat bannernya? Tekan **✕**. Banner muncul lagi kalau ada berita baru.",
     ],
     images: [
@@ -409,7 +429,7 @@ export const UPDATES = [
     title: "Tiap update sekarang ada cara pakai dan screenshot",
     body: "Mulai sekarang, setiap update Brandlab sekecil apa pun masuk ke **Pengumuman**, lengkap dengan cara pakai langkah demi langkah, contoh tampilannya, dan tombol yang langsung membuka halamannya.\n\nUpdate yang sama juga dikirim lewat email, paling banyak sekali sehari.",
     steps: [
-      "Tekan **Update** (ikon lonceng) di kanan atas, lalu **Lihat semua**. Di HP, ada di menu titik tiga.",
+      "Tekan **Update** (ikon lonceng) di kanan atas, lalu **Lihat semua**. Di HP, klik dulu inisial namamu di kanan atas.",
       "Baca bagian **Cara pakai** di tiap update.",
       "Tekan tombol di bawahnya untuk langsung membuka halamannya.",
       "Tidak mau terima emailnya? Buka **Pengaturan**, lalu **Pengingat**, dan matikan **Email pengumuman**.",
