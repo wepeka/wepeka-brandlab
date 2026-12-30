@@ -59,7 +59,7 @@ export default {
         ["**My Brand**", "Menulis siapa brand ini, untuk siapa, dan tampilannya", "Brand DNA dan Brand Book (PDF)", "Pemilik, Admin"],
         ["**My Goals**", "Menentukan tujuan yang bisa diukur", "Target, level, dan daftar kerja", "Pemilik, Admin"],
         ["**Create**", "Mengerjakan konten dari ide sampai tayang", "Script, video, jadwal, caption", "Creator, Editor"],
-        ["**Tugas Tim**", "Membagi pekerjaan. Letaknya di dalam Create, muncul setelah ada tim", "Daftar tugas tiap orang", "Pemilik, Admin"],
+        ["**Tugas Tim**", "Membagi pekerjaan. Letaknya di dalam Create. Sendirian pun bisa dipakai", "Daftar tugas tiap orang", "Pemilik, Admin"],
         ["**Report**", "Membaca angka konten", "Laporan PDF", "Pemilik, Editor"],
         ["**Sales**", "Mencatat uang masuk dan keluar, serta asal pembelinya", "Rekap penjualan, file Excel", "Pemilik, Sales"],
         ["**Board**", "Papan bersama untuk rapat dan mengumpulkan ide", "Papan, notulen, presentasi", "Semua tim"],
@@ -130,7 +130,7 @@ export default {
         "**Kartu tiap bagian.** Yang bertuliskan **Mulai di sini** adalah tempat langkah berikutnya.",
         "**Bagikan & undang tim.**",
         "**Update.** Kabar fitur baru dan cara memakainya.",
-        "**Menu.** Pengaturan, video panduan, laporkan masalah, dan sisa kredit AI.",
+        "**Menu akun.** Pengaturan, sambungan Google Drive, video panduan, dan sisa kredit AI.",
       ],
     },
     "rencana-tujuh-hari-pertama": {
@@ -454,7 +454,7 @@ export default {
       ],
       baris: [
         ["**Masuk pertama kali**", "Buka link undangan, masuk memakai email yang diundang"],
-        ["**Hubungkan Google Drive**", "Buka **Create**, lalu **Creator**. Ikuti tombolnya. Videomu akan disimpan di Drive milikmu"],
+        ["**Hubungkan Google Drive**", "Buka **Create**, lalu **Creator**. Ikuti tombolnya. Videomu akan disimpan di Drive milikmu. Kontenmu dibuat tim Wepeka? Kamu juga bisa menempel link folder Drive"],
         ["**Menonton**", "Buka **Creator**, tekan konten yang menunggu jawabanmu"],
         ["**Minta perubahan**", "Hentikan video di bagian yang dimaksud, lalu tulis catatannya di situ"],
         ["**Menyetujui**", "Tekan **Setujui**, lalu **Ya, setujui**. Berubah pikiran? Tekan **Batalkan persetujuan**"],
@@ -574,7 +574,7 @@ export default {
         ["**Tulisan Cepat**", "Butuh tulisan sekarang tanpa membuat konten: caption, Threads, pesan WhatsApp", "Bab Jadwal dan alat lain"],
         ["**Seri**", "Punya konsep yang diulang terus", "Bab Jadwal dan alat lain"],
         ["**Siap Upload**", "Mau posting video yang sudah disetujui", "Bab ini"],
-        ["**Tugas**", "Mau membagi pekerjaan. Muncul kalau sudah ada tim", "Bab Tim dan peran"],
+        ["**Tugas**", "Mau lihat yang harus dikerjakan, sendiri atau bareng tim", "Bab Tim dan peran"],
       ],
     },
     "buat-konten-baru": {
@@ -588,12 +588,12 @@ export default {
     },
     "semua-konten-ada-di-creator": {
       judul: "Semua konten ada di Creator",
-      guna: "Satu gambar satu konten. Dari sini kelihatan mana yang jalan dan mana yang tertahan.",
+      guna: "Satu gambar satu konten. Yang belum punya video tampil dengan judulnya, dan warnanya mengikuti tahapnya.",
       oleh: "Semua yang mengerjakan konten",
       catatan: "Anggota tim melihat halaman ini sudah tersaring ke tugasnya sendiri. Tekan tanda silang di **Tugasmu** untuk melihat semuanya.",
       langkah: [
-        "**Cari** pakai kode, judul, atau isi caption.",
-        "**Lainnya** untuk menyaring tanggal dan seri, melihat Feed, atau Statistik.",
+        "**Cari.** Tekan ikonnya, lalu ketik kode, judul, atau isi caption.",
+        "**Saring dan alat.** Pilih tanggal, seri, dan tampilan gambar atau daftar. Angkanya ada di **Statistik**, di atas.",
         "**Mulai review** memutar semua video yang menunggu persetujuanmu, satu per satu.",
         "**Status.** Tekan untuk menampilkan yang itu saja.",
         "**Kode konten.** Dipakai saat membahas video dengan tim.",
@@ -669,11 +669,11 @@ export default {
       oleh: "Pemilik",
       catatan: "Brandlab hanya bisa melihat folder yang dibuatnya sendiri. Isi Drive-mu yang lain tidak terbaca.",
       langkah: [
-        "Di Creator, tekan **Lainnya**, lalu **Hubungkan Google Drive**.",
+        "Di Creator, tekan **tombol saringan** di kanan atas, lalu **Hubungkan Google Drive**. Bisa juga dari menu akun, **Sambungan**.",
         "Tekan **Lanjut ke Google** dan pilih akun yang mau dipakai.",
         "Kalau ada kotak izin Google Drive, **centang dulu**.",
         "Tekan **Lanjutkan**, jangan Batal.",
-        "Cek lagi di menu **Lainnya**. Tulisannya menjadi **Disimpan di Google Drive kamu**.",
+        "Cek lagi di tombol yang sama. Tulisannya menjadi **Disimpan di Google Drive kamu**.",
       ],
     },
     "tahap-4-edit": {
@@ -1010,7 +1010,7 @@ export default {
       judul: "Tiga cara memakai Brandlab",
       guna: "Pilih yang paling mirip dengan kondisimu sekarang.",
       isi: [
-        {"judul": "Sendirian", "isi": ["Lewati bab Tim. Halaman Tugas memang tidak muncul.", "Tetapkan satu hari menulis, satu hari syuting, satu hari edit di **Jadwal Kerja**.", "Video yang kamu masukkan langsung siap diupload, tidak perlu disetujui.", "Pakai **Rencanakan minggu ini** supaya tidak mulai dari halaman kosong.", "Isi angka setiap Senin, sebelum memilih ide baru."]},
+        {"judul": "Sendirian", "isi": ["Lewati bab Tim. Halaman **Tugas** tetap ada, isinya kontenmu yang perlu dilanjutkan.", "Tetapkan satu hari menulis, satu hari syuting, satu hari edit di **Jadwal Kerja**.", "Video yang kamu masukkan langsung siap diupload, tidak perlu disetujui.", "Pakai **Rencanakan minggu ini** supaya tidak mulai dari halaman kosong.", "Isi angka setiap Senin, sebelum memilih ide baru."]},
         {"judul": "Tim kecil", "isi": ["Undang anggota, lalu atur **Biasanya dikerjakan oleh**.", "Tunjuk satu orang untuk mengisi angka.", "Editor mengirim file, kamu yang memasukkan dan menyetujui.", "Biarkan pengaturan **Persetujuan** kosong. Satu persetujuan darimu sudah cukup.", "Rapat seminggu sekali di **Board**, notulennya tersimpan."]},
         {"judul": "Agensi dengan klien", "isi": ["Buat **satu brand untuk satu klien**. Isinya tidak pernah tercampur.", "Isi Brand DNA bersama klien di pertemuan pertama.", "Undang klien dengan peran **Klien**. Tutup akses Sales kalau tidak perlu.", "Setujui dulu di timmu, baru **Kirim ke klien**.", "Akhir bulan, kirim PDF dari **Report**."]},
       ],
@@ -1068,7 +1068,7 @@ export default {
       ],
       baris: [
         ["Kenapa My Goals terkunci?", "Brand DNA belum selesai, atau warna utama dan dua font di Brand Book belum dipilih"],
-        ["Kenapa halaman Tugas tidak ada?", "Halaman itu muncul setelah kamu mengundang anggota"],
+        ["Belum punya tim, Tugas isinya apa?", "Konten yang perlu kamu lanjutkan, urut dari yang paling dekat tanggalnya. Kamu juga bisa menulis tugas sendiri"],
         ["Kenapa editorku tidak bisa upload video?", "Untuk saat ini hanya pemilik brand yang bisa, karena videonya tersimpan di Drive pemilik. Lihat alurnya di bab Tim"],
         ["Bisa posting otomatis?", "Belum. Brandlab menandai jadwalnya, kamu yang memposting"],
         ["Kenapa angka tidak muncul di Report?", "Konten belum ditandai **Sudah tayang**, atau angkanya belum diisi"],

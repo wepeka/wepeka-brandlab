@@ -1097,13 +1097,11 @@ main.view:has(.fd){ overflow-x:clip; } /* cards coming in from the side don't wi
 .fd-g .pq-g-media{ aspect-ratio:4/5; background: var(--pst); }
 .fd-g .pq-g-media::after{ display:none; }
 .fd-g .pq-g-img{ background: var(--surface-2); background-size:cover; background-position:center; inset:0 0 42px; }
-.fd-cv{ position:absolute; inset:0; display:flex; align-items:flex-end; padding:14px; overflow:hidden; background: var(--cv); color: var(--cv-ink); text-align:left; }
-.fd-cv > b{ position:relative; max-width:100%; font-family: var(--font-display); font-weight:900; line-height:1.04; letter-spacing:-.01em; text-wrap:balance; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
-.fd-cv.is-xl > b{ font-size:32px; -webkit-line-clamp:4; }
-.fd-cv.is-l > b{ font-size:25px; -webkit-line-clamp:5; }
-.fd-cv.is-m > b{ font-size:20px; line-height:1.1; -webkit-line-clamp:6; }
-.fd-cv.is-s > b{ font-size:17px; line-height:1.14; -webkit-line-clamp:6; }
-.fd-g.has-ft .fd-cv > b{ -webkit-line-clamp:4; }
+/* The title in the middle, as big as its words allow (--cv-fs, js/cover-art.js),
+   clear of the code and the status picture above it. */
+.fd-cv{ position:absolute; inset:0; container-type:size; display:grid; place-items:center; padding:50px 12px 12px; overflow:hidden; background: var(--cv); color:#fff; text-align:center; }
+.fd-cv > b{ max-width:100%; font-family: var(--font-display); font-weight:900; font-size: clamp(14px, var(--cv-fs, 20px), 17.5cqw); line-height:1.06; letter-spacing:-.01em; text-wrap:balance; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6; overflow:hidden; }
+.fd-g.has-ft .fd-cv{ padding-top:70px; }
 .fd-g-band{ position:absolute; inset:auto 0 0; z-index:1; display:flex; align-items:center; gap:8px; height:42px; padding:0 12px; background: var(--pst); color: color-mix(in srgb, var(--pst) 18%, #0d0b09); font-size:14px; font-weight:800; }
 .fd-g-band > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Where it stands, at a glance: its picture in the corner, on its colour. */
@@ -1178,11 +1176,7 @@ span.fd-row-dl{ cursor:default; }
   .fd-sts{ flex-wrap:nowrap; gap:2px; overflow-x:auto; margin:0 -16px; padding:0 8px; scrollbar-width:none; }
   .fd-sts::-webkit-scrollbar{ display:none; }
   .fd-st{ min-height:44px; padding:0 11px; }
-  .fd-cv{ padding:12px; }
-  .fd-cv.is-xl > b{ font-size:27px; }
-  .fd-cv.is-l > b{ font-size:22px; }
-  .fd-cv.is-m > b{ font-size:18px; }
-  .fd-cv.is-s > b{ font-size:15.5px; }
+  .fd-cv{ padding:48px 10px 8px; }
   .fd .pq-gal{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 12px; }
   .fd-g-band{ gap:6px; padding:0 8px; font-size:13px; }
   .fd-g.has-dl .fd-g-band{ padding:0 34px 0 8px; }

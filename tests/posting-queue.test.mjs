@@ -330,7 +330,8 @@ test("Creator: every status has its own picture and its own colour", async () =>
   assert.equal((root.innerHTML.match(/class="fd-sign fd-g-sign is-(script|idea)"><svg class="st-art"/g) || []).length, 2);
   assert.match(root.innerHTML, /fd-g-band"><span>Script</);
   // No picture yet: the title is the cover, not the stage again and again.
-  assert.match(root.innerHTML, /class="fd-cv is-xl"[^]*?<b>Satu<\/b><\/span>/);
+  assert.match(root.innerHTML, /class="fd-cv"[^>]*><b[^>]*>Satu<\/b><\/span>/);
+  assert.equal(new Set([...root.innerHTML.matchAll(/class="fd-cv" style="--cv:(#[0-9a-f]{6})"/g)].map((m) => m[1])).size, 2, "a script and an idea stand on their own dark colours");
   assert.equal((root.innerHTML.match(/>Satu</g) || []).length, 1, "and isn't repeated under it");
   await comeBackWith({ status: "script" });
   render(root, { brandId: b.id })?.();

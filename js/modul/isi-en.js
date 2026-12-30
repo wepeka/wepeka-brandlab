@@ -57,7 +57,7 @@ export default {
         ["**My Brand**", "Where you write who this brand is, who it's for, and how it looks", "Brand DNA and Brand Book (PDF)", "Owner, Admin"],
         ["**My Goals**", "Sets a goal you can measure", "Targets, levels, and a to-do list", "Owner, Admin"],
         ["**Create**", "Works on content from idea to posted", "Script, video, schedule, caption", "Creator, Editor"],
-        ["**Team tasks**", "Shares out the work. It sits inside Create and appears once you have a team", "A task list for each person", "Owner, Admin"],
+        ["**Team tasks**", "Shares out the work. It sits inside Create. Works on your own too", "A task list for each person", "Owner, Admin"],
         ["**Report**", "Reads your content's numbers", "A PDF report", "Owner, Editor"],
         ["**Sales**", "Records money in and out, and where buyers came from", "A sales summary, an Excel file", "Owner, Sales"],
         ["**Board**", "A shared board for meetings and collecting ideas", "Boards, meeting notes, presentations", "The whole team"],
@@ -128,7 +128,7 @@ export default {
         "**A card for each part.** The one that says **Start here** is where your next step is.",
         "**Share and invite your team.**",
         "**Updates.** News about new features and how to use them.",
-        "**Menu.** Settings, guide videos, report a problem, and your remaining AI credits.",
+        "**Account menu.** Settings, your Google Drive connection, guide videos, and your remaining AI credits.",
       ],
     },
     "rencana-tujuh-hari-pertama": {
@@ -452,7 +452,7 @@ export default {
       ],
       baris: [
         ["**Logging in the first time**", "Open the invitation link and log in with the email that was invited"],
-        ["**Connect Google Drive**", "Open **Create**, then **Creator**. Follow the button. Your videos will be kept in your own Drive"],
+        ["**Connect Google Drive**", "Open **Create**, then **Creator**. Follow the button. Your videos will be kept in your own Drive. Does the Wepeka team make your content? You can also paste a Drive folder link"],
         ["**Watching**", "Open **Creator** and press the content that's waiting for your answer"],
         ["**Asking for changes**", "Pause the video at the part you mean, then write your note there"],
         ["**Approving**", "Press **Approve**, then **Yes, approve**. Changed your mind? Press **Take my approval back**"],
@@ -572,7 +572,7 @@ export default {
         ["**Quick copy**", "You need writing now without making content: a caption, Threads, a WhatsApp message", "Chapter Schedule and other tools"],
         ["**Series**", "You have a concept you keep repeating", "Chapter Schedule and other tools"],
         ["**Ready to post**", "You want to post a video that's already approved", "This chapter"],
-        ["**Tasks**", "You want to share out work. Appears once you have a team", "Chapter Team and roles"],
+        ["**Tasks**", "You want to see what needs doing, alone or with a team", "Chapter Team and roles"],
       ],
     },
     "buat-konten-baru": {
@@ -586,12 +586,12 @@ export default {
     },
     "semua-konten-ada-di-creator": {
       judul: "All your content is in Creator",
-      guna: "One picture, one piece of content. From here you can see what's moving and what's stuck.",
+      guna: "One picture, one piece of content. Without a video yet, it shows its title, in the color of its stage.",
       oleh: "Everyone who works on content",
       catatan: "Team members see this page already filtered to their own tasks. Press the cross on **Your tasks** to see everything.",
       langkah: [
-        "**Search** by code, title, or caption.",
-        "**More** filters by date and series, and shows the Feed or Statistics.",
+        "**Search.** Press the icon, then type a code, title, or caption.",
+        "**Filter and tools.** Pick dates, series, and pictures or a list. The numbers are in **Statistics**, at the top.",
         "**Start review** plays every video waiting for your approval, one by one.",
         "**Status.** Press one to show only those.",
         "**Content code.** Use it when talking about a video with the team.",
@@ -667,11 +667,11 @@ export default {
       oleh: "Owner",
       catatan: "Brandlab can only see the folder it made itself. The rest of your Drive can't be read.",
       langkah: [
-        "In Creator, press **More**, then **Connect Google Drive**.",
+        "In Creator, press the **filter button** at the top right, then **Connect Google Drive**. It's also in the account menu, under **Connections**.",
         "Press **Continue to Google** and pick the account you want to use.",
         "If there's a Google Drive permission box, **tick it first**.",
         "Press **Continue**, not Cancel.",
-        "Check the **More** menu again. It now says **Kept in your Google Drive**.",
+        "Check the same button again. It now says **Kept in your Google Drive**.",
       ],
     },
     "tahap-4-edit": {
@@ -1008,7 +1008,7 @@ export default {
       judul: "Three ways to use Brandlab",
       guna: "Pick the one closest to your situation now.",
       isi: [
-        {"judul": "Alone", "isi": ["Skip the Team chapter. The Tasks page won't appear anyway.", "Set one writing day, one shooting day, one editing day in **Work schedule**.", "Videos you add are ready to upload right away, no approval needed.", "Use **Plan this week** so you don't start from a blank page.", "Enter numbers every Monday, before picking new ideas."]},
+        {"judul": "Alone", "isi": ["Skip the Team chapter. The **Tasks** page is still there, with the content you need to continue.", "Set one writing day, one shooting day, one editing day in **Work schedule**.", "Videos you add are ready to upload right away, no approval needed.", "Use **Plan this week** so you don't start from a blank page.", "Enter numbers every Monday, before picking new ideas."]},
         {"judul": "Small team", "isi": ["Invite members, then set **Usually done by**.", "Name one person to enter the numbers.", "The editor sends files, you add and approve them.", "Leave the **Approval** setting empty. One approval from you is enough.", "Meet once a week on the **Board**, the notes are kept."]},
         {"judul": "An agency with clients", "isi": ["Make **one brand per client**. Nothing ever gets mixed.", "Fill in Brand DNA together with the client at the first meeting.", "Invite the client with the **Client** role. Close Sales access if it isn't needed.", "Approve within your team first, then **Send to the client**.", "At the end of the month, send the PDF from **Report**."]},
       ],
@@ -1066,7 +1066,7 @@ export default {
       ],
       baris: [
         ["Why is My Goals locked?", "Brand DNA isn't finished, or the main color and two fonts in the Brand Book haven't been chosen"],
-        ["Why isn't there a Tasks page?", "It appears after you invite members"],
+        ["No team yet, so what's in Tasks?", "The content you need to continue, nearest date first. You can also write your own tasks"],
         ["Why can't my editor upload a video?", "For now only the brand's owner can, because videos are kept in the owner's Drive. See the flow in the Team chapter"],
         ["Can it post automatically?", "Not yet. Brandlab marks the schedule, you do the posting"],
         ["Why don't the numbers show in Report?", "The content isn't marked **Posted** yet, or its numbers aren't filled in"],

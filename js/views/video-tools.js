@@ -85,14 +85,14 @@ export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, l
   const notes = !empty ? openNoteCount(c) : 0;
   const booked = ["ready", "scheduled"].includes(slot) && c.scheduleDate && !c.posting?.time;
   // Every tile is a cover with its status on a band under it: the picture of
-  // the piece, or while there's none its title in the brand's colours
-  // (js/cover-art.js). The status' picture is small, in the corner of every
+  // the piece, or while there's none its title on a dark solid of the
+  // status' own colour (js/cover-art.js). The status' picture is small, in the corner of every
   // tile (owner, 2026-12-30: "ikon kecil di pojok kanan atas, jadi kita bisa
   // lihat sekilas: oh ini perlu dicek, oh ini skrip").
   const pictured = !empty || /^(https:|data:image\/)/.test(c.thumbnail || "");
   return `<article class="pq-g fd-g ${sub ? "is-trial" : ""} ${empty ? "is-sheet" : ""} ${empty && ft ? "has-ft" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${hue}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}, ${word}`.trim())}">
-        <span class="pq-g-img" ${pictured ? `data-thumb="${escapeHtml(c.id)}"` : ""}>${coverHTML(brand, c)}</span>
+        <span class="pq-g-img" ${pictured ? `data-thumb="${escapeHtml(c.id)}"` : ""}>${coverHTML(c, hue)}</span>
         ${ft ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${empty ? `${escapeHtml(t("pq.ft.ready"))} · ` : ""}${escapeHtml(ftLabel)}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
         <span class="fd-sign fd-g-sign is-${sign}">${statusArt(sign)}</span>
