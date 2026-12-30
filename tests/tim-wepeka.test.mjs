@@ -68,6 +68,20 @@ test("a Tim Wepeka member: every cut on Wepeka's brands, not the client's view; 
     assert.equal(P.watchesCut(mac, a), true, "from its Drive copy");
     assert.equal(P.watchesCut(mac, b), false, "not copied yet: says where it is");
     assert.equal(P.driveHolderOf(mac, a), W, "the copy sits in Wepeka's Drive");
+    // Sent to the client before its own copy was made: plays from what the
+    // client got, and the piece itself isn't changed (2026-12-30).
+    const sent = { ...mac, posting: { ...mac.posting, previews: { b: { kind: "video", drive: [{ id: "cl1", name: "EH-1.mp4" }], poster: "cp" } } } };
+    assert.equal(P.watchesCut(sent, b), true);
+    assert.equal(P.playCut(sent, b).drive.id, "cl1");
+    assert.equal(b.drive, undefined);
+    assert.equal(P.playCut(sent, a), a, "its own copy comes first");
+    assert.notEqual(P.deskDriveKey(sent, b), P.deskDriveKey(sent, a), "the client's Drive, not Wepeka's");
+    assert.equal(P.canDownloadCut(sent, b), true);
+    // No Drive of their own: the cut goes into Wepeka's, and says so.
+    const to = P.copyTargets(mac, false);
+    assert.deepEqual([to.length, to[0].by, !!to[0].key], [1, W, true]);
+    assert.deepEqual(P.copyTargets(mac, true).map((x) => x.by), ["u-nave", W], "their own first");
+    assert.deepEqual(P.copyTargets({ id: "q", brandId: "b-q", posting: {} }, false), [], "not marked: never Wepeka's key");
     assert.ok(P.deskDriveKey(mac, a), "a key to Wepeka's Drive (api/review view-key { of })");
     // Send to editor and the thumbnail go to the brand's editor.
     assert.match(P.editorBlockHTML(mac), /pst-ed-open/);

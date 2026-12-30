@@ -37,5 +37,6 @@ const DRAW = {
   // Instagram refused it.
   failed: `<path class="i-main" d="M50 12Q60 -2 70 12L114 92Q120 108 104 108H16Q0 108 6 92Z"/><rect class="i-ink" x="53" y="36" width="14" height="38" rx="7"/><circle class="i-ink" cx="60" cy="90" r="8"/>`,
 };
-export const statusArt = (key) => { const d = DRAW[key]; return d ? `<svg class="st-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${d}</svg>` : ""; };
+// "making": the client's word for a video still being edited (content-finder.js).
+export const statusArt = (key) => { const d = DRAW[key === "making" ? "edit" : key]; return d ? `<svg class="st-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${d}</svg>` : ""; };
 export const STATUS_KEYS = Object.keys(DRAW);

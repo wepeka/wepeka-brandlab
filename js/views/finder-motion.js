@@ -30,7 +30,7 @@ export function before(root) {
   const bar = qs(".fd-sts", fd);
   // Tapped again while it was still sliding: carry on from where it is.
   const pill = bar && (qs(".fd-pill", bar) || qs(".fd-st.is-on", bar));
-  const cards = new Map(qsa(CARD, fd).filter((el) => !el.closest(".fd-gone")).map((el) => [idOf(el), { el, r: el.getBoundingClientRect(), word: qs(".fd-g-word b", el)?.getBoundingClientRect() || null }]));
+  const cards = new Map(qsa(CARD, fd).filter((el) => !el.closest(".fd-gone")).map((el) => [idOf(el), { el, r: el.getBoundingClientRect(), word: qs(".fd-g-band > span", el)?.getBoundingClientRect() || null }]));
   return {
     page: fd.dataset.page, list: !!qs(".fd-rows", fd), cards,
     order: bar ? qsa(".fd-st", bar).map((b) => b.dataset.status) : [], on: bar ? qs(".fd-st.is-on", bar)?.dataset.status : "",
@@ -124,13 +124,13 @@ function cards(fd, was, bar) {
   });
 }
 
-// A card that stays: its picture pops in, and its word steps aside for it.
-function wordOf(el, old, dx, dy) {
-  const word = qs(".fd-g-word b", el), pic = qs(".fd-g-word .st-art", el);
-  const hadPic = !!qs(".fd-g-word .st-art", old.el);
-  if (!word || !old.word || !!pic === hadPic) return;
+// A card that stays: its status' picture pops into the band, and the word
+// steps aside for it.
+function wordOf(el, old, dx) {
+  const word = qs(".fd-g-band > span", el), pic = qs(".fd-g-band .st-art", el);
+  if (!word || !old.word || !!pic === !!qs(".fd-g-band .st-art", old.el)) return;
   // Read without the card's own move: the card carries the word along.
-  const y = old.word.top - dy - (word.getBoundingClientRect().top - dy);
-  word.animate([{ transform: `translateY(${y}px)` }, { transform: "none" }], { duration: MOVE, easing: OUT });
+  const x = old.word.left - dx - word.getBoundingClientRect().left;
+  word.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], { duration: MOVE, easing: OUT });
   pic?.animate([{ opacity: 0, transform: "scale(.3) rotate(-14deg)" }, { opacity: 1, transform: "none" }], { duration: 440, delay: 120, easing: SPRING, fill: "backwards" });
 }

@@ -40,7 +40,7 @@ import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
 import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
-import { canSeePosting, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
+import { canSeePosting, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
@@ -2318,7 +2318,9 @@ const isPhone = () => !!window.matchMedia?.("(max-width: 860px)").matches;
 const isWideDock = () => !!window.matchMedia?.("(min-width: 1180px)").matches;
 // A carousel or a photo is designed, not shot.
 const isDesigned = (c) => isCarouselContent(c) || /static|post|foto|photo|image/i.test(c?.format || "");
-const stepLabel = (key, c) => (key === "shoot" && isDesigned(c) ? t("cw.step.design") : t(`cw.step.${key}`));
+const stepLabel = (key, c) => (key === "shoot" && isDesigned(c) ? t("cw.step.design") : stepName(key, c));
+// Where a piece stands, on its card: "Edit", and for its client "Perlu dicek", "Sedang direvisi" …
+const stageLabel = (key, c) => (key === "edit" ? stageWord(c, key) : stepLabel(key, c));
 const wantsDock = (step) => step === "idea" || step === "script";
 
 const FOLDER_COLOR = {
@@ -2348,7 +2350,7 @@ function bigItemHTML(c, arrive) {
   const meta = [c.platform, c.format].filter(Boolean).map(escapeHtml).join(" · ");
   return `
     <div class="cw-item is-selected${arrive ? " is-arriving" : ""}" data-select="${c.id}" aria-current="true" style="--stage:${STEP_COLOR[step]};--stage2:${STEP_COLOR2[step]};">
-      <div class="cw-item-top"><span class="cw-item-stage">${step === "done" ? t("cw.step.done") : `${stepLabel(step, c)} · ${n}/5`}</span><span class="cw-item-right">${shortWhen(c)}${delBtnHTML(c)}</span></div>
+      <div class="cw-item-top"><span class="cw-item-stage">${step === "done" ? t("cw.step.done") : `${stageLabel(step, c)} · ${n}/5`}</span><span class="cw-item-right">${shortWhen(c)}${delBtnHTML(c)}</span></div>
       <div class="cw-item-title">${escapeHtml(c.title || t("common.untitled"))}</div>
       ${stepBarsHTML(c)}
       ${meta ? `<div class="cw-item-meta">${meta}</div>` : ""}
@@ -2358,10 +2360,10 @@ function bigItemHTML(c, arrive) {
 function smallItemHTML(c, { withStep = false } = {}) {
   const step = currentStep(c);
   return `
-    <div class="cw-item" data-select="${c.id}" style="--stage:${STEP_COLOR[step]};" title="${escapeHtml(stepLabel(step, c))}">
+    <div class="cw-item" data-select="${c.id}" style="--stage:${STEP_COLOR[step]};" title="${escapeHtml(stageLabel(step, c))}">
       <span class="cw-item-dot" aria-hidden="true"></span>
       <span class="cw-item-name">${escapeHtml(c.title || t("common.untitled"))}</span>
-      ${withStep ? `<span class="cw-item-step">${escapeHtml(step === "done" ? t("cw.step.done") : stepLabel(step, c))}</span>` : ""}
+      ${withStep ? `<span class="cw-item-step">${escapeHtml(step === "done" ? t("cw.step.done") : stageLabel(step, c))}</span>` : ""}
       ${shortWhen(c)}
       ${delBtnHTML(c)}
     </div>`;
@@ -2712,7 +2714,7 @@ function upcomingHTML(m) {
     const step = currentStep(c);
     return `<div class="cw-up" data-select="${c.id}" style="--sc:${STEP_COLOR[step]};">
       <span class="cw-up-date"><b>${d.getDate()}</b><small>${escapeHtml(d.toLocaleDateString(loc, { month: "short" }))}</small></span>
-      <span class="cw-up-text"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small><i></i>${escapeHtml(stepLabel(step, c))}${c.platform ? ` · ${escapeHtml(c.platform)}` : ""}</small></span>
+      <span class="cw-up-text"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small><i></i>${escapeHtml(stageLabel(step, c))}${c.platform ? ` · ${escapeHtml(c.platform)}` : ""}</small></span>
     </div>`;
   }).join("");
   return `<div class="cw-sched"><div class="cw-sched-head"><b>${t("cw.ov.sched")}</b></div>${rows || `<p class="cw-sched-empty">${t("cw.ov.schedNone")}</p>`}</div>`;
@@ -2724,7 +2726,7 @@ export function statsHTML(all) {
   const total = open + s.posted;
   const pct = total ? Math.round((s.posted / total) * 100) : 0;
   const kpi = (cls, n, label) => `<div class="cw-kpi ${cls}${cls === "is-late" && n ? " is-alert" : ""}"><span class="cw-kpi-label">${label}</span><b>${n}</b></div>`;
-  const bar = s.steps.filter((x) => x.n).map((x) => `<i style="flex:${x.n};--sc:${STEP_COLOR[x.key]};" title="${escapeHtml(stepLabel(x.key, {}))} · ${x.n}"></i>`).join("");
+  const bar = s.steps.filter((x) => x.n).map((x) => `<i style="flex:${x.n};--sc:${STEP_COLOR[x.key]};" title="${escapeHtml(stepName(x.key, all[0]?.brandId))} · ${x.n}"></i>`).join("");
   return `
     <div class="cw-stats-view">
       <div class="cw-hero">
@@ -2745,7 +2747,7 @@ export function statsHTML(all) {
       ${open ? `<div class="cw-flow" aria-label="${escapeHtml(t("cw.ov.stages"))}">
         <div class="cw-flow-head"><b>${t("cw.ov.stages")}</b></div>
         <div class="cw-flow-bar">${bar}</div>
-        <div class="cw-stages">${s.steps.map((x) => `<span class="cw-stage-chip${x.n ? "" : " is-zero"}" style="--sc:${STEP_COLOR[x.key]};"><i></i>${escapeHtml(stepLabel(x.key, {}))}<b>${x.n}</b></span>`).join("")}</div>
+        <div class="cw-stages">${s.steps.map((x) => `<span class="cw-stage-chip${x.n ? "" : " is-zero"}" style="--sc:${STEP_COLOR[x.key]};"><i></i>${escapeHtml(stepName(x.key, all[0]?.brandId))}<b>${x.n}</b></span>`).join("")}</div>
       </div>` : ""}
     </div>`;
 }

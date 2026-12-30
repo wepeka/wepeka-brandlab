@@ -29,6 +29,25 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-30-creator-sampul",
+    kind: "feature",
+    title: "Creator lebih gampang dilihat",
+    body: "Konten yang belum punya video sekarang punya cover sendiri: judulnya tampil besar dengan warna brand kamu. Jadi dari jauh kamu sudah tahu itu konten apa, bukan cuma tulisan Ide atau Script.\n\n- Tahapnya tetap kelihatan di pita warna di bawah cover\n- **Semua konten** dan **Statistik** jadi tombol di atas, tidak lagi di dalam menu\n- Kotak pencarian jadi ikon di kanan atas, dan terbuka waktu ditekan\n- Klien yang kamu undang melihat semua tahap, dari **Ide** sampai **Sudah tayang**. Video yang menunggu mereka ditulis **Perlu dicek**, dan yang masih dikerjakan ditulis **Sedang dibuat**",
+    steps: [
+      "Buka **Create**, lalu **Creator**. Konten yang belum punya video tampil dengan judulnya.",
+      "Tekan **Statistik** di atas untuk melihat angkanya, dan **Semua konten** untuk kembali.",
+      "Tekan ikon cari di kanan atas, lalu ketik kode, judul, atau caption.",
+      "Mau warnanya sesuai brand? Buka **My Brand** dan isi warna brand kamu. Cover ikut warnanya.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-30/creator-sampul.jpg", caption: "Judul jadi cover, tahapnya di pita warna di bawahnya." },
+      { src: "/assets/announcements/2026-12-30/creator-cari.jpg", caption: "Tekan ikon cari, lalu ketik." },
+      { src: "/assets/announcements/2026-12-30/creator-tombol-hp.jpg", caption: "Di HP tombolnya sama, tepat di bawah judul." },
+    ],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Creator",
+  },
+  {
     id: "2026-12-30-kamera-klip",
     kind: "feature",
     title: "Kamera Brandlab: rekam klip demi klip",
@@ -53,18 +72,18 @@ export const UPDATES = [
     id: "2026-12-30-creator-satu-layar",
     kind: "feature",
     title: "Creator dan Antrean Video sekarang jadi satu",
-    body: "Semua konten brand kamu ada di satu layar **Creator**, dari ide sampai sudah tayang. Antrean Video tidak lagi terpisah, jadi tahapnya selalu sama di mana pun kamu melihatnya.\n\n- Satu baris tahap: Ide, Script, Syuting, Edit, Perlu dicek, Dicek klien, Perlu revisi, Siap upload, Terjadwal, Sudah tayang\n- Tiap tahap punya warna sendiri, dan warnanya sama di Kalender\n- **Mulai review** membuka video yang menunggu kamu cek, lalu **Berikutnya** untuk video selanjutnya\n- Waktu kembali ke daftar, kamu tetap di posisi terakhir, tidak mulai dari atas lagi\n- Volume video bisa diatur waktu review\n- Feed, Statistik, saringan tanggal dan seri, serta tampilan daftar ada di tombol **Lainnya**\n- Video yang sudah disetujui dan tinggal diposting ada di **Siap Upload**",
+    body: "Semua konten brand kamu ada di satu layar **Creator**, dari ide sampai sudah tayang. Antrean Video tidak lagi terpisah, jadi tahapnya selalu sama di mana pun kamu melihatnya.\n\n- Satu baris tahap: Ide, Script, Syuting, Edit, Perlu dicek, Dicek klien, Perlu revisi, Siap upload, Terjadwal, Sudah tayang\n- Tiap tahap punya warna sendiri, dan warnanya sama di Kalender\n- **Mulai review** membuka video yang menunggu kamu cek, lalu **Berikutnya** untuk video selanjutnya\n- Waktu kembali ke daftar, kamu tetap di posisi terakhir, tidak mulai dari atas lagi\n- Volume video bisa diatur waktu review\n- **Statistik** ada di sebelah **Semua konten**. Saringan tanggal dan seri ada di tombol saringan di kanan atas\n- Video yang sudah disetujui dan tinggal diposting ada di **Siap Upload**",
     steps: [
       "Buka **Create**, lalu **Creator**.",
       "Klik salah satu tahap, misalnya **Perlu dicek**, untuk melihat konten di tahap itu saja. Klik **Semua** untuk kembali.",
       "Tekan **Mulai review** untuk menonton video yang menunggu kamu cek.",
       "Setujui atau tulis catatan, lalu tekan **Berikutnya** di bawah untuk pindah ke video selanjutnya.",
-      "Tekan **Lainnya** untuk menyaring per tanggal atau seri, atau mengganti tampilan jadi **Daftar**.",
+      "Tekan tombol saringan di kanan atas untuk menyaring per tanggal atau seri, atau mengganti tampilan jadi **Daftar**.",
     ],
     images: [
       { src: "/assets/announcements/2026-12-30/creator-semua.jpg", caption: "Semua konten di satu layar, dengan tahapnya di baris atas." },
       { src: "/assets/announcements/2026-12-30/creator-tahap.jpg", caption: "Klik satu tahap untuk melihat konten di tahap itu saja." },
-      { src: "/assets/announcements/2026-12-30/creator-lainnya.jpg", caption: "Tombol Lainnya: saringan, tampilan, dan pengaturan." },
+      { src: "/assets/announcements/2026-12-30/creator-lainnya.jpg", caption: "Tombol saringan di kanan atas: tanggal, seri, tampilan, dan pengaturan." },
       { src: "/assets/announcements/2026-12-30/creator-hp.jpg", caption: "Di HP, geser baris tahapnya ke samping." },
     ],
     link: "#/go/content/creator",
@@ -76,7 +95,7 @@ export const UPDATES = [
     title: "Atur siapa saja yang harus menyetujui video",
     body: "Kalau brand kamu dikerjakan bareng tim atau klien, sekarang kamu bisa memilih akun mana saja yang harus menyetujui. Video baru jadi final setelah semuanya setuju.\n\n- Nama yang sudah menyetujui dan yang belum kelihatan di samping videonya\n- Video yang sudah disetujui tetap bisa dikomentari, dan komentar tidak membatalkan persetujuan\n- Persetujuan bisa dibatalkan selama videonya belum dijadwalkan\n- Kalau tidak diatur, caranya tetap seperti sebelumnya: cukup satu persetujuan",
     steps: [
-      "Buka **Create**, lalu **Creator**, dan tekan **Lainnya**.",
+      "Buka **Create**, lalu **Creator**, dan tekan tombol saringan di kanan atas.",
       "Pilih **Persetujuan**, centang akun yang harus menyetujui, lalu tekan **Simpan**. Ini bisa dilakukan pemilik brand dan Admin.",
       "Buka video yang perlu dicek. Di sampingnya kelihatan siapa yang sudah dan belum menyetujui.",
       "Tekan **Setujui**. Kalau masih ada yang belum, videonya menunggu sampai semuanya setuju.",
@@ -125,16 +144,16 @@ export const UPDATES = [
     title: "Menghubungkan Google Drive sekarang ada petunjuknya",
     body: "Kalau di halaman izin Google yang tertekan **Batal**, Drive tidak terhubung, dan sebelumnya Brandlab tidak memberi tahu kenapa.\n\n- Halaman Google sekarang menulis **Wepeka Brandlab**, bukan lagi wepeka.com\n- Sebelum halaman Google terbuka, ada petunjuk singkat tombol mana yang ditekan\n- Kalau belum berhasil, Brandlab bilang alasannya dan ada tombol **Coba lagi**\n- Berlaku untuk pemilik brand dan untuk klien yang kamu undang",
     steps: [
-      "Buka **Create**, lalu **Creator**, tekan **Lainnya**, dan pilih **Hubungkan Google Drive**. Klien yang kamu undang menekan tombol yang sama di halaman Creator akunnya sendiri.",
+      "Buka **Create**, lalu **Creator**, tekan tombol saringan di kanan atas, dan pilih **Hubungkan Google Drive**. Klien yang kamu undang menekan tombol yang sama di halaman Creator akunnya sendiri.",
       "Baca petunjuknya, lalu tekan **Lanjut ke Google**.",
       "Pilih akun Google yang mau dipakai menyimpan video, lalu tekan **Lanjutkan**, jangan Batal.",
       "Kalau ada kotak izin Google Drive, centang dulu, baru tekan **Lanjutkan**.",
-      "Kembali di Brandlab, alamat Drive-mu tampil di menu **Lainnya**. Kalau muncul **Drive belum terhubung**, tekan **Coba lagi**.",
+      "Kembali di Brandlab, alamat Drive-mu tampil di menu yang sama. Kalau muncul **Drive belum terhubung**, tekan **Coba lagi**.",
     ],
     images: [
       { src: "/assets/announcements/2026-12-29/drive-petunjuk.jpg", caption: "Petunjuk singkat sebelum halaman Google terbuka." },
       { src: "/assets/announcements/2026-12-29/drive-coba-lagi-hp.jpg", caption: "Kalau belum terhubung, alasannya jelas dan bisa langsung dicoba lagi." },
-      { src: "/assets/announcements/2026-12-30/creator-lainnya.jpg", caption: "Sudah terhubung: alamat Drive tampil di menu Lainnya." },
+      { src: "/assets/announcements/2026-12-30/creator-lainnya.jpg", caption: "Sudah terhubung: alamat Drive tampil di menu saringan." },
     ],
     link: "#/go/content/creator",
     linkLabel: "Buka Creator",

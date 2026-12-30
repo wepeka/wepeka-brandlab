@@ -17,7 +17,7 @@ import { driveConfigured, refreshAccess, robotAccess } from "../_drive.js";
 import { pieceFolder, ownFootageFolder, ensureFolder, checkFiles, deleteFiles, renameFile } from "../_clientDrive.js";
 import { FOOTAGE_FOLDER, footageMember, footageDriveFor, ownFootageDrive, clipNames, applyFootageAdd, applyFootageRemove, linkMember, linkAllowed, hasClient, applyFootageLink, applyFootageUnlink } from "../_footage.js";
 import { folderFromLink, openFolder, readFolder } from "../_driveLink.js";
-import { clientFolderOf, tryFolder, linkedPieceFolder } from "../_clientFolder.js";
+import { clientFolderOf, folderSetter, tryFolder, linkedPieceFolder } from "../_clientFolder.js";
 
 async function readDoc(db, path) {
   const snap = await db.doc(path).get();
@@ -72,12 +72,13 @@ async function folderKey(db, brand) {
 // Drive they connected. For the server itself; `upload` says who may hold it.
 const cutsKey = (db, brand) => (clientFolderOf(brand, isAdminUid) ? folderKey(db, brand) : driveAccess(db, brand));
 
-// The folder a client gave by its link, set on the brand by Wepeka or its team.
+// The folder a client gave by its link, set on the brand by Wepeka, its team
+// or that client.
 async function forClientFolder(action, req, db, uid) {
   const b = req.body || {};
   const brand = await readDoc(db, `brands/${String(b.brandId || "")}`);
   if (!brand) throw fail(404, "brand");
-  ownFootageDrive(brand, uid, isAdminUid);
+  folderSetter(brand, uid, isAdminUid);
   if (action === "client-unlink") {
     await db.doc(`brands/${brand.id}`).update({ clientFolder: null });
     return { ok: true };

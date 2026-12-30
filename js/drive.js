@@ -75,39 +75,41 @@ const q = (s) => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 // One folder level: found by name under its parent (drive.file only lists
 // what Brandlab made), or made. Remembered per tab; a folder someone deleted
 // in Drive is simply made again on the next upload.
+// `key`: into a Drive that isn't this person's own, remembered on its own.
 const folderIds = new Map();
-async function folder(name, parent) {
-  const key = `${parent || "root"}/${name}`;
-  if (folderIds.has(key)) return folderIds.get(key);
+async function folder(name, parent, key = null) {
+  if (!folderIds.has(key)) folderIds.set(key, new Map());
+  const known = folderIds.get(key), at = `${parent || "root"}/${name}`;
+  if (known.has(at)) return known.get(at);
   const query = `mimeType='${FOLDER}' and name='${q(name)}' and trashed=false and '${parent || "root"}' in parents`;
-  const found = await (await drive(`${API}/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1&spaces=drive`)).json();
+  const found = await (await drive(`${API}/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1&spaces=drive`, {}, key)).json();
   let id = found.files?.[0]?.id;
   if (!id) {
     const made = await (await drive(`${API}/files?fields=id`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent || "root"] }),
-    })).json();
+    }, key)).json();
     id = made.id;
   }
-  folderIds.set(key, id);
+  known.set(at, id);
   return id;
 }
 
-export async function ensureFolders(path) {
+export async function ensureFolders(path, { key = null } = {}) {
   let parent = null;
-  for (const name of path) parent = await folder(name, parent);
+  for (const name of path) parent = await folder(name, parent, key);
   return parent;
 }
 
 // Resumable upload: open a session, then send the file in one request whose
 // progress the browser reports (fetch can't report upload progress yet).
-export async function uploadToDrive(file, { name, folderId, onProgress }) {
+export async function uploadToDrive(file, { name, folderId, onProgress, key = null }) {
   const init = await drive(`${UPLOAD}/files?uploadType=resumable&fields=id,webViewLink`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-upload-content-type": file.type || "video/mp4", "x-upload-content-length": String(file.size) },
     body: JSON.stringify({ name, parents: [folderId], mimeType: file.type || "video/mp4" }),
-  });
+  }, key);
   const session = init.headers.get("location");
   if (!session) throw new DriveClientError("session");
   return new Promise((resolve, reject) => {

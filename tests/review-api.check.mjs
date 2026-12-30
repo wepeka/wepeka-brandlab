@@ -350,7 +350,7 @@ test("the client's folder by link: cuts and footage land in it, and Wepeka's key
   drive.set(CF, { id: CF, name: "Dari Wepeka", mimeType: "application/vnd.google-apps.folder", parents: [], theirs: true });
 
   // Who, and each way the folder can be wrong. Nothing is saved until it works.
-  for (const uid of ["lao", "dodi", "sari", "stranger"]) assert.equal((await link(uid)).error, "not-team", uid);
+  for (const uid of ["dodi", "sari", "stranger"]) assert.equal((await link(uid)).error, "not-team", uid);
   assert.equal((await link(ADMIN, "https://drive.google.com/file/d/1abcdefghijklmnop/view")).error, "link-file");
   assert.equal((await link(ADMIN)).error, "link-private", "not shared by link");
   drive.get(CF).public = true;
@@ -365,6 +365,24 @@ test("the client's folder by link: cuts and footage land in it, and Wepeka's key
   drive.get(CF).editable = true;
   assert.deepEqual([(await link("nave")).name, docs.get("brands/pf").clientFolder.id, docs.get("brands/pf").clientFolder.by], ["Dari Wepeka", CF, "nave"]);
   assert.ok(![...drive.values()].some((f) => f.parents?.includes(CF)), "nothing left behind from trying");
+
+  // The client says it themselves (2026-12-30): the same checks, only on
+  // their own brand, never on Quatro's, and no key comes back with it.
+  docs.get("brands/pf").clientFolder = null;
+  assert.equal((await link("lao", "https://drive.google.com/file/d/1abcdefghijklmnop/view")).error, "link-file");
+  const mine = await link("lao");
+  assert.deepEqual([mine.status, mine.name, mine.accessToken, docs.get("brands/pf").clientFolder.id, docs.get("brands/pf").clientFolder.by], [200, "Dari Wepeka", undefined, CF, "lao"]);
+  assert.equal((await call(review, "client-unlink", "lao", { brandId: "pf" })).status, 200);
+  assert.equal(docs.get("brands/pf").clientFolder, null);
+  assert.equal((await link("lao")).status, 200, "and again");
+  docs.set("brands/pf-other", { ownerId: ADMIN, name: "Kopi Lain", members: { mira: { role: "viewer", klien: true } }, memberIds: ["mira"] });
+  docs.set("brands/pf-quatro", { ownerId: ADMIN, name: "Quatro Piano", members: { lao: { role: "viewer", klien: true } }, memberIds: ["lao"] });
+  docs.set("brands/pf-owen", { ownerId: "owen", name: "Kopi Owen", members: { lao: { role: "viewer", klien: true } }, memberIds: ["lao"] });
+  docs.set("brands/pf-paused", { ownerId: ADMIN, name: "Kopi Off", members: { lao: { role: "viewer", klien: true, disabled: true } }, memberIds: ["lao"] });
+  for (const [id, why] of [["pf-other", "not-team"], ["pf-quatro", "link-off"], ["pf-owen", "not-team"], ["pf-paused", "not-team"]]) {
+    for (const action of ["client-link", "client-unlink"]) assert.equal((await call(review, action, "lao", { brandId: id, url })).error, why, `${id} ${action}`);
+    assert.equal(docs.get(`brands/${id}`).clientFolder, undefined, id);
+  }
 
   // A cut: straight into a folder of the piece, in the client's folder.
   assert.equal((await upload("dodi")).error, "link-team", "the brand's editor doesn't get Wepeka's key");
@@ -420,8 +438,8 @@ test("the client's folder by link: cuts and footage land in it, and Wepeka's key
   const moved = await start(ADMIN);
   assert.equal(drive.get(drive.get(moved.folderId).parents[0]).parents[0], CF2);
 
-  // Let go, by Wepeka only; the client then connects their Drive: theirs, as before.
-  assert.equal((await call(review, "client-unlink", "lao", { brandId: "pf" })).error, "not-team");
+  // Let go, by Wepeka or the client; the client then connects their Drive: theirs, as before.
+  for (const uid of ["dodi", "sari", "stranger"]) assert.equal((await call(review, "client-unlink", uid, { brandId: "pf" })).error, "not-team", uid);
   assert.equal((await call(review, "client-unlink", ADMIN, { brandId: "pf" })).status, 200);
   assert.equal((await start(ADMIN)).error, "drive-off");
   docs.set("driveConnections/lao", { refresh: seal("1//l"), email: "lao@gmail.test" });

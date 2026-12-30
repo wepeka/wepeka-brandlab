@@ -30,7 +30,7 @@ import { isAdmin, currentUid, currentName } from "./account.js";
 import { can, roleOfMember } from "./permissions.js";
 import { approvalsOf, approvalStand, approveCut, unapproveCut, dropApproval, canApproveCut, approversOf, approverChoices } from "./approvals.js";
 import { volumeHTML, wireVolume } from "./volume.js";
-import { setSoloCheck } from "./stage-colors.js";
+import { setSoloCheck, stageOf } from "./stage-colors.js";
 import { driveStatus, connectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
 import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileURL, outboxThumb, writeDecisions, addToOutbox, writeRootFile } from "./outbox.js";
 import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
@@ -132,12 +132,23 @@ export function workerName(c) {
   const m = b?.members?.[w];
   return (b?.editor?.uid === w && b.editor.name) || m?.name || m?.email || t("post.editor.someone");
 }
+// The cut as Wepeka and its team can watch it. One still without its own
+// Drive copy (copyCutsForPhone) but already sent to the client plays from
+// what the client got: the same file (owner, 2026-12-30: "udah connect ke
+// Drive, harusnya semua pihak yang buka di akun ini bisa lihat video"). Only
+// for looking and downloading: never written back on the piece.
+export function playCut(c, v) {
+  if (!v?.local || v.drive?.id || v.driveFiles?.length || !c || !teamOn(c)) return v;
+  const pv = c.posting?.previews?.[v.id];
+  if (!pv?.drive?.length) return v;
+  return { ...v, sentCopy: true, ...((v.kind || "video") === "video" ? { drive: { id: pv.drive[0].id, ext: extOf(pv.drive[0].name || "") || "mp4" } } : { driveFiles: pv.drive }) };
+}
 // Whether a folder cut plays on this account: on the laptop that made it, or
-// for Wepeka from the copy in that editor's Drive (deskDriveKey). An editor
-// can't read Wepeka's Drive copies (drive.file is per Google account), so a
-// cut from Wepeka's Mac stays a line on their screen.
-export const watchesCut = (c, v) => !v?.local || holdsHere(c, v) || (teamOn(c) && !!(v.drive?.id || v.driveFiles?.length));
-export const elsewhereText = (c, v = null) => t(isWepekaDesk() ? "post.local.elsewhere" : "post.local.elsewhereOnly", { name: v ? holderName(c, v) : workerName(c) });
+// for Wepeka and its team from a copy in Drive (deskDriveKey). An editor
+// outside the team can't read those (drive.file is per Google account), so
+// the cut stays a line on their screen.
+export const watchesCut = (c, v) => { const w = playCut(c, v); return !w?.local || holdsHere(c, w) || (teamOn(c) && !!(w.drive?.id || w.driveFiles?.length)); };
+export const elsewhereText = (c, v = null) => t(teamOn(c) ? "post.local.elsewhere" : "post.local.elsewhereOnly", { name: v ? holderName(c, v) : workerName(c) });
 // The folder side (js/outbox-sync.js): this laptop's pieces, the brands
 // whose new folders it takes, and who links them.
 setDesk({ here: editsHere, brands: () => listBrands().filter(deskOn), by: () => currentUid() || "" });
@@ -187,6 +198,11 @@ export const ensureVideoCodes = () => ensureCodes((b) => canUsePosting(b));
 // Creator's Edit step: the editing-app tips stay above the video for
 // everyone but Wepeka's account until the piece has its first cut.
 export const editTipsToo = (c) => !worksOn(c) && !isClientView(c) && !postingOf(c).versions.length;
+// The stages in the reader's words (owner, 2026-12-30: "tulisannya bukan edit
+// yang di klien, tapi perlu dicek"): a client has no "Edit". As a step it's
+// where they check the video; a piece there says how it stands for them.
+export const stepName = (k, x) => t(k === "edit" && isClientView(x) ? "cw.step.edit.cl" : `cw.step.${k}`);
+export const stageWord = (c, k = stageOf(c)) => (k === "edit" && isClientView(c) ? t(`post.cst.${postingState(c)}`) : t(`cw.step.${k}`));
 // The client who only reads ("Klien"): no "Sudah syuting / Sudah edit"
 // buttons; an editor and a "Klien (bisa edit)" keep them.
 export const isClientOnly = (x) => isClientView(x) && !canEditBrand(brandOfC(x));
@@ -234,6 +250,7 @@ export function driveHolderOf(c, v = null) {
 // null = the account's own Drive. v: the cut, when known.
 export function deskDriveKey(c, v = null) {
   if (!c || !teamOn(c)) return null;
+  if (playCut(c, v)?.sentCopy) return keyFrom(c.brandId, () => clientViewKey(c.brandId));
   const w = v ? driveHolderOf(c, v) : workerOf(c) || brandOfC(c)?.ownerId;
   if (!w || w === currentUid()) return null;
   return keyFrom(`${c.brandId}|${w}`, () => editorViewKey(c.brandId, w));
@@ -1025,9 +1042,9 @@ export function wireEditStepVideo(root, { onChange } = {}) {
       outboxThumb(key, last, c.posting.cover).then(show).catch(() => {});
     } else if (usesOutbox(c) && key && !OUT.checked) {
       ensureOutbox().then(() => { if (OUT.connected && el.isConnected) wireEditStepVideo(root, { onChange }); });
-    } else if (drivePosterOf(c)) {
-      // Everyone else: the still saved next to the cut in their own Drive.
-      driveImageURL(drivePosterOf(c)).then(show).catch(() => {});
+    } else {
+      // Everyone else: the still saved next to the cut in Drive.
+      posterURL(c)?.then(show).catch(() => {});
     }
   });
 }
@@ -1175,12 +1192,15 @@ async function storeVideo(file, { content, n, onProgress }) {
   return { ...meta, drive: { id: up.id, link: up.webViewLink || "", folderId, ext, ...(poster ? { poster } : {}) }, name: file.name, size: file.size, type: file.type };
 }
 
-// The still a piece shows in the gallery, from its own Drive: the approved
-// cut's, else the newest one's.
-export function drivePosterOf(c) {
+// The still a piece shows in the gallery, from the Drive its cut is in: the
+// approved cut's, else the newest one's; for Wepeka and its team also the one
+// that went along to the client. A promise of its address, or null.
+export function posterURL(c) {
   const p = postingOf(c);
   const v = p.versions.find((x) => x.id === p.finalId) || latestOf(p);
-  return v && !v.local ? v.drive?.poster || "" : "";
+  if (v?.drive?.poster) return driveImageURL(v.drive.poster, { key: deskDriveKey(c, v) });
+  const sent = v?.local && teamOn(c) ? clientPosterOf(c) : "";
+  return sent ? driveImageURL(sent, { key: keyFrom(c.brandId, () => clientViewKey(c.brandId)) }) : null;
 }
 
 // Keeps "(FINAL)" on the one file that gets posted. Best effort: a name
@@ -1772,7 +1792,8 @@ function wireClientFiles(root, c) {
 // tombol download video di brandlab di antreannya?"): the cut straight from
 // the Mac folder (or Wepeka's own Drive), saved under its code like the
 // client's copy ("QKC-36 · Revisi 11.mp4", "QKC-36 · FINAL.mp4").
-function ownFiles(c, v) {
+function ownFiles(c, cut) {
+  const v = playCut(c, cut);
   const base = videoCode(c) || String(c.title || "video").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40);
   const tag = v.status === "approved" ? "FINAL" : versionLabel(v);
   let files = [];
@@ -1788,8 +1809,9 @@ function ownFiles(c, v) {
 // A local cut needs the Mac folder open in this browser; a Drive one, the id.
 // Away from the Mac (the phone) a local cut with its Drive copy reads from
 // Drive instead (copyCutsForPhone).
-export function canDownloadCut(c, v) {
-  if (!c || !v) return false;
+export function canDownloadCut(c, cut) {
+  if (!c || !cut) return false;
+  const v = playCut(c, cut);
   if (readsFromMac(v, OUT.connected, c)) return !!(postingOf(c).local?.key && OUT.connected && ownFiles(c, v).length);
   return !!(v.drive?.id || v.driveFiles?.length);
 }
@@ -1806,19 +1828,30 @@ export function canDownloadCut(c, v) {
 // folder, so it plays from its Drive copy (or says where it is).
 export const readsFromMac = (v, connected = OUT.connected, c = null) => !!v?.local && ((connected && (!c || holdsHere(c, v))) || !(v.drive?.id || v.driveFiles?.length));
 const PHONE_FROM = Date.parse("2026-11-25T00:00:00Z"); // older cuts stay Mac-only: no backlog of uploads
-const PHONE = { running: false, pct: new Map(), failed: new Set() }; // pct: versionId → 0..1
+const PHONE = { running: false, pct: new Map(), failed: new Map() }; // pct: versionId → 0..1; failed: id → when, tried again later
+const TRY_AGAIN = 10 * 60 * 1000;
+const phoneFailed = (id) => Date.now() - (PHONE.failed.get(id) || 0) < TRY_AGAIN;
 export const phoneCopyPct = (versionId) => PHONE.pct.get(versionId);
 // The cuts worth a phone copy: the newest of each piece still in the works,
 // and the one approved for Instagram — a video, a photo, or a carousel's
 // slides (owner, 2026-11-25: "buat yang carrousel juga bisa gitu dong"),
 // made since this shipped.
+// One that already went out only when it was made on a teammate's laptop in
+// the last month: nobody else has that file.
+const OUT_FROM = 30 * 24 * 60 * 60 * 1000;
 export function phoneCopyWanted(c, from = PHONE_FROM) {
   const p = postingOf(c);
-  if (!p.local?.key || c.status === "published" || p.ig?.state === "published") return [];
+  if (!p.local?.key) return [];
+  if (isOut(c)) {
+    const v = p.versions.find((x) => x.id === p.finalId) || latestOf(p);
+    if (!v || !holderOf(c, v)) return [];
+    from = Math.max(from, Date.now() - OUT_FROM);
+    return copyable(v, from) ? [v] : [];
+  }
   const pick = [latestOf(p), p.versions.find((x) => x.id === p.finalId)].filter(Boolean);
-  return [...new Map(pick.map((v) => [v.id, v])).values()].filter((v) => v.local?.file && !v.drive?.id && !v.driveFiles?.length
-    && (v.kind !== "set" || (v.local.slides || []).length) && (v.at || 0) >= from);
+  return [...new Map(pick.map((v) => [v.id, v])).values()].filter((v) => copyable(v, from));
 }
+const copyable = (v, from) => !!v.local?.file && !v.drive?.id && !v.driveFiles?.length && (v.kind !== "set" || !!(v.local.slides || []).length) && (v.at || 0) >= from;
 // The cover picked for a piece, as its thumbnail too: "Unduh thumbnail" on
 // the phone reads the piece's thumbnail, and the cover only sits in the Mac
 // folder (owner, 2026-11-25: "lah terus aku download thumbnailnya dari
@@ -1837,32 +1870,43 @@ async function coversToThumbs() {
   for (const b of listBrands()) {
     for (const c of listContent(b.id)) {
       const cover = editsHere(c) ? coverThumbWanted(c) : null;
-      if (!cover || PHONE.failed.has(`cover:${c.id}:${cover}`)) continue;
+      if (!cover || phoneFailed(`cover:${c.id}:${cover}`)) continue;
       try {
         const url = await thumbDataURL(await outboxFile(postingOf(c).local.key, cover));
         const fp = postingOf(getContent(c.id));
         if (fp.cover === cover) updateContent(c.id, { thumbnail: url, posting: { ...fp, thumbFrom: cover } });
       } catch (e) {
-        PHONE.failed.add(`cover:${c.id}:${cover}`);
+        PHONE.failed.set(`cover:${c.id}:${cover}`, Date.now());
         console.warn("[posting] cover as thumbnail failed", e);
       }
     }
   }
 }
-// The editor named on a brand gets the same copies in their own Drive, so
-// Wepeka watches their cuts (deskDriveKey); each says whose Drive (by).
+// The editor named on a brand makes the same copies from their laptop, so
+// Wepeka and the team watch their cuts (deskDriveKey); each says whose Drive
+// (by). Into their own Drive when they connected one, else, for Wepeka's
+// team, into Wepeka's: until 2026-12-30 no Drive of their own meant no copy
+// at all, and the cuts "ada di laptop …" for everybody else, forever.
+const teamDriveKey = (b) => keyFrom(`${b.id}|${b.ownerId}`, () => editorViewKey(b.id, b.ownerId));
+export function copyTargets(c, connected = DRIVE.connected) {
+  const b = brandOfC(c);
+  return [
+    ...(connected ? [{ by: isWepekaDesk() ? null : currentUid(), key: null }] : []),
+    ...(b && !isWepekaDesk() && isTimOn(b) ? [{ by: b.ownerId, key: teamDriveKey(b) }] : []),
+  ];
+}
 export async function copyCutsForPhone() {
   if (PHONE.running || !hasDesk() || !OUT.connected) return;
   PHONE.running = true;
   try {
     await coversToThumbs();
-    if (!(await checkDrive()).connected) return;
+    await checkDrive();
     for (;;) {
       let job = null;
       for (const b of listBrands()) {
         for (const c of listContent(b.id)) {
-          if (!editsHere(c)) continue;
-          const v = phoneCopyWanted(c).find((x) => holdsHere(c, x) && !PHONE.failed.has(x.id));
+          if (!editsHere(c) || !copyTargets(c).length) continue;
+          const v = phoneCopyWanted(c).find((x) => holdsHere(c, x) && !phoneFailed(x.id));
           if (v) { job = { contentId: c.id, versionId: v.id }; break; }
         }
         if (job) break;
@@ -1873,6 +1917,34 @@ export async function copyCutsForPhone() {
   } finally {
     PHONE.running = false;
   }
+}
+// One cut's files into a Drive ({ by, key }: copyTargets); what the cut then says about them.
+async function copyInto(c, v, { by, key }, say) {
+  const p = postingOf(c);
+  const folderId = await ensureFolders(driveFolderPath(getBrand(c.brandId), c), { key });
+  if ((v.kind || "video") === "video") {
+    const file = await outboxFile(p.local.key, v.local.file);
+    if (file.size > MAX_BYTES) throw new Error("too big");
+    const ext = extOf(v.local.file);
+    const up = await uploadToDrive(file, { name: driveFileName(v, ext), folderId, onProgress: say, key });
+    // Its still too, or its tile is a blank everywhere but on this laptop.
+    const { still } = await probe(file, { still: true }).catch(() => ({}));
+    const poster = still ? await uploadToDrive(still, { name: `${versionLabel(v)} · cover.jpg`, folderId, key }).then((x) => x.id || "").catch(() => "") : "";
+    return { drive: { id: up.id, link: up.webViewLink || "", folderId, ext, copy: true, ...(poster ? { poster } : {}), ...(by ? { by } : {}) } };
+  }
+  // A photo, or a carousel's slides in their order: "Revisi 2 · 01.jpg" …
+  const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
+  const files = await Promise.all(names.map((n) => outboxFile(p.local.key, n)));
+  const total = files.reduce((n, f) => n + f.size, 0) || 1;
+  const out = [];
+  let done = 0;
+  for (let i = 0; i < files.length; i++) {
+    const name = `${versionLabel(v)} · ${String(i + 1).padStart(2, "0")}.${extOf(files[i].name)}`;
+    const up = await uploadToDrive(files[i], { name, folderId, onProgress: (f) => say((done + f * files[i].size) / total), key });
+    out.push({ id: up.id, name });
+    done += files[i].size;
+  }
+  return { driveFiles: out, driveCopy: true, ...(by ? { driveBy: by } : {}) };
 }
 async function copyOneForPhone({ contentId, versionId }) {
   const c = getContent(contentId);
@@ -1886,34 +1958,16 @@ async function copyOneForPhone({ contentId, versionId }) {
     qsa(`[data-phone="${versionId}"]`).forEach((el) => { el.textContent = t("post.phone.copying", { pct: Math.round(f * 100) }); });
   };
   try {
-    const folderId = await ensureFolders(driveFolderPath(getBrand(c.brandId), c));
-    let patch;
-    if ((v.kind || "video") === "video") {
-      const file = await outboxFile(p.local.key, v.local.file);
-      if (file.size > MAX_BYTES) throw new Error("too big");
-      const ext = extOf(v.local.file);
-      const up = await uploadToDrive(file, { name: driveFileName(v, ext), folderId, onProgress: say });
-      patch = { drive: { id: up.id, link: up.webViewLink || "", folderId, ext, copy: true, ...(isWepekaDesk() ? {} : { by: currentUid() }) } };
-    } else {
-      // A photo, or a carousel's slides in their order: "Revisi 2 · 01.jpg" …
-      const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
-      const files = await Promise.all(names.map((n) => outboxFile(p.local.key, n)));
-      const total = files.reduce((n, f) => n + f.size, 0) || 1;
-      const out = [];
-      let done = 0;
-      for (let i = 0; i < files.length; i++) {
-        const name = `${versionLabel(v)} · ${String(i + 1).padStart(2, "0")}.${extOf(files[i].name)}`;
-        const up = await uploadToDrive(files[i], { name, folderId, onProgress: (f) => say((done + f * files[i].size) / total) });
-        out.push({ id: up.id, name });
-        done += files[i].size;
-      }
-      patch = { driveFiles: out, driveCopy: true, ...(isWepekaDesk() ? {} : { driveBy: currentUid() }) };
+    let patch = null, problem = null;
+    for (const to of copyTargets(c)) {
+      try { patch = await copyInto(c, v, to, say); break; } catch (e) { problem = e; }
     }
+    if (!patch) throw problem || new Error("no drive");
     // Read again: the piece may have changed while the copy went up.
     const fp = postingOf(getContent(contentId));
     updateContent(contentId, { posting: { ...fp, versions: fp.versions.map((x) => (x.id === versionId ? { ...x, ...patch } : x)) } });
   } catch (e) {
-    PHONE.failed.add(versionId); // tried once this session; the next session tries again
+    PHONE.failed.set(versionId, Date.now()); // tried again in a while (TRY_AGAIN)
     console.warn("[posting] phone copy failed", e);
   } finally {
     PHONE.pct.delete(versionId);
@@ -2220,14 +2274,14 @@ export function wireUploadKit(root, { repaint } = {}) {
 // The editor's side of "not connected yet": only the client can connect
 // the Drive the cuts go into.
 function clientGapHTML(gap) {
-  if (gap === "connect") return clientConnectHTML();
+  if (gap === "connect") return clientConnectHTML(getBrand(scopeBrandId()));
   return `<div class="pst-empty pst-connect">
       <span class="pst-empty-art is-drive">${icon("folder", { size: 26 })}</span>
       <b>${t("post.cl.waitTitle")}</b>
       <span>${tc("post.cl.waitBody")}</span>
     </div>`;
 }
-function clientConnectHTML() {
+function clientDriveBoxHTML() {
   const setup = DRIVE.reason === "setup";
   return `<div class="pst-empty pst-connect">
       <span class="pst-empty-art is-drive">${icon("folder", { size: 26 })}</span>
@@ -2236,6 +2290,12 @@ function clientConnectHTML() {
       ${setup ? `<span class="pst-hint">${icon("info", { size: 13 })}${t("post.drive.setup")}</span>` : ""}
       <button type="button" class="cl-cta pst-cta" id="pst-connect" ${setup ? "disabled" : ""}><span>${t("post.cl.driveCta")}</span><span class="cl-cta-dot pst-dot-drive">${icon("link", { size: 16 })}</span></button>
     </div>`;
+}
+// Or one folder link instead of connecting (js/client-folder.js): the same
+// box as on top of the client's list.
+function clientConnectHTML(b) {
+  const box = isClientMember(b) ? clientFolderHTML(b) : "";
+  return box ? `${box}<div class="cf-or"><span>${t("cf.cl.or")}</span><button type="button" class="btn btn-secondary" id="pst-connect">${icon("link", { size: 15 })}${t("post.cl.driveCta")}</button></div>` : clientDriveBoxHTML();
 }
 
 // Upload step, client side: when it goes up, the file to download (the
@@ -2391,13 +2451,14 @@ function phoneLineHTML(v) {
 
 // A Drive video is fetched into the tab first (js/drive.js driveVideoURL);
 // the player says so while it loads.
-function playerHTML(v, tag, c) {
+function playerHTML(cut, tag, c) {
+  const v = playCut(c, cut);
   if (c && !watchesCut(c, v)) {
     return `<div class="pst-player" data-pv="${escapeHtml(v.id)}"><span class="pst-loading">${icon("info", { size: 16 })}<span>${escapeHtml(elsewhereText(c, v))}</span></span></div>`;
   }
   if (readsFromMac(v, OUT.connected, c)) return localPlayerHTML(v, tag, c);
   if (v.driveFiles && v.kind !== "video") {
-    return `<div class="pst-player is-slides"><div class="pst-slides">${v.driveFiles.map((f) => `<img data-drive-img="${escapeHtml(f.id)}" alt="">`).join("")}</div>${slideNavHTML(v.driveFiles.length)}</div>`;
+    return `<div class="pst-player is-slides" data-cut="${escapeHtml(v.id)}"><div class="pst-slides">${v.driveFiles.map((f) => `<img data-drive-img="${escapeHtml(f.id)}" alt="">`).join("")}</div>${slideNavHTML(v.driveFiles.length)}</div>`;
   }
   const fromDrive = !v.url && v.drive?.id;
   return `<div class="pst-player" data-pv="${escapeHtml(v.id)}" ${v.url ? "data-ready" : ""} ${fromDrive ? `data-drive="${escapeHtml(v.drive.id)}"` : ""}>${tag ? `<span class="pst-tag">${tag} · ${escapeHtml(versionLabel(v))}</span>` : ""}<video ${v.url ? `src="${escapeHtml(v.url)}"` : ""} playsinline preload="metadata" ${tag === "A" ? "muted" : ""}></video>${fromDrive ? `<span class="pst-loading">${icon("folder", { size: 16 })}<span>${t("post.load")}</span><b>0%</b></span>` : ""}</div>`;
@@ -2725,7 +2786,7 @@ async function sendCut(contentId, versionId, repaint) {
         const blob = await (await fetch(await driveVideoURL(f.id, { key: deskDriveKey(c, v) }))).blob();
         files.push(new File([blob], f.name, { type: blob.type || "video/mp4" }));
       }
-      if (v.kind !== "set" && v.drive?.poster) poster = await driveImageURL(v.drive.poster).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null);
+      if (v.kind !== "set" && v.drive?.poster) poster = await driveImageURL(v.drive.poster, { key: deskDriveKey(c, v) }).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null);
     } else {
       const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
       files = await Promise.all(names.map((n) => outboxFile(p.local.key, n)));
@@ -2989,7 +3050,8 @@ function wire(root, contentId, ui, repaint) {
   const keyOfBox = (box) => {
     if (ui.client) return driveKey;
     const cc = getContent(contentId);
-    const cv = postingOf(cc).versions.find((x) => x.id === box.closest("[data-pv]")?.dataset.pv);
+    const at = box.closest("[data-pv], [data-cut]")?.dataset;
+    const cv = postingOf(cc).versions.find((x) => x.id === (at?.pv || at?.cut));
     return cv ? deskDriveKey(cc, cv) : driveKey;
   };
   qsa(".pst-player[data-drive]:not([data-ready])", root).forEach((box) => {
@@ -2999,7 +3061,7 @@ function wire(root, contentId, ui, repaint) {
       .catch(() => { if (loading) loading.innerHTML = `${icon("info", { size: 16 })}<span>${t("post.loadFailed")}</span>`; });
   });
   // The client's own Drive: slides of a carousel, and the cuts' stills.
-  qsa("img[data-drive-img]", root).forEach((img) => { driveVideoURL(img.dataset.driveImg, { key: driveKey }).then((url) => { img.src = url; }).catch(() => {}); });
+  qsa("img[data-drive-img]", root).forEach((img) => { driveVideoURL(img.dataset.driveImg, { key: keyOfBox(img) }).then((url) => { img.src = url; }).catch(() => {}); });
   qsa("[data-vposter]", root).forEach((el) => {
     driveVideoURL(el.dataset.vposter, { key: driveKey }).then((src) => { if (el.isConnected) { el.style.backgroundImage = `url("${src}")`; el.classList.add("has-img"); } }).catch(() => {});
   });
