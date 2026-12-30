@@ -62,7 +62,7 @@ import { campaignStages, activeStageIndex, readStage, campaignHeadline } from ".
 import { nextActions } from "./next-action.js";
 import { computeContentMetrics } from "./formulas.js";
 import { brandDnaCompleteness } from "./brand-progress.js";
-import { askBrandConsultant, chatBrainstorm, companionChat, recapCompanion, classifyChatIntent, summarizeConcept, generateWeekPlan, discussScript, buildSeriesOverview, seriesEpisodeTitles, hasAiKey, aiCanSeeImages, AiApiError } from "./ai.js";
+import { askBrandlabGuide, askBrandConsultant, chatBrainstorm, companionChat, recapCompanion, classifyChatIntent, summarizeConcept, generateWeekPlan, discussScript, buildSeriesOverview, seriesEpisodeTitles, hasAiKey, aiCanSeeImages, AiApiError } from "./ai.js";
 import { addDays, weekdayOf } from "./goal-roadmap.js";
 import { planWeek, normalizePlanItems, activeCampaignsFor, defaultWeeklyCount, currentPlanEntry, planMessageKind, seriesDays, seriesForDate, missingEpisodes } from "./week-plan.js";
 import { weekPlanBasis } from "./brand-learning.js";
@@ -74,7 +74,9 @@ import { mergeInsightsIntoPerformance, retentionSnapshotText } from "./retention
 import { getMode } from "./mode.js";
 import { pulseTextFor, computeSignals, topSignal, greetingKey } from "./brand-pulse.js";
 import { parseDirectives, renderLightMarkdown, serializeDirectives, isEmptyReply, renderMoves, movesAsText } from "./ai-directives.js";
-import { routeByRules, isWriteRequest, movesToBrainstorm, movesToConsultant, movesToCompanion, isContentTalk, isWorkQuestion } from "./chat-router.js";
+import { parseGuide } from "./guide-answer.js";
+import { tujuanLink } from "./guide-links.js";
+import { routeByRules, isWriteRequest, movesToBrainstorm, movesToConsultant, movesToCompanion, isContentTalk, isWorkQuestion, isAppQuestion } from "./chat-router.js";
 import { productionText } from "./production-status.js";
 import { canSeePosting, isClientView, postingState } from "./posting.js";
 import { videoCode, findByCode } from "./video-codes.js";
@@ -182,6 +184,15 @@ let mountedBrandId = null; // brand of the floating panel
 // "Taruh di papan" next to Pakai/Simpan. Never stored with the thread.
 const boardCtx = new Map(); // brandId -> { summary, place }
 export function setChatBoardContext(brandId, ctx) { if (ctx) boardCtx.set(brandId, ctx); else boardCtx.delete(brandId); }
+// Pitch Deck (js/views/deck.js) while it is on screen: { slide, title, role,
+// go(id) }. What is typed then is taken as a question about Brandlab itself:
+// the "guide" engine (api/_guide.js) answers it from the module, for free,
+// and hands anything about the owner's own brand on to the usual assistants.
+// Its answers sit in the Konsultan's log, marked `guide`.
+const GUIDE = "guide";
+const guideCtx = new Map(); // brandId -> { slide, title, role, go }
+export function setGuideContext(brandId, ctx) { if (ctx) guideCtx.set(brandId, ctx); else guideCtx.delete(brandId); }
+const guideHere = (brandId) => !!guideCtx.get(brandId) && !page && modeOf(brandId) === "auto";
 const placeOn = () => !!boardCtx.get(page ? page.brandId : mountedBrandId)?.place;
 let isOpen = false; // floating panel open
 let page = null; // { el, brandId, wantThread, off }
@@ -402,12 +413,12 @@ function threadEntries(th, engine) {
       role: "assistant", engine, text: m.text || "", at: m.at,
       nav: b.nav || [], drafts: b.drafts || [], asks: b.asks || [], ideas: b.ideas || [], tasks: b.tasks || [], revisions: b.revisions || [],
       moments: b.moments || [], saves: b.saves || [], scripts: b.scripts || [], replots: b.replots || [], widgets: b.widgets || [], searches: b.searches || [], moves: b.moves || [], reasoning: b.reasoning || [], thinkMs: b.thinkMs || null, recap: b.recap || null, handoff: b.handoff || null, metrics: b.metrics || null,
-      weekPlan: b.weekPlan || null, planTalk: !!b.planTalk, sessionId: m.sessionId || null,
+      weekPlan: b.weekPlan || null, planTalk: !!b.planTalk, sessionId: m.sessionId || null, guide: !!b.guide, links: b.links || [],
       question: lastQuestion, questionId: lastQuestionId, threadId: th.id, msgId: m.id, rated: !!m.rated,
       // A reply that stopped before the end: "Coba lagi" re-asks the same
       // stored question (and replaces this answer) — see askOnce.
       cut: !!b.cut, partial: b.partial || null,
-      ...(b.cut && lastQuestionId ? { retry: lastQuestion, retryEngine: engine, retryRef: { threadId: th.id, msgId: lastQuestionId, dropId: m.id } } : {}),
+      ...(b.cut && lastQuestionId ? { retry: lastQuestion, retryEngine: b.guide ? GUIDE : engine, retryRef: { threadId: th.id, msgId: lastQuestionId, dropId: m.id } } : {}),
     });
   });
   return out;
@@ -1068,13 +1079,19 @@ function messageHTML(h, index, { isLast, info, full, hint, auto, brand, isLatest
   const ideas = h.ideas || [];
   const tasks = h.tasks || [];
   const moments = h.moments || [];
-  const engineHTML = h.engine ? `<span class="cp-engine cp-engine-${h.engine}">${icon(MODE_ICON[h.engine], { size: 11 })}${t(`chat.engine.${h.engine}`)}</span>` : "";
+  const engineHTML = h.guide ? "" : h.engine ? `<span class="cp-engine cp-engine-${h.engine}">${icon(MODE_ICON[h.engine], { size: 11 })}${t(`chat.engine.${h.engine}`)}</span>` : "";
   // Only what matters under an answer: one place to go (a campaign by its
   // name), at most two follow-ups, and the rest tucked into the tools line.
   const nav = relevantNav(h.nav, h.text)[0];
   const navLabel = campaignOfNav(nav) ? t("cons.nav.campaignNamed", { name: campaignOfNav(nav).name }) : nav?.label;
   const navHTML = nav
     ? `<div class="consultant-nav-buttons"><button type="button" class="consultant-nav-btn" data-consultant-nav="${nav.open === "insights" ? "__insights" : nav.path}"${nav.piece ? ` data-piece="${esc(nav.piece)}"` : ""}>${esc(navLabel)}${icon("arrowRight", { size: 12 })}</button></div>`
+    : "";
+  // A guide answer's own links: the slide, and where to do it in the app.
+  const linksHTML = h.links?.length
+    ? `<div class="consultant-nav-buttons cp-guide-links">${h.links.map((l) => l.slide
+      ? `<button type="button" class="consultant-nav-btn" data-guide-slide="${esc(l.slide)}">${esc(l.label)}${icon("arrowRight", { size: 12 })}</button>`
+      : `<a class="consultant-nav-btn" href="${esc(l.href)}" ${l.external ? `target="_blank" rel="noopener"` : ""}>${esc(l.label)}${icon("arrowRight", { size: 12 })}</a>`).join("")}</div>`
     : "";
   const draftsHTML = h.drafts?.length
     ? `<div class="consultant-nav-buttons">${h.drafts
@@ -1176,7 +1193,7 @@ function messageHTML(h, index, { isLast, info, full, hint, auto, brand, isLatest
     : "";
   const cutHTML = h.cut ? `<p class="cp-cut">${icon("info", { size: 12 })}<span>${t("chat.cut.note")}</span></p>` : "";
   const retryHTML = h.retry && (!h.cut || isLast) ? `<div class="consultant-nav-buttons"><button type="button" class="consultant-nav-btn" data-chat-resend="${index}">${icon("refresh", { size: 12 })}${t("chat.retry")}</button></div>` : "";
-  return `<div class="consultant-msg consultant-msg-assistant" data-consultant-msg="${index}" data-engine="${h.engine || ""}">${engineHTML}${reasoningCard}${body}${searchHTML}${widgetsHTML}${partialHTML}${cutHTML}${scriptsHTML}${retryHTML}${revisionsHTML}${navHTML}${draftsHTML}${cardsHTML}${weekPlanHTML}${guideHTML}${replyActions}${asksHTML}${forkHTML}${nudgeHTML}${switchHTML}${toolsHTML}</div>`;
+  return `<div class="consultant-msg consultant-msg-assistant" data-consultant-msg="${index}" data-engine="${h.engine || ""}">${engineHTML}${reasoningCard}${body}${searchHTML}${widgetsHTML}${partialHTML}${cutHTML}${scriptsHTML}${retryHTML}${revisionsHTML}${navHTML}${linksHTML}${draftsHTML}${cardsHTML}${weekPlanHTML}${guideHTML}${replyActions}${asksHTML}${forkHTML}${nudgeHTML}${switchHTML}${toolsHTML}</div>`;
 }
 
 // Brainstorm openers read from what is happening in the brand right now.
@@ -1228,6 +1245,12 @@ function emptyStateHTML(brandId, info, full) {
   if (currentThread(brandId)?.mode === "script") {
     return `<div class="consultant-msg consultant-msg-assistant">${esc(t("cr.disc.intro"))}</div>
       <div class="consultant-starters">${SCRIPT_CHIPS.map((k) => starterChip(t(`cr.disc.chip.${k}`), "brainstorm")).join("")}</div>`;
+  }
+  if (guideHere(brandId)) {
+    const here = guideCtx.get(brandId);
+    const asks = here.slide ? ["dk.m.chat.s1", "dk.m.chat.s2"] : ["dk.m.ask.q1", "dk.m.ask.q2", "dk.m.ask.q3"];
+    return `<div class="consultant-msg consultant-msg-assistant">${here.title ? t("dk.m.chat.greetSlide", { title: esc(here.title) }) : t("dk.m.chat.greet")}</div>
+      <div class="consultant-starters cp-guide-asks">${asks.map((k) => starterChip(t(k), GUIDE)).join("")}</div>`;
   }
   if (mode === "auto" && info?.content) {
     const title = (info.content.title || "").trim();
@@ -1396,21 +1419,23 @@ function quotaNoticeHTML() {
 function chatCoreHTML(brandId, full) {
   const mode = modeOf(brandId);
   const history = historyFor(brandId, mode);
-  const quotaOut = aiLimitReached();
+  // Questions about Brandlab (Pitch Deck open) go on without credits.
+  const guiding = guideHere(brandId);
+  const quotaOut = !guiding && aiLimitReached();
   const info = chatScopeInfo(brandId);
   const last = history[history.length - 1];
   const forkShown = last?.role === "assistant" && last.engine === "brainstorm" && last.question && !(last.ideas || []).length && !(last.tasks || []).length && !(last.replots || []).length && !last.drafts?.length && !last.scripts?.length;
   // A disabled box says why it's disabled instead of still inviting typing.
   // A script talk asks for changes to that script, not "what content?".
   const scriptTalk = currentThread(brandId)?.mode === "script";
-  const placeholder = pending ? t("chat.placeholder.pending") : quotaOut ? t("chat.placeholder.quota") : answerHint ? t("bs.answer.ph") : scriptTalk ? t("cw.chat.scriptPh") : t(`chat.placeholder.${mode}`);
+  const placeholder = pending ? t("chat.placeholder.pending") : quotaOut ? t("chat.placeholder.quota") : answerHint ? t("bs.answer.ph") : scriptTalk ? t("cw.chat.scriptPh") : guiding ? t("dk.m.chat.ph") : t(`chat.placeholder.${mode}`);
   // Only the Wepeka admin can fix the shared AI key (Settings → AI is an
   // admin-only panel) — anyone else would land on a page without it.
   const setupLink = isAdmin(currentUid()) ? ` <a href="#/settings/ai">${t("chat.setupAi")} ${icon("arrowRight", { size: 11 })}</a>` : "";
   const noticeHTML = noKeyNotice ? `<div class="consultant-msg consultant-msg-assistant cp-notice">${t("bs.noKey")}${setupLink}</div>` : "";
   // "Langsung kasih ide" — Brainstorm only, and not twice when the fork
   // under the last question already offers it.
-  const ideasNow = (mode === "brainstorm" || mode === "auto") && !forkShown && currentThread(brandId)?.mode !== "script";
+  const ideasNow = !guiding && (mode === "brainstorm" || mode === "auto") && !forkShown && currentThread(brandId)?.mode !== "script";
   const hint = hints.get(brandId)?.mode === mode ? hints.get(brandId) : null;
   const autoRow = hasScope(activeScope(brandId)) ? scopeRowHTML(brandId, info, full) : full && expandedFrom ? `<div class="cp-scope cp-info">${rowTailHTML(brandId, full)}</div>` : "";
   // Konsultan's one-line "what this tab is" note now lives in the mode
@@ -2281,6 +2306,14 @@ function wire(host, brandId, input, history) {
     });
   }
 
+  // A slide of the module: turned to right behind the chat when the Pitch
+  // Deck is open (on a phone the chat covers it, so it steps aside).
+  on("[data-guide-slide]", (btn) => {
+    const id = btn.dataset.guideSlide, here = guideCtx.get(brandId);
+    if (!here?.go || page) { leaveTo(brandId, `#/brand/${brandId}/deck/${id}`); return; }
+    if (window.innerWidth <= 900) togglePanel(brandId, false);
+    here.go(id);
+  });
   on("[data-consultant-nav]", async (btn) => {
     const path = btn.dataset.consultantNav;
     if (path === "__insights") {
@@ -2643,7 +2676,7 @@ function pendingBubble(shown = "") {
 }
 
 // The AI is set up and has quota left — else say so in the chat and stop.
-function aiReady(brandId) {
+function aiReady(brandId, { free = false } = {}) {
   const ai = getSettings().ai || { provider: "anthropic" };
   if (!hasAiKey(ai)) {
     // Said in the chat, what was typed stays, Settings is one tap away.
@@ -2651,7 +2684,8 @@ function aiReady(brandId) {
     renderPanel(brandId);
     return null;
   }
-  if (aiLimitReached()) { renderPanel(brandId); return null; }
+  // A question about Brandlab itself costs no credit: also when they're gone.
+  if (!free && aiLimitReached()) { renderPanel(brandId); return null; }
   noKeyNotice = false;
   return ai;
 }
@@ -2997,6 +3031,26 @@ function putRevision(th, target, text) {
   else if (th.contentId) updateContent(th.contentId, { [target]: text });
 }
 
+// The buttons under a guide answer: the slide that shows it (its title read
+// from the module, only fetched now), the app page to do it on, when this
+// person has that page, and the Wepeka team when the answer sends them there.
+async function guideLinks(brandId, { slide, goto, wa }) {
+  const links = [];
+  if (slide) {
+    try {
+      const [{ modulSlide }, isi] = await Promise.all([import("./modul/kerangka.js"), (getLang() === "en" ? import("./modul/isi-en.js") : import("./modul/isi-id.js")).then((m) => m.default)]);
+      const s = modulSlide(slide);
+      const title = s.jenis === "cara" ? isi.cara.judul : s.jenis === "bab" ? isi.bab[s.bab].judul : isi.slides[s.page.id].judul;
+      links.push({ slide, label: t("dk.m.seeSlide", { title }) });
+    } catch { /* the answer stands without its link */ }
+  }
+  for (const key of [goto, wa && "wa"]) {
+    const to = key && tujuanLink(key, { brandId, brand: getBrand(brandId), uid: currentUid() });
+    if (to) links.push({ href: to.href, label: to.external ? to.label : t("dk.m.open", { page: to.label }), ...(to.external ? { external: true } : {}) });
+  }
+  return links;
+}
+
 // `planRevision`: a per-row "Ganti ide ini" — always about the open plan.
 // `retryRef`: "Coba lagi" — the stored question to answer again (askOnce).
 async function sendMessage(brandId, text, { view = null, engine = null, bsMode = "chat", weekCount = null, campaignId = null, planRevision = false, retryRef = null, web = null } = {}) {
@@ -3008,9 +3062,13 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
   if (images.length) { engine = "consultant"; if (!text) text = t("chat.image.defaultQuestion"); }
   if (!text || pending) return;
   if (view) setMode(brandId, view);
-  if (engine && modeOf(brandId) !== "auto" && modeOf(brandId) !== engine) setMode(brandId, engine);
+  if (engine && engine !== GUIDE && modeOf(brandId) !== "auto" && modeOf(brandId) !== engine) setMode(brandId, engine);
   const cur = modeOf(brandId);
-  const ai = aiReady(brandId);
+  // About Brandlab itself: asked from the Pitch Deck, unless it is plainly a
+  // request to write something; elsewhere only a plain "gimana cara…" about a
+  // part of the app.
+  const toGuide = !images.length && (engine === GUIDE || (!engine && bsMode === "chat" && cur === "auto" && (guideHere(brandId) ? !isWriteRequest(text) : isAppQuestion(text) && !hasScope(activeScope(brandId)))));
+  const ai = aiReady(brandId, { free: toGuide });
   if (!ai) return;
   const scriptTh = currentThread(brandId);
   if (scriptTh?.mode === "script" && !images.length) return sendScriptMessage(brandId, scriptTh, text, ai, retryRef, web);
@@ -3093,7 +3151,7 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
   // model still says whether anything changed (generateWeekPlan's
   // `changed`). Excluded: a photo (forces "consultant") or an explicit
   // non-brainstorm engine.
-  const openPlan = (!engine || engine === "brainstorm") && !images.length && (cur === "auto" || cur === "brainstorm")
+  const openPlan = !toGuide && (!engine || engine === "brainstorm") && !images.length && (cur === "auto" || cur === "brainstorm")
     ? currentPlanEntry(cur === "auto" ? autoEntries(brandId) : threadEntries(currentThread(brandId), "brainstorm"))
     : null;
   const planKind = openPlan && !planRevision ? planMessageKind(text) : null;
@@ -3116,7 +3174,7 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
       seedEngine.delete(brandId);
       // A conversation about one piece of content is about its idea and
       // script: Brainstorm answers, with no routing call.
-      picked = MODES.includes(engine) ? engine : planEntry || bsMode === "week" ? "brainstorm" : seeded || (activeScope(brandId).contentId ? "brainstorm" : await decideEngine(ai, text, historyFor(brandId, "auto")));
+      picked = toGuide ? GUIDE : MODES.includes(engine) ? engine : planEntry || bsMode === "week" ? "brainstorm" : seeded || (activeScope(brandId).contentId ? "brainstorm" : await decideEngine(ai, text, historyFor(brandId, "auto")));
       if (openPlan && !planEntry && planKind === null && picked === "brainstorm") planEntry = openPlan;
     } else if (direct) {
       picked = direct;
@@ -3124,6 +3182,7 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
     }
     const brand = getBrand(brandId);
     const pulseText = pulseNow(brandId);
+    if (toGuide) picked = GUIDE;
 
     // Konsultan and Teman answer a message that isn't theirs with ONLY a
     // handoff line (js/ai.js HANDOFF_RULE_*); it goes straight on to that
@@ -3260,6 +3319,26 @@ async function sendMessage(brandId, text, { view = null, engine = null, bsMode =
           // Only the clean text, never the raw [[…]] lines (cutBlocks covers a
           // reply with nothing readable in it).
           appendBrainstormMessage(th.id, { role: "assistant", text: cleanText, blocks: { ideas: allIdeas, drafts, asks, tasks: filed, handoff, saves, ...(replotCards.length ? { replots: replotCards } : {}), ...(scripts.length ? { scripts } : {}), ...(parsed.searches.length ? { searches: parsed.searches } : {}), ...reasoningBlocks(parsed, thinkMsNow()), ...cutBlocks(parsed, streamCut) }, sessionId });
+        }
+      } else if (picked === GUIDE) {
+        const thread = ensureConsultThread(brandId);
+        const asked = askOnce(thread.id, { role: "user", text, sessionId }, retryRef);
+        askedRef = asked ? { threadId: thread.id, msgId: asked.id } : null;
+        tails.delete(tk);
+        const here = guideCtx.get(brandId);
+        const prior = historyForModel(brandId, cur, getConsultThread(brandId)?.messages || [], asked?.id);
+        const reply = await askBrandlabGuide(ai, { question: text, slide: here?.slide || "", role: here?.role || "", history: prior, onText: streamInto });
+        const answer = parseGuide(reply);
+        if (!hop && answer.handoff) {
+          removeBrainstormMessage(thread.id, asked?.id);
+          askedRef = null;
+          streamed = false; streamRaw = ""; streamShown = "";
+          // Their own brand's numbers or a script: that assistant answers,
+          // with the plan's credits like any other message.
+          reroute = answer.handoff;
+        } else {
+          const links = await guideLinks(brandId, answer);
+          appendBrainstormMessage(thread.id, { role: "assistant", text: answer.text, blocks: { guide: true, ...(links.length ? { links } : {}), ...(streamCut || !answer.text ? { cut: true } : {}) }, sessionId });
         }
       } else if (picked === "companion") {
         const thread = ensureCompanionThread(brandId);
@@ -3481,13 +3560,14 @@ export function openConsultantPanel({ seed = "", mode = null, engine = null, rec
   const brandId = page ? page.brandId : mountedBrandId;
   if (!brandId) return;
   if (recap) setMode(brandId, "companion");
+  else if (engine === GUIDE) setMode(brandId, "auto");
   else if (mode) setMode(brandId, mode);
   // A double click (or the tour retriggering the same action) must not wipe
   // out a conversation that is already mid-reply.
   if (fresh && !pending) startConversation(brandId, { auto: modeOf(brandId) === "auto" });
   if (send && seed) {
     togglePanel(brandId, true);
-    sendMessage(brandId, seed, { engine: MODES.includes(engine) ? engine : null, bsMode, weekCount, campaignId, web });
+    sendMessage(brandId, seed, { engine: MODES.includes(engine) || engine === GUIDE ? engine : null, bsMode, weekCount, campaignId, web });
     return;
   }
   if (engine && MODES.includes(engine)) {

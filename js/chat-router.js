@@ -60,6 +60,17 @@ export function isWriteRequest(text) {
   return STRONG_WRITE.test(s) && CREATIVE_NOUN.test(s) && !HOW_TO.test(s);
 }
 
+// How Brandlab itself works ("gimana cara undang tim?", "tombol Setujui di
+// mana?"): answered from the module for free (js/consultant-panel.js "guide",
+// api/_guide.js) instead of by the Konsultan with a credit. Both must be
+// there: a how/where, and a part of the app by its own name — "gimana cara
+// naikin followers" is about their brand.
+const APP_PART = /\b(brandlab|brand ?dna|brand ?book|my ?goals|my ?brand|creator|tulisan cepat|quick copy|siap upload|ready to post|teleprompter|jadwal kerja|bank konten|content bank|board|papan|tab sampah|kredit ai|ai credits?|pengingat|pitch deck|tur website|tombol|menu|pengaturan|settings|(?:undang|invite|tambah|add)(?: (?:anggota|member|orang))?(?: ke)? (?:tim|team)|undang (?:anggota|klien)|invite (?:a )?(?:member|client)|akses (?:tim|anggota)|google drive|daftar konten|content list|tugas tim|team tasks)\b/i;
+export function isAppQuestion(text) {
+  const s = String(text || "");
+  return HOW_TO.test(s) && APP_PART.test(s) && !isWriteRequest(s);
+}
+
 // Mid-conversation the owner keeps talking to whoever answered
 // (js/consultant-panel.js decideEngine); only asking for something written
 // moves an ongoing Konsultan/Teman talk over to Brainstorm: "bikinin script

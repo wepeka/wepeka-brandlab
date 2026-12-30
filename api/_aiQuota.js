@@ -223,7 +223,10 @@ export async function consumeQuota(db, uid, period, now = new Date(), { limit = 
 // aiInflight/{uid} = { leases: { <leaseId>: { at, kind, date, month } } } —
 // server-only (no rule in firestore.rules matches it, so the browser can
 // neither read nor write it). kind: "plan" | "daily" (AI Sepuasnya) |
-// "credits" (top-up) | "free" (one of today's free background calls).
+// "credits" (top-up) | "free" (one of today's free background calls) |
+// "guide" (a question about how Brandlab works, api/_guide.js: free, with its
+// own count per day — aiUsage/{uid}.guideDate/guideCount — and never charged
+// to anything else once that is used up).
 
 // At most this many AI calls in flight per account at once. NOT a usage
 // cap — AI Sepuasnya stays unlimited — only a guard against one account
@@ -247,13 +250,15 @@ function liveLeases(leases, nowMs, ttlMs) {
 // `limit` from quotaFor), then AI Sepuasnya, then top-up credits.
 // Returns { ok: true, leaseId, kind, used, dailyUsed, credits } — `used` is
 // the plan's count for `period` after this call — or { ok: false, error:
-// "busy" | "quota", ... } with nothing written at all.
+// "busy" | "quota" | "guide-limit", ... } with nothing written at all.
+// `guide`: a question about how Brandlab works — one of today's `guideLimit`
+// instead of a credit, also when the plan's allowance is already used up.
 // `inflightUid` (Kerja Tim): whose in-flight slots this call takes — the
 // person calling — when the credit comes from someone else's pool (`uid`,
 // the brand owner). The usage doc also keeps the payer's limit and period
 // (quotaLimit/quotaPeriod), which is how a team member's meter reads the
 // owner's allowance without reading the owner's account.
-export async function reserveCall(db, uid, { period, limit = Infinity, leaseId, free = false, freeLimit = Infinity, maxInflight = MAX_INFLIGHT, leaseTtlMs = LEASE_TTL_MS, now = new Date(), inflightUid = uid } = {}) {
+export async function reserveCall(db, uid, { period, limit = Infinity, leaseId, free = false, freeLimit = Infinity, maxInflight = MAX_INFLIGHT, leaseTtlMs = LEASE_TTL_MS, now = new Date(), inflightUid = uid, guide = false, guideLimit = Infinity } = {}) {
   const usageRef = db.doc(`aiUsage/${uid}`);
   const leaseRef = db.doc(`aiInflight/${inflightUid}`);
   const accountRef = db.doc(`accounts/${uid}`);
@@ -270,6 +275,14 @@ export async function reserveCall(db, uid, { period, limit = Infinity, leaseId, 
     const planUsed = usedInPeriod(u, period, now);
     let dailyUsed = usedExtraToday(u, now);
     const freeUsed = u.freeDate === today ? Number(u.freeCount) || 0 : 0;
+    if (guide) {
+      const guideUsed = u.guideDate === today ? Number(u.guideCount) || 0 : 0;
+      if (guideUsed >= guideLimit) return { ok: false, error: "guide-limit", guideUsed };
+      tx.set(usageRef, { guideDate: today, guideCount: guideUsed + 1 }, { merge: true });
+      leases[leaseId] = { at: now.getTime(), kind: "guide", date: today, month };
+      tx.set(leaseRef, { leases });
+      return { ok: true, leaseId, kind: "guide", used: planUsed, dailyUsed, credits: null, guideUsed: guideUsed + 1 };
+    }
     let extras = { dailyLimit: 0, credits: 0 };
     let kind = free && freeUsed < freeLimit ? "free" : null;
     if (!kind && !(planUsed < limit)) {
@@ -329,7 +342,7 @@ export async function releaseCall(db, uid, leaseId, { outcome = "ok", period = "
     const lease = all[leaseId];
     if (!lease) return { released: false, refunded: false, kind: null, used: null };
 
-    let refund = outcome === "fail" || (outcome === "handoff" && lease.kind !== "free");
+    let refund = outcome === "fail" || (outcome === "handoff" && lease.kind !== "free" && lease.kind !== "guide");
     // A call that keeps its charge only frees its slot — no need to read
     // (and contend on) the usage doc.
     const usageSnap = refund ? await tx.get(usageRef) : null;
@@ -351,6 +364,8 @@ export async function releaseCall(db, uid, leaseId, { outcome = "ok", period = "
       if (u.extraDate === lease.date) next.extraCount = Math.max(0, (Number(u.extraCount) || 0) - 1);
     } else if (lease.kind === "free") {
       if (u.freeDate === lease.date) next.freeCount = Math.max(0, (Number(u.freeCount) || 0) - 1);
+    } else if (lease.kind === "guide") {
+      if (u.guideDate === lease.date) next.guideCount = Math.max(0, (Number(u.guideCount) || 0) - 1);
     } else if (lease.kind === "credits") {
       const a = accountSnap?.exists ? accountSnap.data() || {} : {};
       tx.set(accountRef, { aiCredits: Math.max(0, Math.floor(Number(a.aiCredits) || 0)) + 1 }, { merge: true });

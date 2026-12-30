@@ -64,6 +64,10 @@ function proxyError(code, extra = {}) {
     // top-up notice.
     case "busy":
       return new AiApiError(t("ai.error.busy"));
+    // Today's questions about how Brandlab works are used up (api/_guide.js).
+    // Not the plan's credits, so no top-up notice.
+    case "guide-limit":
+      return new AiApiError(t("ai.error.guideLimit", { n: extra.limit || 40 }));
     case "readonly":
       return new AiApiError(t("ai.error.readonly"));
     // Kerja Tim (api/ai.js resolvePayer): the brand owner pays in a shared
@@ -115,7 +119,7 @@ function teamBrandField() {
   const brand = open ? getBrand(open) : null;
   return brand && !isOwnBrand(brand) ? { teamBrandId: open } : {};
 }
-async function callProxy(system, userPrompt, maxTokens, { temperature, json = false, images = [], stream = false, countUsage = true, feature = "", history = [] } = {}, onText = null) {
+async function callProxy(system, userPrompt, maxTokens, { temperature, json = false, images = [], stream = false, countUsage = true, feature = "", history = [], guide = null } = {}, onText = null) {
   let token;
   try {
     token = await auth.currentUser?.getIdToken();
@@ -136,7 +140,7 @@ async function callProxy(system, userPrompt, maxTokens, { temperature, json = fa
     res = await fetch("/api/ai", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ system, user: userPrompt, maxTokens, temperature, json, stream, images, countUsage, feature, ...(history.length ? { history } : {}), ...teamBrandField() }),
+      body: JSON.stringify({ system, user: userPrompt, maxTokens, temperature, json, stream, images, countUsage, feature, ...(history.length ? { history } : {}), ...(guide ? { guide } : {}), ...teamBrandField() }),
       signal: ctrl.signal,
     });
   } catch {
@@ -2101,6 +2105,18 @@ const HANDOFF_RULE_CONSULTANT =
   "You answer from the data and give advice. When the latest message is mainly a request to WRITE or invent something — content ideas, topics, hooks, a script, a caption, a post — reply with ONLY the line [[handoff:brainstorm]] and nothing else: the app passes it straight to the writing partner, who has the same brand data. When the owner is only venting or sharing how they feel, with no question in it, reply with ONLY [[handoff:companion]]. Everything else is yours to answer — never point them elsewhere for something you can answer.";
 const HANDOFF_RULE_COMPANION =
   "When the latest message is mainly a request to write or invent something — content ideas, hooks, a script, a caption — reply with ONLY the line [[handoff:brainstorm]]. When it is mainly a question about their numbers, schedule, campaigns, strategy or how to use the app, reply with ONLY [[handoff:consultant]]. The app passes the message on at once, so add nothing else. A passing 'menurutmu bisa jadi konten?' after telling you what happened is still yours: react, give your honest take in a sentence, and you may add ONE [[idea:Short title|why, one sentence]] line.";
+
+// "Tanya AI" about Brandlab itself (owner, 2026-12-30: "kalau kamu bingung
+// bisa tanya-tanya AI … jawabin semua pertanyaan mengenai Brandlab"): only the
+// question, the open slide and the last turns go out. What the AI knows — the
+// module, word for word what the Pitch Deck shows — and its rules are put
+// together on the server (api/_guide.js). No credit is used, so the plan's
+// allowance isn't checked first; the server keeps a count per day.
+export async function askBrandlabGuide(ai, { question, slide = "", role = "", history = [], onText = null }) {
+  const text = await callProxy("", question, 700, { stream: !!onText, feature: "guide", history: chatTurns(history, 6), guide: { slide, role, lang: getLang() } }, onText);
+  noteAiAnswer({ feature: "guide", output: text, prompt: question });
+  return text;
+}
 
 export async function classifyChatIntent(ai, { message, lastEngine = "" }) {
   const last = { consultant: "data", brainstorm: "ideas", companion: "friend" }[lastEngine] || "";
