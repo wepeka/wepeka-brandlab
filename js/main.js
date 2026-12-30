@@ -243,8 +243,9 @@ function parseRoute(hash) {
   if ((m = h.match(PAPAN_KEY_ROUTE))) return { view: "papan", brandId: m[1], boardId: m[2], boardKey: m[3] };
   if ((m = h.match(/^\/brand\/([^/]+)\/papan\/([^/]+)\/?$/))) return { view: "papan", brandId: m[1], boardId: m[2] };
   if ((m = h.match(/^\/brand\/([^/]+)\/papan\/?$/))) return { view: "papan", brandId: m[1] };
-  // Pitch Deck: Brandlab step by step for a new account; /deck/3 = slide 3.
-  if ((m = h.match(/^\/brand\/([^/]+)\/deck\/(\d{1,2})\/?$/))) return { view: "deck", brandId: m[1], slide: Number(m[2]) };
+  // Pitch Deck: Brandlab step by step for a new account; /deck/3 = slide 3,
+  // /deck/undang-anggota = that page of the module (js/modul/kerangka.js).
+  if ((m = h.match(/^\/brand\/([^/]+)\/deck\/([a-z0-9-]{1,60})\/?$/))) return { view: "deck", brandId: m[1], slide: m[2] };
   if ((m = h.match(/^\/brand\/([^/]+)\/deck\/?$/))) return { view: "deck", brandId: m[1] };
   // The chat's own page. Its old address (under Brainstorm) still works.
   if ((m = h.match(/^\/brand\/([^/]+)\/(?:chat|brainstorm)\/([^/]+)\/?$/))) return { view: "chat", brandId: m[1], threadId: m[2] };
@@ -1016,7 +1017,7 @@ async function renderRoute() {
         cleanup = view.render(viewRoot, { brandId: route.brandId, boardId: route.boardId || null });
         break;
       case "deck":
-        cleanup = view.render(viewRoot, { brandId: route.brandId, slide: route.slide || 1 });
+        cleanup = view.render(viewRoot, { brandId: route.brandId, slide: route.slide || null });
         break;
       case "content-os":
         cleanup = view.render(viewRoot, { brandId: route.brandId, sub: route.sub, contentId: route.contentId, calView: route.calView || "" });

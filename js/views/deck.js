@@ -17,6 +17,14 @@
 // slides glide in from the side you're going, their pieces rise one after
 // another (--i), the background colour fades to the next slide's, and the
 // pictures tilt toward the mouse.
+//
+// After the closing comes the whole Brandlab module, 13 chapters (owner,
+// 2026-12-30: "modul yang 94 halaman, jadikan di pitch deck-nya"): its slides
+// are drawn by js/views/deck-modul.js from js/modul/, the same source the AI
+// answers from. Same day: "kalau kamu bingung bisa tanya-tanya AI" — the ask
+// box on the opening and "Tanya AI" on every slide open Tanya Brandlab
+// (js/consultant-panel.js), which knows which slide is open. Only the slide
+// on screen is in the page. The place is remembered per person and brand.
 import { getBrand, listContent, listCampaigns } from "../store.js";
 import { icon } from "../icons.js";
 import { escapeHtml as esc, initials, qs, qsa } from "../dom.js";
@@ -24,9 +32,13 @@ import { brandDnaDone, visualBasicsDone, identityDone } from "../brand-progress.
 import { appByKey, APPS } from "../apps.js";
 import { appIconSVG } from "../app-icons.js";
 import { getTracker } from "../sales-tracker.js";
-import { lifetimeTools } from "../account.js";
-import { openConsultantPanel } from "../consultant-panel.js";
-import { readFlag, writeFlag, clearFlag } from "../seen-flags.js";
+import { lifetimeTools, currentUid } from "../account.js";
+import { openConsultantPanel, setGuideContext } from "../consultant-panel.js";
+import { readFlag, writeFlag, clearFlag, flagKey } from "../seen-flags.js";
+import { can, roleOfMember } from "../permissions.js";
+import { MODUL, MODUL_SLIDES, PERAN, untukPeran, slideIdOf } from "../modul/kerangka.js";
+import { loadIsi, modulHTML, judulModul, babLabel, teksSlide, zoomHTML, rolePickHTML, BAB_WARNA } from "./deck-modul.js";
+import { tujuanLink } from "../guide-links.js";
 import { t } from "../i18n.js";
 
 const DECK = appByKey("deck");
@@ -78,13 +90,37 @@ export const SLIDES = [
   { key: "closing", ch: "close", colors: CH.open },
 ];
 
+// Everything in the deck: the story first (so a story slide keeps its old
+// number and its old link, /deck/3), then the module (/deck/<id>).
+export const DECK_SLIDES = [...SLIDES.map((s) => ({ ...s, id: `kenalan-${s.key}`, cerita: true })), ...MODUL_SLIDES];
+const indexOfId = (id) => DECK_SLIDES.findIndex((s) => s.id === id);
+// The slide an address means: a number, a module id, or nothing (0).
+export function slideIndexOf(slide) {
+  if (/^\d+$/.test(String(slide ?? ""))) return Math.min(Math.max(1, Number(slide)), DECK_SLIDES.length) - 1;
+  const id = slideIdOf(slide);
+  return id ? indexOfId(id) : 0;
+}
+export const deckHash = (brandId, i) => `#/brand/${brandId}/deck${!i ? "" : `/${DECK_SLIDES[i].cerita ? i + 1 : DECK_SLIDES[i].id}`}`;
+
 const idx = (key) => SLIDES.findIndex((s) => s.key === key);
-const colorsOf = (s) => s.colors || (s.app === "chat" ? CHAT_COLORS : appByKey(s.app) || DECK);
+const colorsOf = (s) => (!s.cerita && s.bab ? { color: BAB_WARNA[s.bab][0], color2: BAB_WARNA[s.bab][1] } : null) || s.colors || (s.app === "chat" ? CHAT_COLORS : appByKey(s.app) || DECK);
 const appColors = (key) => { const x = appByKey(key) || DECK; return `--app:${x.color};--app2:${x.color2}`; };
 // Lifetime accounts (and the team, presenting) get the Founders wording;
 // the keys that differ carry a ".lt" twin in js/i18n/deck.js.
 const lk = (ctx, key) => (ctx.lifetime ? `${key}.lt` : key);
 const NOTES_FLAG = "deck:notes:";
+// Kept on this device, per person: the last slide and the ticks per brand,
+// and the role the module is filtered to.
+const PLACE_KEY = "deck:place:", TICKS_KEY = "deck:ticks:", ROLE_KEY = "deck:role:";
+const recall = (prefix, key) => { try { return localStorage.getItem(flagKey(prefix, key)) || ""; } catch { return ""; } };
+const keepValue = (prefix, key, value) => { try { value ? localStorage.setItem(flagKey(prefix, key), value) : localStorage.removeItem(flagKey(prefix, key)); } catch { /* storage blocked */ } };
+// This person's role in the brand, as one of the module's roles (the AI says
+// who can do a thing when they can't).
+function roleHere(brand) {
+  if (!brand.ownerId || brand.ownerId === currentUid()) return "pemilik";
+  const r = roleOfMember(brand.members?.[currentUid()]);
+  return r === "klienEdit" ? "klien" : PERAN.includes(r) ? r : "";
+}
 
 // What the brand has already done, for the ticks on the map and the slides.
 function progressOf(brandId, brand) {
@@ -158,7 +194,7 @@ function visualHTML(s, ctx) {
     case "create":
       return `<div class="dk-device dk-create">
         <div class="dk-stages">${[1, 2, 3, 4, 5, 6].map((n) => `<span style="--k:${n}">${esc(t(`dk.create.s${n}`))}</span>`).join("")}</div>
-        <div class="dk-script"><span class="dk-tag">${esc(t("dk.create.hook"))}</span><i></i><i></i><i></i><span class="dk-tele">${icon("teleprompter", { size: 16 })}</span></div>
+        <div class="dk-script"><span class="dk-tag">${esc(t("dk.create.hook"))}</span><i></i><i></i><i></i><span class="dk-tele">${icon("film", { size: 16 })}</span></div>
       </div>`;
     case "report":
       return `<div class="dk-device dk-report">
@@ -197,6 +233,24 @@ function visualHTML(s, ctx) {
 const cursorSVG = () => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2 L17 9 L10 11 L7 18 Z"/></svg>`;
 const tileApps = () => APPS.filter((x) => x.key !== "deck");
 
+// "Bingung? Tanya AI": the first thing the deck offers. A question goes to
+// Tanya Brandlab, answered from the module. Without chat (a Viewer or a
+// Klien: it's the owner's AI) the Wepeka team is one tap away instead.
+const EXAMPLES = [1, 2, 3];
+function askHTML(ctx) {
+  if (!ctx.canAsk) {
+    const wa = tujuanLink("wa", ctx);
+    return `<div class="dk-ask" ${a(4)}><p class="dk-ask-t">${esc(t("dk.m.ask.noneTitle"))}</p><p class="dk-ask-fine">${esc(t("dk.m.ask.none"))} <a href="${esc(wa.href)}" target="_blank" rel="noopener">${esc(wa.label)}</a></p></div>`;
+  }
+  return `<form class="dk-ask" data-ask ${a(4)}>
+    <label class="dk-ask-t" for="dk-ask-in">${esc(t("dk.m.ask.title"))}</label>
+    <div class="dk-ask-row"><input id="dk-ask-in" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="${esc(t("dk.m.ask.ph"))}" />
+      <button type="submit" aria-label="${esc(t("dk.m.ask.send"))}">${icon("send", { size: 18 })}</button></div>
+    <ul>${EXAMPLES.map((n) => `<li><button type="button" data-ask-q>${esc(t(`dk.m.ask.q${n}`))}</button></li>`).join("")}</ul>
+    <p class="dk-ask-fine">${esc(t("dk.m.ask.fine"))}</p>
+  </form>`;
+}
+
 // ---- Opening. ----
 function coverHTML(ctx) {
   const tiles = tileApps().map((x, i) => {
@@ -204,28 +258,29 @@ function coverHTML(ctx) {
     return `<button type="button" class="dk-tile" data-goto="${target}" style="--app:${x.color};--app2:${x.color2};--k:${i}" aria-label="${esc(t(x.labelKey))}">
       <span class="dk-tile-art">${appIconSVG(x.key)}</span><b>${esc(t(x.labelKey))}</b></button>`;
   }).join("");
-  return `<div class="dk-cols">
+  return `<div class="dk-cols is-cover">
     <div class="dk-copy">
       ${eyebrow(lk(ctx, "dk.cover.eyebrow"))}
       <h1 class="dk-h" ${a(1)}>Wepeka Brandlab</h1>
       <p class="dk-tagline" ${a(2)}>${esc(t("dk.cover.tagline"))}</p>
       <p class="dk-lead" ${a(3)}>${esc(t("dk.cover.lead"))}</p>
       <div class="dk-actions" ${a(4)}>
-        ${arrowBtn(t("dk.cover.start"), `data-goto="1"`)}
-        <button type="button" class="dk-btn is-ghost" data-goto="${idx("map")}">${esc(t("dk.cover.map"))}</button>
+        ${ctx.place ? arrowBtn(t("dk.m.resume", { title: ctx.placeTitle }).replace(/: $/, ""), `data-goto="${ctx.place}"`) : arrowBtn(t("dk.cover.start"), "data-next-slide")}
+        <button type="button" class="dk-btn is-ghost" data-list>${esc(t("dk.m.list"))}</button>
       </div>
-      <p class="dk-keys" ${a(5)}>${esc(t("dk.keys"))}</p>
+      <p class="dk-keys is-desk" ${a(5)}>${esc(t("dk.keys"))}</p>
     </div>
-    <div class="dk-fan" style="--n:${tileApps().length}" ${a(2)}>${tiles}</div>
+    <div class="dk-pocket"><div class="dk-fan" style="--n:${tileApps().length}" ${a(2)}>${tiles}</div>${askHTML(ctx)}</div>
   </div>`;
 }
 
 function welcomeHTML(ctx) {
-  // The agenda: one chip per chapter after this one, each a jump.
-  const chips = CHAPTERS.slice(1).map((ch, k) => {
-    const first = SLIDES.findIndex((s) => s.ch === ch);
-    return `<button type="button" class="dk-agenda-chip" data-goto="${first}" style="--k:${k}"><span>${String(k + 1).padStart(2, "0")}</span>${esc(t(`dk.ch.${ch}`))}</button>`;
-  }).join("");
+  // The agenda: one row per chapter after this one, each a jump, and the
+  // module at the end.
+  const row = (to, label, k) => `<button type="button" class="dk-agenda-row" data-goto="${to}" style="--k:${k}"><span>${k + 1}</span>${esc(label)}</button>`;
+  const later = CHAPTERS.slice(1);
+  const chips = later.map((ch, k) => row(SLIDES.findIndex((s) => s.ch === ch), t(`dk.ch.${ch}`), k)).join("")
+    + row(SLIDES.length, t("dk.m.agenda", { n: MODUL.length }), later.length);
   return `<div class="dk-center">
     ${eyebrow(lk(ctx, "dk.welcome.eyebrow"))}
     <h2 class="dk-h" ${a(1)}>${esc(t("dk.welcome.title"))}</h2>
@@ -254,7 +309,8 @@ function problemHTML() {
 
 function scatterHTML() {
   // Where each piece of the work ends up living, thrown about the picture.
-  const bits = [["compass", 8, 10, -8], ["bulb", 56, 4, 6], ["edit", 30, 34, -3], ["calendar", 66, 38, 9], ["money", 6, 62, 5], ["folder", 50, 70, -7], ["chart", 74, 72, 4]];
+  // None on top of another, at 343px wide too.
+  const bits = [["compass", 5, 7, -8], ["bulb", 56, 3, 6], ["edit", 28, 31, -3], ["calendar", 66, 33, 7], ["money", 3, 57, 5], ["folder", 46, 59, -5], ["chart", 58, 82, 4]];
   const chips = bits.map(([ic, x, y, r], k) =>
     `<span class="dk-bit" style="left:${x}%;top:${y}%;--r:${r}deg;--k:${k}">${icon(ic, { size: 16 })}<b>${esc(t(`dk.scatter.b${k + 1}`))}</b><small>${esc(t(`dk.scatter.b${k + 1}.w`))}</small></span>`).join("");
   return `<div class="dk-cols">
@@ -265,7 +321,7 @@ function scatterHTML() {
       ${quote("dk.scatter.quote", 3)}
     </div>
     <div class="dk-visual dk-scatter" ${a(2)}>${chips}
-      <span class="dk-q-mark" style="left:40%;top:14%">?</span><span class="dk-q-mark" style="left:22%;top:84%">?</span><span class="dk-q-mark" style="left:86%;top:22%">?</span>
+      <span class="dk-q-mark" style="left:40%;top:14%">?</span><span class="dk-q-mark" style="left:22%;top:84%">?</span><span class="dk-q-mark" style="left:88%;top:18%">?</span>
     </div>
   </div>`;
 }
@@ -541,8 +597,8 @@ function closingHTML(ctx) {
     <p class="dk-lead" ${a(2)}>${esc(t("dk.closing.lead"))}</p>
     <p class="dk-punch" ${a(3)}>${esc(t("dk.closing.punch"))}</p>
     <div class="dk-actions is-center" ${a(4)}>
-      <a class="dk-btn" href="#/brand/${ctx.brandId}">${esc(t("dk.loop.allDone"))}<span class="dk-btn-dot">${icon("arrowRight", { size: 16 })}</span></a>
-      <button type="button" class="dk-btn is-ghost" data-goto="0">${icon("refresh", { size: 15 })}${esc(t("dk.loop.again"))}</button>
+      ${arrowBtn(t("dk.m.toModule"), `data-goto="${SLIDES.length}"`)}
+      <a class="dk-btn is-ghost" href="#/brand/${ctx.brandId}">${esc(t("dk.loop.allDone"))}</a>
     </div>
   </div>`;
 }
@@ -553,110 +609,193 @@ const STORY = {
   flow: flowHTML, eco: ecoHTML, together: togetherHTML, feedback: feedbackHTML, map: mapHTML, loop: loopHTML, closing: closingHTML,
 };
 
-function slideHTML(s, i, ctx) {
-  const body = (STORY[s.key] || ((c) => stepHTML(s, c)))(ctx);
-  return `<section class="dk-slide dk-s-${s.key}" data-slide="${i}" aria-roledescription="slide" aria-label="${esc(t("dk.count", { n: i + 1, total: SLIDES.length }))}" aria-hidden="true">${body}</section>`;
+function slideHTML(s, ctx) {
+  if (!s.cerita) return modulHTML(s, ctx);
+  return (STORY[s.key] || ((c) => stepHTML(s, c)))(ctx);
 }
 
-function slideTitle(s) {
+function slideTitle(s, isi) {
+  if (!s.cerita) return judulModul(s, isi);
   return s.key === "cover" ? t("dk.title") : t(`dk.${s.key}.title`);
 }
+const chapterOf = (s, isi) => (s.cerita ? t(`dk.ch.${s.ch}`) : babLabel(s, isi));
 
-// The speaker notes of a slide (the Founders wording where it differs).
+// The speaker notes of a slide (the Founders wording where it differs). Only
+// the story slides have them.
 const NOTES_LT = new Set(["cover", "welcome", "eco", "together"]);
-const notesOf = (s, ctx) => t(NOTES_LT.has(s.key) ? lk(ctx, `dk.${s.key}.notes`) : `dk.${s.key}.notes`);
+const notesOf = (s, ctx) => (!s.cerita ? "" : t(NOTES_LT.has(s.key) ? lk(ctx, `dk.${s.key}.notes`) : `dk.${s.key}.notes`));
 
-export function render(root, { brandId, slide = 1 }) {
+// ---- "Daftar bab": every chapter a tap away, search, and the role. ----
+function storyText(s) {
+  return [t(`dk.${s.key}.title`), t(`dk.${s.key}.lead`), t(`dk.${s.key}.eyebrow`)].filter((x) => !x.startsWith("dk.")).join(" ").toLowerCase();
+}
+export function cariSlides(query, isi, peran = "") {
+  const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return DECK_SLIDES.map((s, i) => {
+    if (s.key === "cover" || !untukPeran(s, peran)) return null;
+    const text = s.cerita ? storyText(s) : isi ? teksSlide(s, isi) : "";
+    if (!words.every((w) => text.includes(w))) return null;
+    const title = slideTitle(s, isi).toLowerCase();
+    // A word in the title first, then the module before the story.
+    return { s, i, score: words.filter((w) => title.includes(w)).length * 10 + (s.cerita ? 0 : 1) + (s.jenis === "bab" ? 1 : 0) };
+  }).filter(Boolean).sort((x, y) => y.score - x.score || x.i - y.i).slice(0, 24);
+}
+
+function listBodyHTML({ query, ctx, index }) {
+  const { isi, peran } = ctx;
+  if (query.trim()) {
+    const found = cariSlides(query, isi, peran);
+    if (!found.length) return `<p class="dk-list-none">${esc(t("dk.m.none", { q: query.trim() }))}</p>${ctx.canAsk ? `<button type="button" class="dk-btn" data-ask-this>${esc(t("dk.m.askThis"))}<span class="dk-btn-dot">${icon("chat", { size: 16 })}</span></button>` : ""}`;
+    return `<ul class="dk-list-rows">${found.map(({ s, i }) => `<li><button type="button" data-goto="${i}"><b>${esc(slideTitle(s, isi))}</b><small>${esc(chapterOf(s, isi))}</small></button></li>`).join("")}</ul>`;
+  }
+  const cur = DECK_SLIDES[index];
+  const story = CHAPTERS.map((ch) => {
+    const list = DECK_SLIDES.map((s, i) => ({ s, i })).filter(({ s }) => s.cerita && s.ch === ch);
+    const on = cur.cerita && cur.ch === ch;
+    const inner = on && list.length > 1 ? `<ul>${list.map(({ s, i }) => pageRow(s, i)).join("")}</ul>` : "";
+    return `<li class="${on ? "is-on" : ""}"><button type="button" data-goto="${list[0].i}"><span></span><b>${esc(t(`dk.ch.${ch}`))}</b></button>${inner}</li>`;
+  }).join("");
+  function pageRow(s, i) {
+    return `<li><button type="button" data-goto="${i}" ${i === index ? `aria-current="true"` : ""}>${esc(slideTitle(s, isi))}</button></li>`;
+  }
+  const chapters = MODUL.map((b, k) => {
+    const list = DECK_SLIDES.map((s, i) => ({ s, i })).filter(({ s }) => !s.cerita && s.bab === b.id && untukPeran(s, peran));
+    if (!list.length) return "";
+    const on = !cur.cerita && cur.bab === b.id;
+    const inner = on ? `<ul>${list.slice(1).filter(({ s }) => !s.bagianDari || s.bagian === 1).map(({ s, i }) => `<li><button type="button" data-goto="${i}" ${cur.page === s.page ? `aria-current="true"` : ""}>${esc(isi ? isi.slides[s.page.id].judul : "")}</button></li>`).join("")}</ul>` : "";
+    return `<li class="${on ? "is-on" : ""}"><button type="button" data-goto="${list[0].i}"><span>${k + 1}</span><b>${esc(isi ? isi.bab[b.id].judul : "")}</b></button>${inner}</li>`;
+  }).join("");
+  return `<div class="dk-list-cols"><section><h3>${esc(t("dk.m.how"))}</h3><ol class="dk-list-bab"><li class="${cur.id === "cara-baca" ? "is-on" : ""}"><button type="button" data-goto="${SLIDES.length}"><span></span><b>${esc(isi ? isi.cara.judul : t("dk.m.module"))}</b></button></li>${chapters}</ol></section>
+    <section><h3>${esc(t("dk.m.story"))}</h3><ol class="dk-list-bab">${story}</ol></section></div>`;
+}
+
+export function render(root, { brandId, slide = null }) {
   const brand = getBrand(brandId);
   if (!brand) { root.innerHTML = ""; return null; }
+  const uid = currentUid();
+  let ticks = {};
+  try { ticks = JSON.parse(recall(TICKS_KEY, brandId) || "{}") || {}; } catch { ticks = {}; }
+  const saved = indexOfId(recall(PLACE_KEY, brandId));
   const ctx = {
-    brandId, brand, progress: progressOf(brandId, brand), identity: identityDone(brand),
-    lifetime: lifetimeTools(brandId),
+    brandId, brand, uid, progress: progressOf(brandId, brand), identity: identityDone(brand),
+    lifetime: lifetimeTools(brandId), canAsk: can(brand, uid, "chat"),
+    isi: null, peran: PERAN.includes(recall(ROLE_KEY)) ? recall(ROLE_KEY) : "",
+    tick: (id) => !!ticks[id], place: saved > 0 ? saved : 0, placeTitle: "",
   };
-  let index = Math.min(Math.max(1, slide), SLIDES.length) - 1;
+  let index = slideIndexOf(slide);
   let notesOn = readFlag(NOTES_FLAG, "on");
+  let alive = true;
 
-  // The dots, one group per chapter, so the deck's shape reads at a glance.
-  const dotsHTML = CHAPTERS.map((ch) => {
-    const dots = SLIDES.map((s, i) => ({ s, i })).filter(({ s }) => s.ch === ch)
-      .map(({ s, i }) => `<button type="button" class="dk-dot" data-goto="${i}" data-label="${esc(slideTitle(s))}" aria-label="${esc(t("dk.goSlide", { n: i + 1, title: slideTitle(s) }))}"></button>`).join("");
-    return `<span class="dk-dot-group" title="${esc(t(`dk.ch.${ch}`))}">${dots}</span>`;
-  }).join("");
-
+  const first = colorsOf(DECK_SLIDES[index]);
   root.innerHTML = `
-    <div class="dk${notesOn ? " has-notes" : ""}" style="--dk-a:${colorsOf(SLIDES[index]).color};--dk-b:${colorsOf(SLIDES[index]).color2}">
+    <div class="dk${notesOn ? " has-notes" : ""}" style="--dk-a:${first.color};--dk-b:${first.color2}">
       <span class="dk-blob dk-blob-1" aria-hidden="true"></span><span class="dk-blob dk-blob-2" aria-hidden="true"></span>
       <header class="dk-top">
-        <a class="dk-back" href="#/brand/${brandId}">${icon("chevronLeft", { size: 16 })}${esc(t("dk.back"))}</a>
-        <span class="dk-chapter" aria-live="polite"></span>
-        <span class="dk-top-title">${esc(t("dk.title"))} · ${esc(brand.name)}</span>
+        <a class="dk-back" href="#/brand/${brandId}" aria-label="${esc(t("dk.back"))}">${icon("chevronLeft", { size: 16 })}<span>${esc(t("dk.back"))}</span></a>
+        <button type="button" class="dk-back dk-list-btn" data-list>${icon("rows", { size: 16 })}${esc(t("dk.m.list"))}</button>
+        <span class="dk-top-title" aria-live="polite"></span>
         <button type="button" class="dk-tool" data-notes aria-pressed="${notesOn}" title="${esc(t("dk.notesKey"))}">${icon("comment", { size: 16 })}<span>${esc(t("dk.notes"))}</span></button>
-        <button type="button" class="dk-tool" data-full title="${esc(t("dk.fullKey"))}" aria-label="${esc(t("dk.full"))}">${icon("expand", { size: 16 })}</button>
+        <button type="button" class="dk-tool dk-full" data-full title="${esc(t("dk.fullKey"))}" aria-label="${esc(t("dk.full"))}">${icon("expand", { size: 16 })}</button>
         <span class="dk-count"></span>
       </header>
       <div class="dk-progress" aria-hidden="true"><i></i></div>
-      <div class="dk-stage" aria-roledescription="carousel">${SLIDES.map((s, i) => slideHTML(s, i, ctx)).join("")}</div>
+      <div class="dk-stage" aria-roledescription="carousel"></div>
       <aside class="dk-notes" aria-label="${esc(t("dk.notes"))}"><b>${esc(t("dk.notes"))}</b><p></p></aside>
-      <nav class="dk-nav">
+      <nav class="dk-nav" aria-label="${esc(t("dk.title"))}">
         <button type="button" class="dk-arrow" data-prev aria-label="${esc(t("dk.prev"))}">${icon("chevronLeft", { size: 20 })}</button>
-        <div class="dk-dots">${dotsHTML}</div>
+        ${ctx.canAsk ? `<button type="button" class="dk-arrow dk-askbtn" data-guide>${icon("chat", { size: 18 })}<span>${esc(t("dk.m.askAi"))}</span></button>` : ""}
         <button type="button" class="dk-arrow is-next" data-next><span>${esc(t("dk.next"))}</span>${icon("chevronRight", { size: 20 })}</button>
       </nav>
     </div>`;
 
   const deck = qs(".dk", root);
-  const slides = qsa(".dk-slide", root);
-  const dots = qsa(".dk-dot", root);
+  const stage = qs(".dk-stage", root);
   const nextBtn = qs("[data-next]", root);
   const prevBtn = qs("[data-prev]", root);
   const count = qs(".dk-count", root);
-  const chapter = qs(".dk-chapter", root);
+  const topTitle = qs(".dk-top-title", root);
   const notes = qs(".dk-notes p", root);
   const notesBtn = qs("[data-notes]", root);
   const bar = qs(".dk-progress i", root);
 
-  function show(to, { first = false } = {}) {
-    to = Math.min(Math.max(0, to), SLIDES.length - 1);
-    if (!first && to === index) return;
-    const from = index;
-    index = to;
-    deck.dataset.dir = to >= from ? "next" : "back";
-    slides.forEach((el, i) => {
-      el.classList.remove("is-leaving");
-      if (i === from && !first && from !== to) {
-        el.classList.remove("is-active");
-        el.classList.add("is-leaving");
-        el.addEventListener("animationend", () => el.classList.remove("is-leaving"), { once: true });
-      }
-      if (i !== to) { el.classList.remove("is-active"); el.setAttribute("aria-hidden", "true"); el.inert = true; }
-    });
-    const el = slides[to];
-    el.classList.remove("is-active");
-    void el.offsetWidth; // replay the entrance on a revisit
-    el.classList.add("is-active");
-    el.removeAttribute("aria-hidden");
-    el.inert = false;
-    const c = colorsOf(SLIDES[to]);
-    deck.style.setProperty("--dk-a", c.color);
-    deck.style.setProperty("--dk-b", c.color2);
-    dots.forEach((d, i) => { d.classList.toggle("is-active", i === to); d.classList.toggle("is-past", i < to); });
-    count.textContent = t("dk.count", { n: String(to + 1).padStart(2, "0"), total: String(SLIDES.length).padStart(2, "0") });
-    chapter.textContent = t(`dk.ch.${SLIDES[to].ch}`);
-    notes.textContent = notesOf(SLIDES[to], ctx);
-    bar.style.transform = `scaleX(${(to + 1) / SLIDES.length})`;
-    prevBtn.disabled = to === 0;
-    const last = to === SLIDES.length - 1;
+  // The slides this role sees, in order. The one on screen always counts, so
+  // a link to a page outside the role still works.
+  const order = () => DECK_SLIDES.map((s, i) => i).filter((i) => i === index || untukPeran(DECK_SLIDES[i], ctx.peran));
+  const beside = (step) => { const list = order(); return list[list.indexOf(index) + step] ?? null; };
+
+  function build(i) {
+    const s = DECK_SLIDES[i];
+    const el = document.createElement("section");
+    el.className = `dk-slide ${s.cerita ? `dk-s-${s.key}` : "is-modul"}`;
+    el.dataset.slide = s.id;
+    el.setAttribute("aria-roledescription", "slide");
+    el.innerHTML = slideHTML(s, ctx);
+    return el;
+  }
+
+  // The line on top, the count, the buttons: what depends on the slide but
+  // isn't the slide.
+  function frame() {
+    const s = DECK_SLIDES[index];
+    const list = order(), at = list.indexOf(index);
+    const title = slideTitle(s, ctx.isi);
+    count.textContent = t("dk.count", { n: at + 1, total: list.length });
+    const ch = chapterOf(s, ctx.isi);
+    // A module slide says its own chapter; the story's slides don't.
+    topTitle.textContent = s.cerita ? ch : "";
+    qs(".dk-slide.is-active", stage)?.setAttribute("aria-label", `${title}, ${count.textContent}`);
+    const words = notesOf(s, ctx);
+    notes.textContent = words;
+    deck.classList.toggle("no-notes", !words);
+    bar.style.transform = `scaleX(${(at + 1) / list.length})`;
+    prevBtn.disabled = at === 0;
+    const last = at === list.length - 1;
     nextBtn.classList.toggle("is-finish", last);
     qs("span", nextBtn).textContent = t(last ? "dk.finish" : "dk.next");
-    // Scrolled down a long slide (phone) and moved on: back to the top of it.
+    setGuideContext(brandId, { slide: s.cerita ? "" : s.id, title: s.key === "cover" ? "" : title, role: roleHere(brand), go: (id) => { const to = slideIndexOf(id); if (to) show(to); } });
+  }
+
+  function show(to, { first: opening = false, still = false } = {}) {
+    to = Math.min(Math.max(0, to), DECK_SLIDES.length - 1);
+    if (!opening && !still && to === index) return;
+    deck.dataset.dir = to >= index ? "next" : "back";
+    const old = qs(".dk-slide.is-active", stage);
+    qsa(".dk-slide.is-leaving", stage).forEach((x) => x.remove());
+    index = to;
+    const s = DECK_SLIDES[to];
+    if (s.key === "cover") {
+      const at = indexOfId(recall(PLACE_KEY, brandId));
+      ctx.place = at > 0 ? at : 0;
+      ctx.placeTitle = ctx.place ? slideTitle(DECK_SLIDES[ctx.place], ctx.isi) : "";
+    } else keepValue(PLACE_KEY, brandId, s.id);
+    const el = build(to);
+    if (old && !still) {
+      old.classList.remove("is-active");
+      old.classList.add("is-leaving");
+      old.setAttribute("aria-hidden", "true");
+      old.inert = true;
+      setTimeout(() => old.remove(), 460);
+    } else old?.remove();
+    if (still) el.classList.add("is-still");
+    el.classList.add("is-active");
+    stage.append(el);
+    const c = colorsOf(s);
+    deck.style.setProperty("--dk-a", c.color);
+    deck.style.setProperty("--dk-b", c.color2);
+    frame();
+    if (still) return;
+    // Scrolled down a long slide and moved on: back to the top of it.
     if (!document.fullscreenElement) {
       const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 64;
       const top = deck.getBoundingClientRect().top;
-      if (!first && top < headerH) window.scrollTo({ top: window.scrollY + top - headerH - 12, behavior: "smooth" });
-    } else if (!first) deck.scrollTo({ top: 0, behavior: "smooth" });
-    const want = `#/brand/${brandId}/deck${to ? `/${to + 1}` : ""}`;
+      if (!opening && top < headerH) window.scrollTo({ top: window.scrollY + top - headerH - 12, behavior: "smooth" });
+    } else if (!opening) deck.scrollTo({ top: 0, behavior: "smooth" });
+    const want = deckHash(brandId, to);
     if (location.hash !== want) history.replaceState(history.state, "", want);
   }
+  // The same slide again with new words or another role.
+  const redraw = () => show(index, { still: true });
 
   const toggleNotes = () => {
     notesOn = !notesOn;
@@ -668,29 +807,87 @@ export function render(root, { brandId, slide = 1 }) {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     else deck.requestFullscreen?.().catch(() => {});
   };
+  // The chat lives outside the deck, so it can't show over a full screen one.
+  const leaveFull = () => (document.fullscreenElement === deck ? Promise.resolve(document.exitFullscreen?.()).catch(() => {}) : Promise.resolve());
+  const askAi = (question = "") => leaveFull().then(() => openConsultantPanel({ engine: "guide", fresh: true, ...(question ? { seed: question, send: true } : {}) }));
 
-  const next = () => (index === SLIDES.length - 1 ? (location.hash = `#/brand/${brandId}`) : show(index + 1));
-  const prev = () => show(index - 1);
+  // ---- Dialogs (native, so they also work in full screen). ----
+  let dialog = null;
+  function openDialog(cls, label, html) {
+    dialog?.remove();
+    const d = dialog = document.createElement("dialog");
+    d.className = `dk-dialog ${cls}`;
+    d.setAttribute("aria-label", label);
+    const c = colorsOf(DECK_SLIDES[index]);
+    d.style.cssText = `--dk-a:${c.color};--dk-b:${c.color2}`;
+    d.innerHTML = html;
+    d.addEventListener("close", () => { d.remove(); if (dialog === d) dialog = null; });
+    d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+    (document.fullscreenElement === deck ? deck : document.body).append(d);
+    d.showModal();
+    return d;
+  }
+  const setRole = (value) => { ctx.peran = PERAN.includes(value) ? value : ""; keepValue(ROLE_KEY, "", ctx.peran); redraw(); };
+  async function openList() {
+    if (!ctx.isi) await isiReady;
+    if (!alive) return;
+    let query = "";
+    const d = openDialog("dk-list", t("dk.m.list"), `<header><h2>${esc(t("dk.m.list"))}</h2><button type="button" class="dk-x" data-close>${icon("x", { size: 18 })}${esc(t("dk.m.close"))}</button></header>
+      <div class="dk-list-tools"><label class="dk-search">${icon("search", { size: 18 })}<input type="search" placeholder="${esc(t("dk.m.search"))}" aria-label="${esc(t("dk.m.search"))}" autocomplete="off" /></label>${rolePickHTML(ctx.peran)}</div>
+      <div class="dk-list-body"></div>`);
+    const body = qs(".dk-list-body", d);
+    const paint = () => { body.innerHTML = listBodyHTML({ query, ctx, index }); };
+    paint();
+    const here = qs(".is-on", body);
+    if (here) body.scrollTop = here.offsetTop - body.offsetTop - 12;
+    qs("input", d).addEventListener("input", (e) => { query = e.target.value; paint(); body.scrollTop = 0; });
+    qs("select", d).addEventListener("change", (e) => { setRole(e.target.value); paint(); });
+    body.addEventListener("click", (e) => {
+      const go = e.target.closest("[data-goto]");
+      if (go) { d.close(); show(Number(go.dataset.goto)); return; }
+      if (e.target.closest("[data-ask-this]")) { d.close(); askAi(query.trim()); }
+    });
+  }
+
+  const next = () => { const to = beside(1); if (to == null) location.hash = `#/brand/${brandId}`; else show(to); };
+  const prev = () => { const to = beside(-1); if (to != null) show(to); };
   nextBtn.addEventListener("click", next);
   prevBtn.addEventListener("click", prev);
-  root.addEventListener("click", (e) => {
-    const go = e.target.closest("[data-goto]");
-    if (go) { e.preventDefault(); show(Number(go.dataset.goto)); return; }
-    if (e.target.closest("[data-notes]")) { toggleNotes(); return; }
-    if (e.target.closest("[data-full]")) { toggleFull(); return; }
-    if (e.target.closest("[data-chat]")) { openConsultantPanel(); return; }
-    if (e.target.closest("[data-feedback]")) {
-      import("../report-problem.js").then((m) => m.openReportProblem({ kind: "idea", source: "deck" })).catch(() => {});
-      return;
-    }
-    if (e.target.closest("[data-gate]")) {
-      import("../layout.js").then((m) => m.explainIdentityGate(brandId)).catch(() => {});
-    }
+  const onClick = (e) => {
+    const hit = (sel) => e.target.closest(sel);
+    let el;
+    if ((el = hit("[data-goto]"))) { e.preventDefault(); show(Number(el.dataset.goto)); }
+    else if ((el = hit("[data-go]"))) show(slideIndexOf(el.dataset.go));
+    else if (hit("[data-next-slide]")) next();
+    else if (hit("[data-list]")) openList();
+    else if (hit("[data-notes]")) toggleNotes();
+    else if (hit("[data-full]")) toggleFull();
+    else if (hit("[data-guide]")) askAi();
+    else if ((el = hit("[data-ask-q]"))) askAi(el.textContent.trim());
+    else if (hit("[data-chat]")) leaveFull().then(() => openConsultantPanel());
+    else if ((el = hit("[data-zoom]"))) openDialog("dk-zoom", el.getAttribute("aria-label"), zoomHTML(el.dataset.zoom, !!el.dataset.pins, qs("img", el).alt));
+    else if (hit("[data-feedback]")) import("../report-problem.js").then((m) => m.openReportProblem({ kind: "idea", source: "deck" })).catch(() => {});
+    else if (hit("[data-gate]")) import("../layout.js").then((m) => m.explainIdentityGate(brandId)).catch(() => {});
+    // Leaving the deck while it's full screen (a link on a slide): leave full
+    // screen too, so the app doesn't open inside it.
+    else if (hit("a[href^='#/']")) leaveFull();
+  };
+  deck.addEventListener("click", onClick);
+  deck.addEventListener("submit", (e) => {
+    if (!e.target.closest("[data-ask]")) return;
+    e.preventDefault();
+    const input = qs("input", e.target);
+    const q = input.value.trim();
+    if (!q) { input.focus(); return; }
+    input.value = "";
+    askAi(q);
   });
-  // Leaving the deck while it's full screen (a link on a slide): leave full
-  // screen too, so the app doesn't open inside it.
-  root.addEventListener("click", (e) => {
-    if (document.fullscreenElement === deck && e.target.closest("a[href^='#/']")) document.exitFullscreen?.().catch(() => {});
+  deck.addEventListener("change", (e) => {
+    if (e.target.matches("[data-role]")) setRole(e.target.value);
+    const id = e.target.dataset?.tick;
+    if (!id) return;
+    if (e.target.checked) ticks[id] = 1; else delete ticks[id];
+    keepValue(TICKS_KEY, brandId, Object.keys(ticks).length ? JSON.stringify(ticks) : "");
   });
 
   // Keyboard: arrows / Page keys / space, Home and End, N = notes, F = full
@@ -702,19 +899,19 @@ export function render(root, { brandId, slide = 1 }) {
     if (document.querySelector(".overlay, dialog[open]")) return;
     if (el && el !== document.body && !root.contains(el)) return;
     const k = e.key;
+    const list = order();
     if (k === "ArrowRight" || k === "PageDown" || (k === " " && !el?.closest?.("button, a"))) { e.preventDefault(); next(); }
     else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); prev(); }
-    else if (k === "Home") { e.preventDefault(); show(0); }
-    else if (k === "End") { e.preventDefault(); show(SLIDES.length - 1); }
-    else if (k === "n" || k === "N") { e.preventDefault(); toggleNotes(); }
+    else if (k === "Home") { e.preventDefault(); show(list[0]); }
+    else if (k === "End") { e.preventDefault(); show(list.at(-1)); }
+    else if ((k === "n" || k === "N") && notesOf(DECK_SLIDES[index], ctx)) { e.preventDefault(); toggleNotes(); }
     else if (k === "f" || k === "F") { e.preventDefault(); toggleFull(); }
   };
   document.addEventListener("keydown", onKey);
 
   // Swipe on touch screens: a mostly sideways drag of 50px or more.
-  const stage = qs(".dk-stage", root);
   let sx = null, sy = 0;
-  stage.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") { sx = e.clientX; sy = e.clientY; } });
+  stage.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" && !e.target.closest("input, select")) { sx = e.clientX; sy = e.clientY; } });
   stage.addEventListener("pointerup", (e) => {
     if (sx == null) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
@@ -755,7 +952,26 @@ export function render(root, { brandId, slide = 1 }) {
   });
 
   show(index, { first: true });
+  // The module's words: needed at once on a module slide, else for the
+  // titles ("Lanjutkan: …") and the list.
+  const isiReady = loadIsi().then((isi) => {
+    if (!alive) return;
+    ctx.isi = isi;
+    const s = DECK_SLIDES[index];
+    if (!s.cerita) redraw();
+    else if (s.key === "cover" && ctx.place && !DECK_SLIDES[ctx.place].cerita) {
+      const btn = qs(`.dk-actions [data-goto="${ctx.place}"]`, stage);
+      if (btn?.firstChild) btn.firstChild.textContent = t("dk.m.resume", { title: slideTitle(DECK_SLIDES[ctx.place], isi) });
+    }
+  }).catch((err) => {
+    console.warn("[deck] module text not loaded", err);
+    const wait = qs(".dk-md-wait .dk-lead", stage);
+    if (alive && wait) wait.textContent = t("dk.m.failed");
+  });
   return () => {
+    alive = false;
+    setGuideContext(brandId, null);
+    dialog?.close();
     document.removeEventListener("keydown", onKey);
     if (document.fullscreenElement === deck) document.exitFullscreen?.().catch(() => {});
   };

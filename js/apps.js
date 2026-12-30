@@ -23,9 +23,9 @@ export const APPS = [
   { key: "deck", module: "brand", labelKey: "app.deck.name", subKey: "app.deck.sub", icon: "play", color: "#FFD23F", color2: "#FF9F1C", path: (id) => `#/brand/${id}/deck`, matches: ["deck"], tab: false },
 ];
 
-// How many slides the Pitch Deck has (js/views/deck.js SLIDES), for its
+// How many slides the Pitch Deck has (js/views/deck.js DECK_SLIDES), for its
 // launcher card — kept here so Beranda doesn't load the deck to count them.
-export const DECK_SLIDE_COUNT = 26;
+export const DECK_SLIDE_COUNT = 128;
 
 export const appByKey = (key) => APPS.find((a) => a.key === key) || null;
 

@@ -14,6 +14,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { adminDb, requireAuth } from "./_firebaseAdmin.js";
 import { quotaFor, reserveCall, releaseCall, MAX_INFLIGHT, isAdminUid, isReadOnlyAccount, resolvePayer, isoDate } from "./_aiQuota.js";
 import { papanGuestPayer, reserveGuestAi, releaseGuestAi, GUEST_AI_PER_DAY } from "./papan.js";
+import { GUIDE_FEATURE, GUIDE_CALLS_PER_DAY, guidePrompt } from "./_guide.js";
 
 // Calls the app starts on its own — routing a chat message, the monthly
 // lessons, re-writing saved advice that went stale, the key test — don't
@@ -497,6 +498,13 @@ export async function handleAiRequest(req, res, { db, uid, papan = null, started
   const account = accountSnap.data();
   if (account.status === "deactivated") return res.status(403).json({ error: payer.team ? "owner-inactive" : "deactivated" });
 
+  // "Tanya AI" about Brandlab itself (api/_guide.js): the instructions, the
+  // module and the reply length are the server's own, whatever the browser
+  // sent; it pays with one of today's guide questions, never with a credit.
+  const isGuide = !papan && req.body?.feature === GUIDE_FEATURE;
+  const guide = isGuide ? guidePrompt({ ...(req.body.guide || {}), question: req.body.user, history: req.body.history }) : null;
+  if (isGuide && !guide) return res.status(400).json({ error: "empty" });
+
   const {
     system = "",
     user = "",
@@ -508,7 +516,7 @@ export async function handleAiRequest(req, res, { db, uid, papan = null, started
     countUsage = true,
     feature = "",
     history: historyRaw = [],
-  } = req.body || {};
+  } = isGuide ? { ...guide, stream: !!req.body.stream, feature: GUIDE_FEATURE } : req.body || {};
 
   // An ended trial or lapsed plan has no AI (the app shows the pricing
   // screen instead); refuse here too so the endpoint can't be used directly.
@@ -566,7 +574,7 @@ export async function handleAiRequest(req, res, { db, uid, papan = null, started
   let reserved;
   try {
     // Admin (Wepeka's own account) stays unmetered, in-flight slots included.
-    reserved = await reserveCall(db, payerUid, { period: quota.period, limit: quota.limit, leaseId, free: !!freeSpec, freeLimit: FREE_CALLS_PER_DAY, maxInflight: isAdminUid(uid) ? Infinity : MAX_INFLIGHT, inflightUid: uid });
+    reserved = await reserveCall(db, payerUid, { period: quota.period, limit: quota.limit, leaseId, free: !!freeSpec, freeLimit: FREE_CALLS_PER_DAY, maxInflight: isAdminUid(uid) ? Infinity : MAX_INFLIGHT, inflightUid: uid, guide: isGuide, guideLimit: isAdminUid(payerUid) ? Infinity : GUIDE_CALLS_PER_DAY });
   } catch (err) {
     console.error("api/ai: reserving the call failed", uid, err?.message);
     await settle("fail"); // in case the transaction landed after all
@@ -577,6 +585,12 @@ export async function handleAiRequest(req, res, { db, uid, papan = null, started
     // has MAX_INFLIGHT calls running; nothing was charged.
     await releaseGuest();
     return res.status(429).json({ error: "busy", limit: MAX_INFLIGHT });
+  }
+  if (!reserved.ok && reserved.error === "guide-limit") {
+    // Today's how-to questions are used up. Not the plan's credits: nothing
+    // was charged, and the rest of the AI still works.
+    await releaseGuest();
+    return res.status(429).json({ error: "guide-limit", limit: GUIDE_CALLS_PER_DAY });
   }
   if (!reserved.ok) {
     await releaseGuest();
