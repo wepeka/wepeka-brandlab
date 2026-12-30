@@ -194,7 +194,7 @@ function visualHTML(s, ctx) {
     case "create":
       return `<div class="dk-device dk-create">
         <div class="dk-stages">${[1, 2, 3, 4, 5, 6].map((n) => `<span style="--k:${n}">${esc(t(`dk.create.s${n}`))}</span>`).join("")}</div>
-        <div class="dk-script"><span class="dk-tag">${esc(t("dk.create.hook"))}</span><i></i><i></i><i></i><span class="dk-tele">${icon("teleprompter", { size: 16 })}</span></div>
+        <div class="dk-script"><span class="dk-tag">${esc(t("dk.create.hook"))}</span><i></i><i></i><i></i><span class="dk-tele">${icon("film", { size: 16 })}</span></div>
       </div>`;
     case "report":
       return `<div class="dk-device dk-report">

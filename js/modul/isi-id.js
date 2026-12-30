@@ -79,7 +79,7 @@ export default {
       baris: [
         ["**1. Ide**", "Tulis idenya, pilih format dan tanggal", "Pemilik atau Creator", "Tekan **Ide sudah fix, lanjut script**"],
         ["**2. Script**", "Tulis naskah dan kalimat pembuka", "Content Creator", "Tekan **Script beres, lanjut syuting**"],
-        ["**3. Syuting**", "Ambil video, bisa pakai teleprompter", "Content Creator", "Tekan **Selesai syuting**"],
+        ["**3. Syuting**", "Ambil video, bisa langsung dari kamera Brandlab", "Content Creator", "Tekan **Selesai syuting**"],
         ["**4. Edit**", "Potong dan rapikan video, lalu video masuk ke Brandlab", "Editor, lalu Pemilik", "Video ter-upload"],
         ["**5. Cek**", "Tonton, beri catatan revisi, atau setujui", "Pemilik", "Tekan **Setujui**"],
         ["**6. Klien** (kalau ada)", "Klien menonton, memberi catatan, atau menyetujui", "Klien", "Klien menekan **Setujui**"],
@@ -390,7 +390,7 @@ export default {
       langkah: [
         "Buka **Beranda**. Kerjakan **Tugasmu** dari yang paling atas.",
         "**Giliran naskah:** baca idenya, tulis script di Creator, lalu tekan **Script beres, lanjut syuting**.",
-        "**Giliran syuting:** buka teleprompter, ambil videonya, lalu tekan **Selesai syuting**.",
+        "**Giliran syuting:** tekan **Rekam di sini**, ambil videonya, lalu tekan **Selesai syuting**.",
         "Kirim rekamannya ke editor, misalnya lewat Google Drive. Sebut judul kontennya.",
         "Tulis captionnya sekalian, selagi isinya masih segar di kepala.",
         "Tidak ada giliran? Tambahkan ide baru. Biarkan tanggalnya kosong supaya masuk Bank Konten.",
@@ -655,11 +655,12 @@ export default {
     },
     "tahap-3-syuting": {
       judul: "Tahap 3: Syuting",
-      guna: "Script tampil di layar. Tidak perlu dihafal, tidak perlu dicetak.",
+      guna: "Naskahnya jalan di layar kamera. Tidak perlu dihafal, tidak perlu dicetak.",
       oleh: "Pemilik, Admin, Creator, Editor",
+      catatan: "Klip tersimpan di HP yang dipakai merekam, jadi simpan ke galeri dulu sebelum dikirim ke editor. Syuting beberapa konten sekaligus? Unduh semua script minggu itu jadi satu PDF dari Kalender.",
       bagian: [
-        {"langkah": ["Tekan **Pakai teleprompter di sini**. Script dari tahap 2 langsung muncul."], "catatan": "Selesai? Tekan **Selesai syuting**. Syuting beberapa konten sekaligus? Unduh semua script minggu itu jadi satu PDF dari Kalender."},
-        {"langkah": ["**Putar.** Tulisan berjalan sendiri.", "**Rekam video** langsung dari HP atau laptop, lalu simpan hasilnya.", "Atur **kecepatan** sampai pas dengan cara bicaramu.", "Atur **ukuran teks** supaya terbaca dari jarak kamera."]},
+        {"langkah": ["Di tahap Syuting, tekan **Rekam di sini**. Izinkan kamera dan mikrofon.", "Tekan **Rekam**, baca naskahnya, lalu **Stop**. Mau berhenti sebentar? Tekan **Jeda**.", "Merekam sendirian? Pasang **Timer**. Ukuran dan kecepatan teks ada di **Atur**.", "Tiap rekaman jadi satu **klip**, paling lama 10 menit. Rekam lagi, atau tekan **Selesai**."], "catatan": "Merekam pakai kamera lain? Tekan **Baca naskahnya saja (teleprompter)**."},
+        {"langkah": ["Tekan satu **klip** untuk menontonnya.", "**Ulangi** kalau salah ucap, **Geser** untuk mengubah urutan, **Hapus** kalau tidak dipakai.", "Simpan ke galeri: **Jadi satu video**, atau tiap klip terpisah.", "Kembali ke kontennya, lalu tekan **Selesai syuting**."]},
       ],
     },
     "hubungkan-google-drive": {
@@ -751,7 +752,7 @@ export default {
       isi: [
         "Beranda: apa yang dikerjakan hari ini",
         "Creator: semua konten dan statusnya",
-        "Teleprompter: baca sambil merekam",
+        "Kamera: baca naskah sambil merekam",
         "Upload: simpan video, salin caption",
       ],
     },

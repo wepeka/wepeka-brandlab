@@ -77,7 +77,7 @@ export default {
       baris: [
         ["**1. Idea**", "Write the idea, pick the format and date", "Owner or Creator", "Press **Idea's set, on to the script**"],
         ["**2. Script**", "Write the script and the opening line", "Content Creator", "Press **Script done, on to shooting**"],
-        ["**3. Shooting**", "Film the video, with the teleprompter if you like", "Content Creator", "Press **Done shooting**"],
+        ["**3. Shooting**", "Film the video, straight from Brandlab's camera if you like", "Content Creator", "Press **Done shooting**"],
         ["**4. Edit**", "Cut and tidy the video, then the video goes into Brandlab", "Editor, then Owner", "The video is uploaded"],
         ["**5. Check**", "Watch it, leave revision notes, or approve it", "Owner", "Press **Approve**"],
         ["**6. Client** (if there is one)", "The client watches, leaves notes, or approves", "Client", "The client presses **Approve**"],
@@ -388,7 +388,7 @@ export default {
       langkah: [
         "Open **Home**. Work through **Your tasks** from the top.",
         "**Your turn to write:** read the idea, write the script in Creator, then press **Script done, on to shooting**.",
-        "**Your turn to shoot:** open the teleprompter, film the video, then press **Done shooting**.",
+        "**Your turn to shoot:** press **Record here**, film the video, then press **Done shooting**.",
         "Send the footage to the editor, for example through Google Drive. Mention the content's title.",
         "Write the caption now too, while it's still fresh in your mind.",
         "Nothing on your list? Add a new idea. Leave the date empty so it goes to the Content Bank.",
@@ -653,11 +653,12 @@ export default {
     },
     "tahap-3-syuting": {
       judul: "Stage 3: Shooting",
-      guna: "The script shows on screen. No need to memorize it, no need to print it.",
+      guna: "Your script rolls on the camera screen. No need to memorize it, no need to print it.",
       oleh: "Owner, Admin, Creator, Editor",
+      catatan: "Clips stay on the phone you filmed with, so save them to your gallery before you send them to the editor. Shooting several pieces in one go? Download all of that week's scripts as one PDF from the Calendar.",
       bagian: [
-        {"langkah": ["Press **Use the teleprompter here**. The script from stage 2 appears right away."], "catatan": "Finished? Press **Done shooting**. Shooting several pieces in one go? Download all of that week's scripts as one PDF from the Calendar."},
-        {"langkah": ["**Play.** The text scrolls by itself.", "**Record video** straight from your phone or laptop, then save the result.", "Set the **speed** until it matches how you talk.", "Set the **text size** so you can read it from where the camera is."]},
+        {"langkah": ["In the Shooting stage, press **Record here**. Allow the camera and microphone.", "Press **Record**, read the script, then **Stop**. Need a short break? Press **Pause**.", "Filming alone? Set the **Timer**. Text size and speed are under **Settings**.", "Every recording becomes one **clip**, at most 10 minutes. Record again, or press **Done**."], "catatan": "Filming with another camera? Press **Only read the script (teleprompter)**."},
+        {"langkah": ["Press a **clip** to watch it.", "**Redo** it if you slipped up, **Move** it to change the order, **Delete** it if you won't use it.", "Save to your gallery: **As one video**, or each clip separately.", "Go back to the content, then press **Done shooting**."]},
       ],
     },
     "hubungkan-google-drive": {
@@ -749,7 +750,7 @@ export default {
       isi: [
         "Home: what to do today",
         "Creator: all content and its status",
-        "Teleprompter: read while recording",
+        "Camera: read the script while recording",
         "Upload: save the video, copy the caption",
       ],
     },

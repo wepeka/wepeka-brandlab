@@ -761,6 +761,9 @@ body:has(main.view-deck) :is(.consultant-fab, .consultant-fab-hint){ display:non
 .dk-md-hint{ padding:8px 0 4px; border-top:1px solid rgba(27,26,23,.1); font-size:14px; }
 .dk-md-pair{ display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:28px; align-items:start; }
 .dk-md-part{ display:grid; gap:16px; }
+/* A phone screen beside its steps, not on top of them. */
+.dk-md-part.is-phone{ grid-template-columns: 224px minmax(0,1fr); gap:18px; align-items:start; }
+.dk-md-part.is-phone .dk-pic{ max-width:none; }
 .dk-relay li{ display:grid; grid-template-columns: 28px 92px minmax(0,1fr); gap:14px; padding:12px 0; }
 
 .dk-md-role{ display:grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap:20px; align-items:start; }
@@ -894,6 +897,7 @@ body:has(main.view-deck) :is(.consultant-fab, .consultant-fab-hint){ display:non
   .dk-sheet{ padding:6px 14px; border-radius:18px; font-size:15.5px; }
   .dk-pic{ border-width:5px; border-radius:16px; } .dk-pic img{ border-radius:11px; }
   .dk-pic.is-tall{ max-width:300px; }
+  .dk-md-part.is-phone{ grid-template-columns: minmax(0,1fr); } .dk-md-part.is-phone .dk-pic{ max-width:236px; }
   .dk-pin{ width:22px; height:22px; margin:-11px 0 0 -11px; font-size:12px; box-shadow: 0 0 0 2px #fff; }
   .dk-md-list.is-long{ columns:1; }
   .dk-relay li{ grid-template-columns: 28px minmax(0,1fr); gap:4px 12px; } .dk-relay li > span:last-child{ grid-column:2; }

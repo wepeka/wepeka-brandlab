@@ -104,6 +104,7 @@ function langkahHTML(list, { from = 1, marked = [] } = {}) {
 }
 
 const tall = (g) => g.h > g.w;
+const phone = (g) => g.h > g.w * 1.7;
 function gambarHTML(nama, { pins = true, alt = "" } = {}) {
   const g = GAMBAR[nama];
   const dots = pins && g.titik ? Object.entries(g.titik).map(([n, [x, y]]) => `<span class="dk-pin" style="left:${x}%;top:${y}%">${n}</span>`).join("") : "";
@@ -176,7 +177,7 @@ function pageHTML(s, ctx) {
       let n = 1;
       const parts = x.bagian.map((b, k) => {
         const nama = s.page.gambar[k];
-        const html = `<section class="dk-md-part" ${a(3 + k)}>${gambarHTML(nama, { alt, pins: !s.page.tanpaAngka })}<div class="dk-sheet">${langkahHTML(b.langkah, { from: n, marked: markedOf(nama, s.page) })}${b.catatan ? `<p class="dk-md-hint">${rich(b.catatan)}</p>` : ""}</div></section>`;
+        const html = `<section class="dk-md-part${phone(GAMBAR[nama]) ? " is-phone" : ""}" ${a(3 + k)}>${gambarHTML(nama, { alt, pins: !s.page.tanpaAngka })}<div class="dk-sheet">${langkahHTML(b.langkah, { from: n, marked: markedOf(nama, s.page) })}${b.catatan ? `<p class="dk-md-hint">${rich(b.catatan)}</p>` : ""}</div></section>`;
         n += b.langkah.length;
         return html;
       }).join("");
