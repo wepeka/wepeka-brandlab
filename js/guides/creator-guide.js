@@ -177,11 +177,10 @@ function executionSteps() {
       skipIfMissing: false,
     },
     {
-      // The teleprompter lives on the Syuting screen (it used to sit next
-      // to the script while writing). Pointed at, not opened: the tour's
-      // own layer would sit on top of a full-screen teleprompter.
-      selector: "#open-teleprompter",
-      showIf: () => !!qs("#open-teleprompter"),
+      // Brandlab's camera, on the Syuting screen. Pointed at, not opened: the
+      // tour's own layer would sit on top of the full-screen camera.
+      selector: "#open-camera",
+      showIf: () => !!qs("#open-camera"),
       title: t("guide.creator.tp.title"),
       body: t("guide.creator.tp.body"),
     },

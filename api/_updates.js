@@ -29,6 +29,27 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-30-kamera-klip",
+    kind: "feature",
+    title: "Kamera Brandlab: rekam klip demi klip",
+    body: "Sekarang kamu bisa syuting per potongan langsung di Brandlab. Tiap kali kamu tekan **Stop**, klipnya masuk ke barisan di bawah layar dan kamu bisa langsung merekam klip berikutnya, tanpa buka galeri.\n\n- Tampilan kameranya dibuat seperti kamera HP: satu tombol merah besar, dan naskahmu jalan di bagian atas\n- **Jeda** lalu **Lanjut** langsung merekam lagi, tanpa hitungan 3 2 1\n- Mau ada waktu untuk siap-siap? Nyalakan **Timer** 3, 5, atau 10 detik. Pilihanmu diingat\n- Tiap klip bisa ditonton, diulang, dihapus, dan digeser urutannya\n- Selesai syuting, simpan semuanya jadi satu video atau sebagai klip terpisah\n- Kalau halamannya tertutup di tengah rekaman, klip yang sudah direkam tetap ada waktu kontennya dibuka lagi di HP atau laptop yang sama",
+    steps: [
+      "Buka **Create**, lalu **Creator**, dan pilih kontennya. Di langkah **Syuting**, tekan **Rekam di sini**.",
+      "Tekan **Rekam**, baca naskahnya, lalu tekan **Stop**. Klip pertamamu muncul di bawah layar.",
+      "Tekan **Rekam** lagi untuk klip berikutnya. Mau berhenti sebentar di tengah klip? Tekan **Jeda**, lalu **Lanjut**.",
+      "Kalau butuh waktu untuk siap-siap, tekan **Timer** dan pilih 3, 5, atau 10 detik.",
+      "Tekan **Selesai**. Tonton klipnya, atur urutannya, lalu tekan **Simpan** dan pilih satu video atau klip terpisah.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-30/kamera-rekam.jpg", caption: "Tekan Rekam di sini, lalu Rekam. Naskahnya jalan sendiri di atas." },
+      { src: "/assets/announcements/2026-12-30/kamera-klip.jpg", caption: "Klipnya terkumpul di bawah layar. Setelah Selesai, simpan jadi satu video atau terpisah." },
+      { src: "/assets/announcements/2026-12-30/kamera-timer.jpg", caption: "Timer 3, 5, atau 10 detik, kalau kamu mau." },
+      { src: "/assets/announcements/2026-12-30/kamera-laptop.jpg", caption: "Di laptop caranya sama. Spasi untuk mulai dan stop." },
+    ],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Creator",
+  },
+  {
     id: "2026-12-30-creator-satu-layar",
     kind: "feature",
     title: "Creator dan Antrean Video sekarang jadi satu",

@@ -3,6 +3,7 @@
 const S = 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"';
 
 const PATHS = {
+  cameraFlip: `<path d="M4 8.5A1.5 1.5 0 015.5 7H8l1.3-2h5.4L16 7h2.5A1.5 1.5 0 0120 8.5v9a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5z"/><path d="M8.8 12.6a3.3 3.3 0 016-1.3M15.2 13.4a3.3 3.3 0 01-6 1.3"/><path d="M15 9.4v2h-2M9 16.6v-2h2"/>`,
   grip: `<circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none"/>`,
   plus: `<path d="M12 5v14M5 12h14"/>`,
   papan: `<path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/><path d="M8 9h6"/>`,

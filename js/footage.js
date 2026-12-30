@@ -57,6 +57,22 @@ export function canSendFootage(c) {
   return isAdmin(currentUid()) || isClientMember(b) || brandRole(b) === "editor";
 }
 
+// Whether a clip sent now would arrive: the Drive it goes into is connected.
+// `checking`: Wepeka's own Drive hasn't been looked at yet in this tab.
+function driveOn(b) {
+  if (!wepekaSends(b)) return { on: clientDriveLine(b).tone === "on", checking: false };
+  if (!isOwnBrand(b)) return { on: teamOn(b), checking: false };
+  const me = driveInfo();
+  return { on: me.connected, checking: !me.checked };
+}
+// For Brandlab's camera (js/views/clip-sheet.js). `can`: this piece has a
+// Footage box for this account at all.
+export function footageReady(c) {
+  if (!canSendFootage(c)) return { can: false, on: false, checking: false };
+  return { can: true, ...driveOn(getBrand(c.brandId)) };
+}
+export const checkFootageDrive = () => ensureDrive();
+
 // A folder to read clips from, by its link: Wepeka and its team, on a brand
 // with no client (or a piece that has one already), never on Quatro's.
 const canLink = (c) => { const b = getBrand(c.brandId); return linkAllowed(b) && teamOn(b) && canSendFootage(c) && (ownDrive(b) || !!c.footage?.link); };
@@ -150,6 +166,31 @@ function addClips(c, files) {
   if (!job.running) run(c.id);
 }
 
+// Clips from Brandlab's camera, in the order they are in there: "Klip 01.mp4",
+// "Klip 02.mp4" …, on from the ones this piece already has, so Drive and the
+// laptop list them in the order of the story. `onSent(id)`: that clip is in
+// Drive and on the piece's list, so its copy on this device can go.
+const CLIP_NAME = /^Klip (\d+)\b/i;
+export function clipFileNames(count, taken, ext = () => "mp4") {
+  const last = taken.reduce((m, n) => Math.max(m, Number(CLIP_NAME.exec(n || "")?.[1]) || 0), 0);
+  return Array.from({ length: count }, (_, i) => `Klip ${String(last + i + 1).padStart(2, "0")}.${ext(i)}`);
+}
+export function sendTakes(contentId, takes, onSent) {
+  const c = getContent(contentId);
+  if (!c || !takes.length) return;
+  const job = JOBS.get(contentId) || { items: [], running: false };
+  JOBS.set(contentId, job);
+  const names = clipFileNames(takes.length, [...(c.footage?.files || []), ...job.items].map((x) => x.name), (i) => takes[i].ext);
+  takes.forEach(({ id, blob }, i) => {
+    const file = new File([blob], names[i], { type: blob.type || "video/mp4" });
+    job.items.push({ file, size: file.size, name: file.name, pct: 0, state: "wait", error: "", take: id, sent: () => onSent?.(id) });
+  });
+  paint(contentId);
+  if (!job.running) run(contentId);
+}
+// Camera clips on their way (or waiting for "Coba lagi"): not offered twice.
+export const takesInFlight = (contentId) => new Set((JOBS.get(contentId)?.items || []).filter((x) => x.take && x.state !== "done").map((x) => x.take));
+
 async function run(contentId) {
   const job = JOBS.get(contentId);
   if (!job || job.running) return;
@@ -182,6 +223,7 @@ async function run(contentId) {
           await review("footage-add", { contentId, ids: [id] });
           item.state = "done";
           item.file = null; // let the memory go
+          item.sent?.();
         } catch (e) {
           item.state = "fail";
           item.error = e.code || "network";
@@ -340,8 +382,7 @@ function innerHTML(c) {
   const mine = own && isOwnBrand(b);
   // Wepeka's account knows its own Drive; its team hears it from the server.
   const me = driveInfo();
-  const checking = mine && !me.checked;
-  const on = own ? (mine ? me.connected : teamOn(b)) : clientDriveLine(b).tone === "on";
+  const { on, checking } = driveOn(b);
   const amClient = isClientMember(b);
   const job = JOBS.get(c.id);
   const email = own ? (mine ? me.email : "Wepeka") : b.clientDrive?.email || "";
@@ -372,7 +413,7 @@ function innerHTML(c) {
       ${job?.items.some((x) => x.state !== "done") ? `<ul class="ft-list ft-jobs">${job.items.map((x, i) => (x.state === "done" ? "" : rowHTML(x, i))).join("")}</ul>${job.running ? `<p class="ft-muted ft-keep">${icon("info", { size: 13 })}<span>${t("ft.keepOpen")}</span></p>` : ""}` : ""}
       ${files.length ? `
       <ul class="ft-list">
-        ${files.slice().reverse().map((f) => `
+        ${files.map((f) => `
         <li class="ft-row is-done">
           <span class="ft-ico">${icon(kindIcon(f.type, f.name), { size: 15 })}</span>
           <span class="ft-name"><b>${escapeHtml(f.name)}</b><small>${mb(f.size)} · ${escapeHtml(f.who || "")}${f.at ? ` · ${when(f.at)}` : ""}</small></span>

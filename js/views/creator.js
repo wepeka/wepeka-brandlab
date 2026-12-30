@@ -6,6 +6,8 @@ import { getTracker } from "../sales-tracker.js";
 import { revenueOfContent } from "../content-money.js";
 import { openContentEditor } from "./content-editor.js";
 import { openTeleprompter } from "./teleprompter.js";
+import { openRecordMode } from "./teleprompter-record.js";
+import { clipsBoxHTML, wireClipsBox } from "./clip-sheet.js";
 import { openIdeaSearch } from "../idea-search.js";
 import { consumeNavContext, go } from "../nav-context.js";
 import { openModal, closeOverlay, confirmDialog } from "../modals.js";
@@ -1312,7 +1314,7 @@ function paint(root, brandId, state, refresh) {
       mode: scriptEditorMode(),
       onChange: save,
       onClose: (text) => save(text),
-      onTeleprompter: (text) => openTeleprompter(spokenText(text), { title: selected.title || t("common.untitled") }),
+      onTeleprompter: (text) => openTeleprompter(spokenText(text), { title: selected.title || t("common.untitled"), contentId }),
       onHookTemplate: () =>
         openTemplatePicker((line) => {
           focus.setValue(withTemplateHook(focus.value, line));
@@ -1356,9 +1358,23 @@ function paint(root, brandId, state, refresh) {
       const currentScript = qs("#f-script", root)?.value ?? selected.script;
       // A beat script holds directions too (Visual / Teks layar): only the
       // lines to say go on the prompter.
-      openTeleprompter(spokenText(currentScript), { title: selected.title || t("common.untitled") });
+      openTeleprompter(spokenText(currentScript), { title: selected.title || t("common.untitled"), contentId: selected.id });
     });
   }
+  // Brandlab's camera, straight from the Syuting step.
+  const film = (retake = null) => {
+    const c = getContent(selected.id) || selected;
+    openRecordMode({
+      text: isPovContent(c) ? "" : spokenText(c.script || ""),
+      title: c.title || t("common.untitled"),
+      contentId: c.id,
+      facing: isPovContent(c) ? "environment" : "",
+      retake,
+      onExit: () => qs("#open-camera", root)?.focus?.(),
+    });
+  };
+  qs("#open-camera", root)?.addEventListener("click", () => film());
+  wireClipsBox(root, selected, { film });
 
   const openAiFor = (opts = {}) => {
     const current = {
@@ -1982,12 +1998,21 @@ function phaseHead(c) {
   `;
 }
 
+// Two ways to shoot from here: Brandlab's camera (the script rolls on it, the
+// clips gather below), or the script to read next to a camera of one's own.
+function cameraHTML(c) {
+  return `
+      <button type="button" class="tp-cta tp-cta-rec" id="open-camera"><i class="tp-rec-ring" aria-hidden="true"></i><span>${t("creator.cameraCta")}<small>${t(isPovContent(c) ? "creator.cameraHintPov" : "creator.cameraHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>
+      ${isPovContent(c) ? "" : `<button type="button" class="tp-cta tp-cta-read" id="open-teleprompter">${icon("teleprompter", { size: 18 })}<span>${t("creator.teleprompterCta")}</span></button>`}
+      ${clipsBoxHTML(c)}`;
+}
+
 function executionPanel(c) {
   return `
     <div class="card glass-card">
       ${phaseHead(c)}
       <div class="page-eyebrow" style="margin-bottom:4px;">${escapeHtml(c.title || t("common.untitled"))}</div>
-      ${isPovContent(c) ? "" : `<button type="button" class="tp-cta" id="open-teleprompter">${icon("teleprompter", { size: 20 })}<span>${t("creator.teleprompterCta")}<small>${t("creator.teleprompterHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>`}
+      ${isCarouselContent(c) ? "" : cameraHTML(c)}
       ${canSeePlan(c.brandId) ? shootPlanHTML(c) : ""}
       ${footageBoxHTML(c)}
       ${isCarouselContent(c) ? slidesReadHTML(c.script) : stageScriptHTML(c.script)}
@@ -2028,6 +2053,7 @@ function editingPanel(c) {
     <div class="card glass-card">
       ${phaseHead(c)}
       <div class="page-eyebrow" style="margin-bottom:20px;">${escapeHtml(c.title || t("common.untitled"))}</div>
+      ${isCarouselContent(c) ? "" : clipsBoxHTML(c)}
       ${canSeePosting(c) ? `${editTipsToo(c) ? editingAppsHTML() : ""}${editStepVideoHTML(c)}` : editingAppsHTML()}
       <button type="button" class="btn btn-primary btn-block stage-big-action" id="mark-edited-big" ${isClientOnly(c) ? "hidden" : ""}>${icon("check", { size: 20 })}${t("cr.doneEditing")}</button>
     </div>
@@ -2511,7 +2537,7 @@ function scriptStepHTML(c, { review, docked }) {
 function shootStepHTML(c, { review }) {
   const designed = isDesigned(c);
   return `
-    ${designed || isPovContent(c) ? "" : `<button type="button" class="tp-cta" id="open-teleprompter">${icon("teleprompter", { size: 20 })}<span>${t("creator.teleprompterCta")}<small>${t("creator.teleprompterHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>`}
+    ${designed ? "" : cameraHTML(c)}
     ${canSeePlan(c.brandId) ? shootPlanHTML(c) : ""}
     ${footageBoxHTML(c)}
     ${isCarouselContent(c) ? slidesReadHTML(c.script) : stageScriptHTML(c.script)}
@@ -2540,6 +2566,7 @@ function editAppsSimpleHTML() {
 // editing-app tips. One piece, one page (owner, 2026-11-02).
 function editStepHTML(c, { review }) {
   return `
+    ${isDesigned(c) ? "" : clipsBoxHTML(c)}
     ${canSeePosting(c) ? `${editTipsToo(c) ? editAppsSimpleHTML() : ""}${postingMountHTML(c, "video")}` : editAppsSimpleHTML()}
     ${review || isClientOnly(c) ? "" : nextBtnHTML("mark-edited-big", t("cr.doneEditing"), "upload", { check: true })}`;
 }

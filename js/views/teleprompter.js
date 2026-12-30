@@ -40,7 +40,7 @@ function saveLight(light) {
 // scroll speed and text size, play/pause, restart, the fill light, and
 // "Rekam video": record straight from the camera with the script rolling
 // right under it (js/views/teleprompter-record.js).
-export function openTeleprompter(scriptText, { title = "" } = {}) {
+export function openTeleprompter(scriptText, { title = "", contentId = "" } = {}) {
   const hasScript = !!(scriptText && scriptText.trim());
   const light = loadLight();
 
@@ -212,6 +212,7 @@ export function openTeleprompter(scriptText, { title = "" } = {}) {
     recMode = openRecordMode({
       text: hasScript ? scriptText : "",
       title,
+      contentId,
       onExit: () => {
         recMode = null;
         if (document.body.contains(recBtn)) recBtn.focus?.();
@@ -240,9 +241,8 @@ export function openTeleprompter(scriptText, { title = "" } = {}) {
     overlay.remove();
   }
   function onKeydown(e) {
-    if (e.key !== "Escape") return;
-    if (recMode) recMode.onEscape();
-    else close();
+    // The camera on top has its own Esc.
+    if (e.key === "Escape" && !recMode) close();
   }
 
   overlay.querySelector("#tp-close").addEventListener("click", close);
