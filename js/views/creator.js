@@ -6,6 +6,8 @@ import { getTracker } from "../sales-tracker.js";
 import { revenueOfContent } from "../content-money.js";
 import { openContentEditor } from "./content-editor.js";
 import { openTeleprompter } from "./teleprompter.js";
+import { openRecordMode } from "./teleprompter-record.js";
+import { clipsBoxHTML, wireClipsBox } from "./clip-sheet.js";
 import { openIdeaSearch } from "../idea-search.js";
 import { consumeNavContext, go } from "../nav-context.js";
 import { openModal, closeOverlay, confirmDialog } from "../modals.js";
@@ -38,7 +40,7 @@ import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
 import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
-import { canSeePosting, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
+import { canSeePosting, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
@@ -1312,7 +1314,7 @@ function paint(root, brandId, state, refresh) {
       mode: scriptEditorMode(),
       onChange: save,
       onClose: (text) => save(text),
-      onTeleprompter: (text) => openTeleprompter(spokenText(text), { title: selected.title || t("common.untitled") }),
+      onTeleprompter: (text) => openTeleprompter(spokenText(text), { title: selected.title || t("common.untitled"), contentId }),
       onHookTemplate: () =>
         openTemplatePicker((line) => {
           focus.setValue(withTemplateHook(focus.value, line));
@@ -1356,9 +1358,23 @@ function paint(root, brandId, state, refresh) {
       const currentScript = qs("#f-script", root)?.value ?? selected.script;
       // A beat script holds directions too (Visual / Teks layar): only the
       // lines to say go on the prompter.
-      openTeleprompter(spokenText(currentScript), { title: selected.title || t("common.untitled") });
+      openTeleprompter(spokenText(currentScript), { title: selected.title || t("common.untitled"), contentId: selected.id });
     });
   }
+  // Brandlab's camera, straight from the Syuting step.
+  const film = (retake = null) => {
+    const c = getContent(selected.id) || selected;
+    openRecordMode({
+      text: isPovContent(c) ? "" : spokenText(c.script || ""),
+      title: c.title || t("common.untitled"),
+      contentId: c.id,
+      facing: isPovContent(c) ? "environment" : "",
+      retake,
+      onExit: () => qs("#open-camera", root)?.focus?.(),
+    });
+  };
+  qs("#open-camera", root)?.addEventListener("click", () => film());
+  wireClipsBox(root, selected, { film });
 
   const openAiFor = (opts = {}) => {
     const current = {
@@ -1982,12 +1998,21 @@ function phaseHead(c) {
   `;
 }
 
+// Two ways to shoot from here: Brandlab's camera (the script rolls on it, the
+// clips gather below), or the script to read next to a camera of one's own.
+function cameraHTML(c) {
+  return `
+      <button type="button" class="tp-cta tp-cta-rec" id="open-camera"><i class="tp-rec-ring" aria-hidden="true"></i><span>${t("creator.cameraCta")}<small>${t(isPovContent(c) ? "creator.cameraHintPov" : "creator.cameraHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>
+      ${isPovContent(c) ? "" : `<button type="button" class="tp-cta tp-cta-read" id="open-teleprompter">${icon("teleprompter", { size: 18 })}<span>${t("creator.teleprompterCta")}</span></button>`}
+      ${clipsBoxHTML(c)}`;
+}
+
 function executionPanel(c) {
   return `
     <div class="card glass-card">
       ${phaseHead(c)}
       <div class="page-eyebrow" style="margin-bottom:4px;">${escapeHtml(c.title || t("common.untitled"))}</div>
-      ${isPovContent(c) ? "" : `<button type="button" class="tp-cta" id="open-teleprompter">${icon("teleprompter", { size: 20 })}<span>${t("creator.teleprompterCta")}<small>${t("creator.teleprompterHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>`}
+      ${isCarouselContent(c) ? "" : cameraHTML(c)}
       ${canSeePlan(c.brandId) ? shootPlanHTML(c) : ""}
       ${footageBoxHTML(c)}
       ${isCarouselContent(c) ? slidesReadHTML(c.script) : stageScriptHTML(c.script)}
@@ -2028,6 +2053,7 @@ function editingPanel(c) {
     <div class="card glass-card">
       ${phaseHead(c)}
       <div class="page-eyebrow" style="margin-bottom:20px;">${escapeHtml(c.title || t("common.untitled"))}</div>
+      ${isCarouselContent(c) ? "" : clipsBoxHTML(c)}
       ${canSeePosting(c) ? `${editTipsToo(c) ? editingAppsHTML() : ""}${editStepVideoHTML(c)}` : editingAppsHTML()}
       <button type="button" class="btn btn-primary btn-block stage-big-action" id="mark-edited-big" ${isClientOnly(c) ? "hidden" : ""}>${icon("check", { size: 20 })}${t("cr.doneEditing")}</button>
     </div>
@@ -2292,7 +2318,9 @@ const isPhone = () => !!window.matchMedia?.("(max-width: 860px)").matches;
 const isWideDock = () => !!window.matchMedia?.("(min-width: 1180px)").matches;
 // A carousel or a photo is designed, not shot.
 const isDesigned = (c) => isCarouselContent(c) || /static|post|foto|photo|image/i.test(c?.format || "");
-const stepLabel = (key, c) => (key === "shoot" && isDesigned(c) ? t("cw.step.design") : t(`cw.step.${key}`));
+const stepLabel = (key, c) => (key === "shoot" && isDesigned(c) ? t("cw.step.design") : stepName(key, c));
+// Where a piece stands, on its card: "Edit", and for its client "Perlu dicek", "Sedang direvisi" …
+const stageLabel = (key, c) => (key === "edit" ? stageWord(c, key) : stepLabel(key, c));
 const wantsDock = (step) => step === "idea" || step === "script";
 
 const FOLDER_COLOR = {
@@ -2322,7 +2350,7 @@ function bigItemHTML(c, arrive) {
   const meta = [c.platform, c.format].filter(Boolean).map(escapeHtml).join(" · ");
   return `
     <div class="cw-item is-selected${arrive ? " is-arriving" : ""}" data-select="${c.id}" aria-current="true" style="--stage:${STEP_COLOR[step]};--stage2:${STEP_COLOR2[step]};">
-      <div class="cw-item-top"><span class="cw-item-stage">${step === "done" ? t("cw.step.done") : `${stepLabel(step, c)} · ${n}/5`}</span><span class="cw-item-right">${shortWhen(c)}${delBtnHTML(c)}</span></div>
+      <div class="cw-item-top"><span class="cw-item-stage">${step === "done" ? t("cw.step.done") : `${stageLabel(step, c)} · ${n}/5`}</span><span class="cw-item-right">${shortWhen(c)}${delBtnHTML(c)}</span></div>
       <div class="cw-item-title">${escapeHtml(c.title || t("common.untitled"))}</div>
       ${stepBarsHTML(c)}
       ${meta ? `<div class="cw-item-meta">${meta}</div>` : ""}
@@ -2332,10 +2360,10 @@ function bigItemHTML(c, arrive) {
 function smallItemHTML(c, { withStep = false } = {}) {
   const step = currentStep(c);
   return `
-    <div class="cw-item" data-select="${c.id}" style="--stage:${STEP_COLOR[step]};" title="${escapeHtml(stepLabel(step, c))}">
+    <div class="cw-item" data-select="${c.id}" style="--stage:${STEP_COLOR[step]};" title="${escapeHtml(stageLabel(step, c))}">
       <span class="cw-item-dot" aria-hidden="true"></span>
       <span class="cw-item-name">${escapeHtml(c.title || t("common.untitled"))}</span>
-      ${withStep ? `<span class="cw-item-step">${escapeHtml(step === "done" ? t("cw.step.done") : stepLabel(step, c))}</span>` : ""}
+      ${withStep ? `<span class="cw-item-step">${escapeHtml(step === "done" ? t("cw.step.done") : stageLabel(step, c))}</span>` : ""}
       ${shortWhen(c)}
       ${delBtnHTML(c)}
     </div>`;
@@ -2511,7 +2539,7 @@ function scriptStepHTML(c, { review, docked }) {
 function shootStepHTML(c, { review }) {
   const designed = isDesigned(c);
   return `
-    ${designed || isPovContent(c) ? "" : `<button type="button" class="tp-cta" id="open-teleprompter">${icon("teleprompter", { size: 20 })}<span>${t("creator.teleprompterCta")}<small>${t("creator.teleprompterHint")}</small></span>${icon("arrowRight", { size: 14 })}</button>`}
+    ${designed ? "" : cameraHTML(c)}
     ${canSeePlan(c.brandId) ? shootPlanHTML(c) : ""}
     ${footageBoxHTML(c)}
     ${isCarouselContent(c) ? slidesReadHTML(c.script) : stageScriptHTML(c.script)}
@@ -2540,6 +2568,7 @@ function editAppsSimpleHTML() {
 // editing-app tips. One piece, one page (owner, 2026-11-02).
 function editStepHTML(c, { review }) {
   return `
+    ${isDesigned(c) ? "" : clipsBoxHTML(c)}
     ${canSeePosting(c) ? `${editTipsToo(c) ? editAppsSimpleHTML() : ""}${postingMountHTML(c, "video")}` : editAppsSimpleHTML()}
     ${review || isClientOnly(c) ? "" : nextBtnHTML("mark-edited-big", t("cr.doneEditing"), "upload", { check: true })}`;
 }
@@ -2685,7 +2714,7 @@ function upcomingHTML(m) {
     const step = currentStep(c);
     return `<div class="cw-up" data-select="${c.id}" style="--sc:${STEP_COLOR[step]};">
       <span class="cw-up-date"><b>${d.getDate()}</b><small>${escapeHtml(d.toLocaleDateString(loc, { month: "short" }))}</small></span>
-      <span class="cw-up-text"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small><i></i>${escapeHtml(stepLabel(step, c))}${c.platform ? ` · ${escapeHtml(c.platform)}` : ""}</small></span>
+      <span class="cw-up-text"><b>${escapeHtml(c.title || t("common.untitled"))}</b><small><i></i>${escapeHtml(stageLabel(step, c))}${c.platform ? ` · ${escapeHtml(c.platform)}` : ""}</small></span>
     </div>`;
   }).join("");
   return `<div class="cw-sched"><div class="cw-sched-head"><b>${t("cw.ov.sched")}</b></div>${rows || `<p class="cw-sched-empty">${t("cw.ov.schedNone")}</p>`}</div>`;
@@ -2697,7 +2726,7 @@ export function statsHTML(all) {
   const total = open + s.posted;
   const pct = total ? Math.round((s.posted / total) * 100) : 0;
   const kpi = (cls, n, label) => `<div class="cw-kpi ${cls}${cls === "is-late" && n ? " is-alert" : ""}"><span class="cw-kpi-label">${label}</span><b>${n}</b></div>`;
-  const bar = s.steps.filter((x) => x.n).map((x) => `<i style="flex:${x.n};--sc:${STEP_COLOR[x.key]};" title="${escapeHtml(stepLabel(x.key, {}))} · ${x.n}"></i>`).join("");
+  const bar = s.steps.filter((x) => x.n).map((x) => `<i style="flex:${x.n};--sc:${STEP_COLOR[x.key]};" title="${escapeHtml(stepName(x.key, all[0]?.brandId))} · ${x.n}"></i>`).join("");
   return `
     <div class="cw-stats-view">
       <div class="cw-hero">
@@ -2718,7 +2747,7 @@ export function statsHTML(all) {
       ${open ? `<div class="cw-flow" aria-label="${escapeHtml(t("cw.ov.stages"))}">
         <div class="cw-flow-head"><b>${t("cw.ov.stages")}</b></div>
         <div class="cw-flow-bar">${bar}</div>
-        <div class="cw-stages">${s.steps.map((x) => `<span class="cw-stage-chip${x.n ? "" : " is-zero"}" style="--sc:${STEP_COLOR[x.key]};"><i></i>${escapeHtml(stepLabel(x.key, {}))}<b>${x.n}</b></span>`).join("")}</div>
+        <div class="cw-stages">${s.steps.map((x) => `<span class="cw-stage-chip${x.n ? "" : " is-zero"}" style="--sc:${STEP_COLOR[x.key]};"><i></i>${escapeHtml(stepName(x.key, all[0]?.brandId))}<b>${x.n}</b></span>`).join("")}</div>
       </div>` : ""}
     </div>`;
 }

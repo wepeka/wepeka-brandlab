@@ -26,7 +26,7 @@ import { mountAiReport } from "../ai-report.js";
 import { openScriptBulkPdf } from "../script-pdf.js";
 import { createArtSVG } from "../create-art.js";
 import { stageColor, stageOf } from "../stage-colors.js";
-import { postingBadgeHTML, postingDotHTML, uploadMenuItemHTML, uploadForDate, handleFileDrop, reviewButtonHTML, wirePosting } from "../posting.js";
+import { stageWord, postingBadgeHTML, postingDotHTML, uploadMenuItemHTML, uploadForDate, handleFileDrop, reviewButtonHTML, wirePosting } from "../posting.js";
 import { canSeePlan, planBodyHTML, wirePlanBody, planBusy } from "./rencana.js";
 
 // Series days (Jadwal Kerja: "Rabu = Bedah Brand") still waiting for their
@@ -67,7 +67,7 @@ const GOAL_LANE_COLOR = { event: "var(--accent)", audience: "var(--track-social)
 const guidedNow = () => getMode() === "guided";
 // Phones: the month is a grid of dots with the picked day's pieces below it.
 const compactNow = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 640px)").matches;
-const stageLabel = (c) => (guidedNow() ? t(`cw.step.${stageOf(c)}`) : STATUS_LABELS[c.status] || c.status);
+const stageLabel = (c) => (guidedNow() ? stageWord(c) : STATUS_LABELS[c.status] || c.status);
 const dateOf = (c) => c.scheduleDate || c.publishedDate;
 const isSlotItem = (c) => !!c.fromGoal && c.status === "idea";
 const longDay = (dateISO) => new Date(`${dateISO}T00:00:00`).toLocaleDateString(getLang() === "en" ? "en-US" : "id-ID", { weekday: "long" });

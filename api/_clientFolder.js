@@ -20,7 +20,7 @@
 //
 // Never on Quatro's brands (linkAllowed): children are on camera.
 import { fail } from "./_review.js";
-import { linkAllowed, hasClient } from "./_footage.js";
+import { linkAllowed, hasClient, ownFootageDrive } from "./_footage.js";
 import { driveName, ensureFolder, FILE_ID_RE } from "./_clientDrive.js";
 
 const API = "https://www.googleapis.com/drive/v3";
@@ -29,6 +29,16 @@ const FOLDER = "application/vnd.google-apps.folder";
 export function clientFolderOf(brand, isAdminUid) {
   const cf = brand?.clientFolder;
   return cf && FILE_ID_RE.test(String(cf.id || "")) && isAdminUid(brand.ownerId) && linkAllowed(brand) && hasClient(brand) ? cf : null;
+}
+
+// Who may say which folder it is: Wepeka and its team, and since 2026-12-30
+// that brand's own client. The link only: the key that writes in it never
+// leaves the server for them.
+export function folderSetter(brand, uid, isAdminUid) {
+  const m = brand && isAdminUid(brand.ownerId) ? brand.members?.[uid] : null;
+  if (!m?.klien || m.disabled) return ownFootageDrive(brand, uid, isAdminUid);
+  if (!linkAllowed(brand)) throw fail(403, "link-off");
+  return uid;
 }
 
 const keyHeader = ({ id, rk }) => (rk ? { "x-goog-drive-resource-keys": `${id}/${rk}` } : {});

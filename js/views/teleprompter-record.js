@@ -1,7 +1,11 @@
 import { icon } from "../icons.js";
 import { escapeHtml } from "../dom.js";
-import { t, getLang } from "../i18n.js";
+import { t } from "../i18n.js";
 import { makeAdjustable } from "../box-adjust.js";
+import { currentUid } from "../account.js";
+import { takesInFlight } from "../footage.js";
+import { startClip, addPart, patchClip, dropClip, listClips, nextPlace, inOrder, isLoose, holdClip, releaseClip, roomLeft, keepStorage } from "../clip-store.js";
+import { openClipSheet, clipTileHTML } from "./clip-sheet.js";
 
 // Record mode for the teleprompter (opened from js/views/teleprompter.js):
 // the front camera fills the screen, the script rolls in a narrow band at
@@ -12,14 +16,25 @@ import { makeAdjustable } from "../box-adjust.js";
 // video. "Video cermin" (on by default, owner's ask 2026-10-15) saves the
 // file mirrored like the preview, by drawing each camera frame flipped onto
 // a canvas and recording that. Phone and laptop webcam work the same way.
-// A take can be paused and continued (owner's ask, 2026-10-17): the pause
-// button sits where the exit button was, the file keeps only the recorded
-// parts, and continuing gets the same 3-2-1 as the start.
+// A take can be paused and continued (owner's ask, 2026-10-17); the file
+// keeps only the recorded parts.
+//
+// Filming in cuts (owner, 2026-12-30: "cut selesai bisa langsung masukin …
+// ditambah-tambahin di stack"): Stop puts the clip in the row above the
+// button and the camera is ready for the next one at once. The row is the
+// piece's (js/clip-store.js): it outlives this screen. "Selesai" opens it
+// (js/views/clip-sheet.js) to watch, redo, sort, and send to Footage.
+// Continuing after a pause films right away; the countdown is a timer one
+// sets, off by default ("Pause-nya jangan pakai 3 2 1 kelamaan").
 
 const PREFS_KEY = "contentos:tp-rec";
-// Long takes live in memory until they're saved; a phone browser tab that
-// holds several hundred MB can get killed and lose the whole take.
+// One clip at most this long. Where clips have to stay in memory (no room
+// in the browser's storage) it is the limit for all of them together: a phone
+// tab that holds several hundred MB can get killed and lose them.
 const MAX_MS = 10 * 60 * 1000;
+export const TIMERS = [0, 3, 5, 10]; // seconds before a clip starts
+const BITS = 6_000_000;
+const MB_PER_MIN = (BITS / 8 / 1024 / 1024) * 60 * 1.05;
 // Speed is words per second, not pixels: the band is narrow and the text
 // size changes, so "4" should read at the same pace whatever the layout.
 const WORDS_PER_SEC_PER_STEP = 0.7;
@@ -98,17 +113,19 @@ export function formatDuration(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function formatSize(bytes) {
-  const mb = bytes / (1024 * 1024);
-  const n = mb.toLocaleString(getLang() === "en" ? "en-US" : "id-ID", { maximumFractionDigits: mb >= 10 ? 0 : 1 });
-  return `${n} MB`;
+// Minutes of filming that still fit, said only when it's getting tight.
+export function minutesLeft(bytes) {
+  const min = Math.floor(bytes / (1024 * 1024) / MB_PER_MIN);
+  return Number.isFinite(min) && min < 12 ? min : null;
 }
 
 function loadPrefs(phone) {
-  const fallback = { speed: 4, size: phone ? 26 : 30, sliders: true, mirror: true };
+  const fallback = { speed: 4, size: phone ? 26 : 30, mirror: true, text: true, timer: 0, facing: "user" };
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
-    return saved && typeof saved === "object" ? { ...fallback, ...saved } : fallback;
+    const prefs = saved && typeof saved === "object" ? { ...fallback, ...saved } : fallback;
+    if (!TIMERS.includes(prefs.timer)) prefs.timer = 0;
+    return prefs;
   } catch {
     return fallback;
   }
@@ -121,52 +138,72 @@ function savePrefs(prefs) {
   }
 }
 
-export function openRecordMode({ text = "", title = "", onExit } = {}) {
+// contentId: the piece the clips belong to. facing: "environment" to start on
+// the back camera (a POV has no one talking). retake: the clip to film again.
+export function openRecordMode({ text = "", title = "", contentId = "", facing = "", retake = null, onExit } = {}) {
   const platform = devicePlatform();
   const phone = platform !== "desktop" || !!globalThis.matchMedia?.("(pointer: coarse)").matches;
   const prefs = loadPrefs(phone);
   const hasText = !!text.trim();
   const preferredType = pickRecordingType();
   const wordCount = Math.max(1, (text.match(/\S+/g) || []).length);
+  const uid = currentUid() || "";
+  const piece = contentId || "lepas";
+  let side = phone ? facing || prefs.facing : "user";
 
   const el = document.createElement("div");
-  el.className = "tpr";
+  el.className = `tpr${phone ? " is-phone" : ""}`;
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-label", t("tp.rec.label"));
   el.style.setProperty("--tpr-size", `${prefs.size}px`);
+  const switchHTML = (key, on, label, note = "") => `
+        <div class="tpr-line">
+          <span id="tpr-${key}-label">${label}${note ? `<small>${note}</small>` : ""}</span>
+          <button type="button" class="tpr-switch" id="tpr-${key}" role="switch" aria-checked="${on}" aria-labelledby="tpr-${key}-label"><i></i></button>
+        </div>`;
+  const panelHead = (label) => `<header>${label}<button type="button" data-panel-close aria-label="${t("tp.rec.close")}" title="${t("tp.rec.close")}">${icon("x", { size: 20 })}</button></header>`;
   el.innerHTML = `
     <video class="tpr-cam" playsinline muted autoplay></video>
     <div class="tpr-top">
       <div class="tpr-band" id="tpr-band" title="${t("tp.rec.tapText")}">
         <span class="tpr-band-move" id="tpr-band-move" title="${t("tp.rec.moveBand")}" aria-hidden="true"></span>
         <div class="tpr-scroll" id="tpr-scroll">
-          <div class="tpr-text" id="tpr-text">${hasText ? escapeHtml(text) : `<span class="tpr-faint">${t("tp.noScript")}</span>`}</div>
+          <div class="tpr-text" id="tpr-text">${escapeHtml(text)}</div>
         </div>
       </div>
-      <div class="tpr-status">
-        <span class="tpr-timer" id="tpr-timer" hidden><i></i><span class="tpr-timer-label" id="tpr-timer-label" hidden>${t("tp.rec.paused")}</span><span id="tpr-time">0:00</span></span>
-        <button type="button" class="tpr-chip" id="tpr-roll" ${hasText ? "" : "hidden"}></button>
-        <button type="button" class="tpr-chip" id="tpr-top" hidden>${icon("refresh", { size: 13 })}<span>${t("tp.rec.fromTop")}</span></button>
+      <div class="tpr-under">
+        <button type="button" class="tpr-tool tpr-exit" id="tpr-exit"><i>${icon("x", { size: 22 })}</i><span>${t("tp.rec.close")}</span></button>
+        <span class="tpr-timer" id="tpr-timer" role="timer" hidden><i></i><span id="tpr-time">0:00</span><b id="tpr-timer-label" hidden>${t("tp.rec.paused")}</b></span>
+        <button type="button" class="tpr-chip" id="tpr-roll" hidden></button>
+        <div class="tpr-rail" id="tpr-rail">
+          ${phone ? `<button type="button" class="tpr-tool" id="tpr-flip"><i>${icon("cameraFlip", { size: 22 })}</i><span>${t("tp.rec.flip")}</span></button>` : ""}
+          <button type="button" class="tpr-tool" id="tpr-timer-btn" aria-expanded="false" aria-controls="tpr-panel-timer"><i>${icon("clock", { size: 22 })}</i><span id="tpr-timer-name"></span></button>
+          <button type="button" class="tpr-tool" id="tpr-aa" aria-expanded="false" aria-controls="tpr-panel-set"><i>${icon("sliders", { size: 22 })}</i><span>${t("tp.rec.settings")}</span></button>
+        </div>
       </div>
-      <p class="tpr-hint" id="tpr-hint" hidden></p>
     </div>
     <div class="tpr-count" id="tpr-count" hidden aria-live="assertive"></div>
     <div class="tpr-bottom" id="tpr-bottom">
-      <div class="tpr-sliders" id="tpr-sliders" ${prefs.sliders ? "" : "hidden"}>
-        <label class="tpr-slider"><span>${t("tp.speed")}</span><input type="range" id="tpr-speed" min="1" max="10" step="0.5" value="${prefs.speed}" /></label>
-        <label class="tpr-slider"><span>${t("tp.size")}</span><input type="range" id="tpr-size" min="18" max="48" value="${prefs.size}" /></label>
-        <div class="tpr-slider tpr-switch-row">
-          <span id="tpr-mirror-label">${t("tp.rec.mirror")}</span>
-          <small class="tpr-switch-state" id="tpr-mirror-state">${t(prefs.mirror ? "tp.rec.on" : "tp.rec.off")}</small>
-          <button type="button" class="tpr-switch" id="tpr-mirror" role="switch" aria-checked="${prefs.mirror}" aria-labelledby="tpr-mirror-label"><i></i></button>
+      <div class="tpr-panel" id="tpr-panel-timer" hidden>
+        ${panelHead(t("tp.rec.timerTitle"))}
+        <div class="tpr-options" role="radiogroup" aria-label="${t("tp.rec.timerTitle")}">
+          ${TIMERS.map((n) => `<button type="button" role="radio" data-timer="${n}" aria-checked="${n === prefs.timer}">${n ? t("tp.rec.timerSec", { n }) : t("tp.rec.off")}</button>`).join("")}
         </div>
       </div>
+      <div class="tpr-panel" id="tpr-panel-set" hidden>
+        ${panelHead(t("tp.rec.settings"))}
+        ${hasText ? `${switchHTML("text-on", prefs.text, t("tp.rec.showText"))}
+        <label class="tpr-line"><span>${t("tp.speed")}<small>${t("tp.rec.tapText")}</small></span><input type="range" id="tpr-speed" min="1" max="10" step="0.5" value="${prefs.speed}" /></label>
+        <label class="tpr-line"><span>${t("tp.size")}</span><input type="range" id="tpr-size" min="18" max="48" value="${prefs.size}" /></label>` : ""}
+        ${switchHTML("mirror", prefs.mirror, t("tp.rec.mirror"), t("tp.rec.mirrorNote"))}
+      </div>
+      <p class="tpr-hint" id="tpr-hint" hidden><span id="tpr-hint-text"></span><button type="button" id="tpr-hint-stop" hidden>${t("tp.rec.retakeStop")}</button></p>
+      <div class="tpr-strip" id="tpr-strip" role="list" aria-label="${t("cs.row")}" hidden></div>
       <div class="tpr-bar">
-        <button type="button" class="tpr-round" id="tpr-exit" aria-label="${t("tp.rec.exit")}" title="${t("tp.rec.exit")}">${icon("x", { size: 20 })}</button>
-        <button type="button" class="tpr-pause" id="tpr-pause" hidden></button>
-        <button type="button" class="tpr-rec" id="tpr-rec" aria-label="${t("tp.rec.start")}" disabled><span></span></button>
-        <button type="button" class="tpr-round tpr-aa" id="tpr-aa" aria-label="${t("tp.rec.settings")}" title="${t("tp.rec.settings")}" aria-expanded="${prefs.sliders}">${icon("gear", { size: 20 })}</button>
+        <button type="button" class="tpr-side tpr-pause" id="tpr-pause" hidden></button>
+        <button type="button" class="tpr-main" id="tpr-rec" disabled><span class="tpr-rec"><i></i></span><b id="tpr-rec-label"></b></button>
+        <button type="button" class="tpr-side tpr-done" id="tpr-done" hidden><i>${icon("check", { size: 24 })}</i><b>${t("tp.rec.done")}</b></button>
       </div>
     </div>
     <div class="tpr-msg" id="tpr-msg" hidden>
@@ -177,31 +214,6 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
           <button type="button" class="btn btn-primary" id="tpr-retry">${icon("refresh", { size: 14 })}<span>${t("tp.rec.retry")}</span></button>
           <button type="button" class="btn btn-secondary" id="tpr-back">${t("tp.rec.back")}</button>
         </div>
-      </div>
-    </div>
-    <div class="tpr-review" id="tpr-review" hidden>
-      <div class="tpr-review-card">
-        <div class="tpr-review-head">
-          <strong>${t("tp.rec.review")}</strong>
-          <span class="tpr-review-meta" id="tpr-meta"></span>
-          <button type="button" class="icon-btn" id="tpr-review-close" aria-label="${t("tp.rec.exit")}">${icon("x", { size: 18 })}</button>
-        </div>
-        <video class="tpr-playback" id="tpr-playback" controls playsinline></video>
-        <p class="tpr-note" id="tpr-note"></p>
-        <div class="tpr-confirm" id="tpr-confirm" hidden>
-          <span>${t("tp.rec.discardAsk")}</span>
-          <div class="tpr-confirm-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="tpr-keep">${t("tp.rec.keep")}</button>
-            <button type="button" class="btn btn-danger btn-sm" id="tpr-discard">${t("tp.rec.discard")}</button>
-          </div>
-        </div>
-        <div class="tpr-review-actions">
-          <button type="button" class="btn btn-primary" id="tpr-save">${icon("download", { size: 15 })}<span>${t(phone ? "tp.rec.save.phone" : "tp.rec.save.desktop")}</span></button>
-          <button type="button" class="btn btn-secondary" id="tpr-share" hidden>${icon("send", { size: 15 })}<span>${t("tp.rec.share")}</span></button>
-          <button type="button" class="btn btn-ghost" id="tpr-retake">${icon("refresh", { size: 15 })}<span>${t("tp.rec.retake")}</span></button>
-        </div>
-        <p class="tpr-save-hint" id="tpr-save-hint">${t(`tp.rec.saveHint.${platform}`)}</p>
-        <p class="tpr-saved" id="tpr-saved" role="status"></p>
       </div>
     </div>
   `;
@@ -217,59 +229,51 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
   const textEl = $("#tpr-text");
   const timerEl = $("#tpr-timer");
   const timeEl = $("#tpr-time");
+  const timerLabel = $("#tpr-timer-label");
   const rollBtn = $("#tpr-roll");
-  const topBtn = $("#tpr-top");
+  const railEl = $("#tpr-rail");
   const hintEl = $("#tpr-hint");
+  const hintText = $("#tpr-hint-text");
+  const hintStop = $("#tpr-hint-stop");
   const countEl = $("#tpr-count");
-  const bottomEl = $("#tpr-bottom");
-  const slidersEl = $("#tpr-sliders");
-  const speedInput = $("#tpr-speed");
-  const sizeInput = $("#tpr-size");
+  const stripEl = $("#tpr-strip");
   const exitBtn = $("#tpr-exit");
   const pauseBtn = $("#tpr-pause");
-  const timerLabel = $("#tpr-timer-label");
   const recBtn = $("#tpr-rec");
-  const aaBtn = $("#tpr-aa");
+  const recLabel = $("#tpr-rec-label");
+  const doneBtn = $("#tpr-done");
   const mirrorBtn = $("#tpr-mirror");
-  const mirrorState = $("#tpr-mirror-state");
-  const noteEl = $("#tpr-note");
   const msgEl = $("#tpr-msg");
-  const msgTitle = $("#tpr-msg-title");
-  const msgBody = $("#tpr-msg-body");
-  const msgActions = $("#tpr-msg-actions");
-  const reviewEl = $("#tpr-review");
-  const playback = $("#tpr-playback");
-  const metaEl = $("#tpr-meta");
-  const confirmEl = $("#tpr-confirm");
-  const shareBtn = $("#tpr-share");
-  const savedEl = $("#tpr-saved");
+  const panels = { timer: [$("#tpr-timer-btn"), $("#tpr-panel-timer")], set: [$("#tpr-aa"), $("#tpr-panel-set")] };
 
-  // starting → live → countdown → recording → finishing → review
-  // (error can replace starting/live; retake goes review → live;
-  // recording ⇄ paused, with a resuming 3-2-1 on the way back).
+  // starting → live → countdown → recording ⇄ paused → finishing → live again
+  // (error can replace starting/live).
   let state = "starting";
   let stream = null;
   let recorder = null;
-  let chunks = [];
-  let blob = null;
-  let blobUrl = "";
-  let fileName = "";
-  let saved = false;
+  let clip = null; // the one being filmed
+  let clips = []; // the row so far
+  let redo = retake; // the clip the next one takes the place of
+  let justIn = 0; // number of the clip that just joined the row
+  let saving = Promise.resolve();
   // Recorded time only: the parts before each pause, plus the running one.
   let recordedMs = 0;
   let segmentStart = 0;
   let elapsed = 0;
+  let limit = MAX_MS;
   let rollAfterPause = false;
   const pausable = canPauseRecording();
   let timerId = null;
+  let thumbTimer = null;
   let countdownTimer = null;
   let closed = false;
   let noMic = false;
   let hitMax = false;
-  let pendingDiscard = null;
+  let full = false; // the device's storage ran out mid-clip
+  let tight = null; // minutes that still fit, when few
   let enteredFullscreen = false;
-  let takeMirrored = false;
   let stopMirror = null;
+  let sheet = null;
 
   // ---- Rolling text ----
   // Our own float position, written to scrollTop each frame: scrollTop
@@ -280,6 +284,7 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
   let lastTs = null;
   let pos = 0;
   let pxPerWord = 0;
+  const textOn = () => hasText && prefs.text;
 
   const maxScroll = () => Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
   function measure() {
@@ -302,122 +307,203 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     raf = requestAnimationFrame(roll);
   }
   function startRolling() {
-    if (!hasText || rolling) return;
+    if (!textOn() || rolling) return;
     if (pos >= maxScroll() - 1) jumpTo(0);
     rolling = true;
     lastTs = null;
     raf = requestAnimationFrame(roll);
-    paintChips();
+    paintRoll();
   }
   function stopRolling() {
     rolling = false;
     if (raf) cancelAnimationFrame(raf);
     raf = null;
-    paintChips();
+    paintRoll();
   }
   function jumpTo(y) {
     pos = y;
     scrollEl.scrollTop = y;
-    paintChips();
+    paintRoll();
   }
-  function paintChips() {
-    rollBtn.innerHTML = rolling
-      ? `${icon("pause", { size: 13 })}<span>${t("tp.rec.pauseText")}</span>`
-      : `${icon("play", { size: 13 })}<span>${t("tp.rec.runText")}</span>`;
-    rollBtn.hidden = !hasText || !["live", "recording"].includes(state);
-    // During the 3-2-1 back, the same button keeps the take paused.
-    pauseBtn.innerHTML = state === "recording" || state === "resuming"
-      ? `${icon("pause", { size: 16 })}<span>${t("tp.rec.pause")}</span>`
-      : `${icon("play", { size: 16 })}<span>${t("tp.rec.resume")}</span>`;
-    const pauseLabel = t(state === "recording" ? "tp.rec.pauseTitle" : state === "resuming" ? "tp.rec.cancelResume" : "tp.rec.resumeTitle");
-    pauseBtn.setAttribute("aria-label", pauseLabel);
-    pauseBtn.title = pauseLabel;
-    topBtn.hidden = !hasText || state !== "live" || rolling || pos < 2;
+  // One small button under the text, for what makes sense right then. While
+  // filming the text is held by tapping it: a "Jeda teks" button beside the
+  // "Jeda" one read as two ways to pause the video.
+  function paintRoll() {
+    const what = !textOn() ? "" : state === "recording" ? (rolling ? "" : "runText") : state === "live" && (rolling || pos >= 2) ? (rolling ? "pauseText" : "fromTop") : "";
+    rollBtn.hidden = !what;
+    if (what && rollBtn.dataset.do !== what) {
+      rollBtn.dataset.do = what;
+      rollBtn.innerHTML = `${icon({ pauseText: "pause", runText: "play", fromTop: "refresh" }[what], { size: 14 })}<span>${t(`tp.rec.${what}`)}</span>`;
+    }
   }
   scrollEl.addEventListener("scroll", () => {
     // A finger dragging the text moves our position along with it.
     if (Math.abs(scrollEl.scrollTop - pos) > 2) {
       pos = scrollEl.scrollTop;
-      paintChips();
+      paintRoll();
     }
   });
   const toggleRolling = () => (rolling ? stopRolling() : startRolling());
   band.addEventListener("click", () => {
     if (state === "live" || state === "recording") toggleRolling();
   });
-  rollBtn.addEventListener("click", toggleRolling);
-  topBtn.addEventListener("click", () => jumpTo(0));
+  rollBtn.addEventListener("click", () => (rollBtn.dataset.do === "fromTop" ? jumpTo(0) : toggleRolling()));
+  // Where in the script a clip starts, as a share of it (sizes can change).
+  const place = () => (textEl.offsetHeight ? pos / textEl.offsetHeight : 0);
+  const goTo = (share) => jumpTo(Math.min(maxScroll(), (share || 0) * textEl.offsetHeight));
 
-  // ---- Settings (speed, size) — usable while recording too ----
-  speedInput.addEventListener("input", () => {
-    prefs.speed = Number(speedInput.value);
+  // ---- Timer and settings: one small panel at a time ----
+  function openPanel(name = "") {
+    for (const [key, [btn, panel]] of Object.entries(panels)) {
+      const on = key === name && panel.hidden;
+      panel.hidden = !on;
+      btn.setAttribute("aria-expanded", String(on));
+    }
+    el.classList.toggle("has-panel", Object.values(panels).some(([, panel]) => !panel.hidden));
+  }
+  el.querySelectorAll("[data-panel-close]").forEach((b) => b.addEventListener("click", () => openPanel()));
+  panels.timer[0].addEventListener("click", () => openPanel("timer"));
+  panels.set[0].addEventListener("click", () => openPanel("set"));
+  // A tap on the picture puts the panel away.
+  cam.addEventListener("click", () => openPanel());
+  function paintTimer() {
+    $("#tpr-timer-name").innerHTML = `${t("tp.rec.timer")}<small>${prefs.timer ? t("tp.rec.timerSec", { n: prefs.timer }) : t("tp.rec.off")}</small>`;
+    panels.timer[0].classList.toggle("is-on", !!prefs.timer);
+    el.querySelectorAll("[data-timer]").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.timer) === prefs.timer)));
+  }
+  el.querySelectorAll("[data-timer]").forEach((b) => b.addEventListener("click", () => {
+    prefs.timer = Number(b.dataset.timer);
+    savePrefs(prefs);
+    paintTimer();
+    openPanel();
+  }));
+  $("#tpr-speed")?.addEventListener("input", (e) => {
+    prefs.speed = Number(e.target.value);
     savePrefs(prefs);
   });
-  sizeInput.addEventListener("input", () => {
-    const ratio = textEl.offsetHeight ? pos / textEl.offsetHeight : 0;
-    prefs.size = Number(sizeInput.value);
+  $("#tpr-size")?.addEventListener("input", (e) => {
+    const at = place();
+    prefs.size = Number(e.target.value);
     el.style.setProperty("--tpr-size", `${prefs.size}px`);
     measure();
-    jumpTo(Math.min(maxScroll(), ratio * textEl.offsetHeight));
+    goTo(at);
     savePrefs(prefs);
+  });
+  function paintText() {
+    band.hidden = !textOn();
+    if (!textOn()) stopRolling();
+    else measure();
+    paintRoll();
+  }
+  $("#tpr-text-on")?.addEventListener("click", (e) => {
+    prefs.text = !prefs.text;
+    e.currentTarget.setAttribute("aria-checked", String(prefs.text));
+    savePrefs(prefs);
+    paintText();
   });
   mirrorBtn.addEventListener("click", () => {
     prefs.mirror = !prefs.mirror;
     mirrorBtn.setAttribute("aria-checked", String(prefs.mirror));
-    mirrorState.textContent = t(prefs.mirror ? "tp.rec.on" : "tp.rec.off");
-    savePrefs(prefs);
-  });
-  aaBtn.addEventListener("click", () => {
-    slidersEl.hidden = !slidersEl.hidden;
-    prefs.sliders = !slidersEl.hidden;
-    aaBtn.setAttribute("aria-expanded", String(prefs.sliders));
     savePrefs(prefs);
   });
 
-  function showHint(textValue) {
-    hintEl.textContent = textValue;
+  // ---- The line under the text ----
+  function showHint(textValue, stoppable = false) {
+    hintText.textContent = textValue;
+    hintStop.hidden = !stoppable;
     hintEl.hidden = !textValue;
   }
   function idleHint() {
-    const lines = [t(phone ? "tp.rec.hint.phone" : "tp.rec.hint.desktop")];
-    if (!phone) lines.push(t(pausable ? "tp.rec.hint.keys" : "tp.rec.hint.space"));
+    if (redo) return showHint(t("tp.rec.retaking", { n: numberOf(redo) }), true);
+    const lines = [];
+    if (full) lines.push(t("tp.rec.full"));
+    else if (justIn) lines.push(t("tp.rec.clipIn", { n: justIn }));
+    else if (!clips.length) {
+      lines.push(t(textOn() ? "tp.rec.hint.read" : "tp.rec.hint.tap"));
+      if (!phone) lines.push(t(pausable ? "tp.rec.hint.keys" : "tp.rec.hint.space"));
+    }
     if (noMic) lines.push(t("tp.rec.noMic"));
     if (hitMax) lines.push(t("tp.rec.maxReached"));
-    return lines.join(" ");
+    if (tight !== null && !full) lines.push(t(tight ? "tp.rec.tight" : "tp.rec.tightNone", { n: tight }));
+    showHint(lines.join(" "));
   }
+  hintStop.addEventListener("click", () => { redo = null; setState("live"); });
 
-  const IN_TAKE = ["recording", "paused", "resuming", "finishing"];
+  const IN_TAKE = ["recording", "paused", "finishing"];
   function setState(next) {
     state = next;
     el.dataset.state = next;
     const inTake = IN_TAKE.includes(next);
-    el.classList.toggle("is-recording", inTake);
-    el.classList.toggle("is-paused", next === "paused" || next === "resuming");
-    el.classList.toggle("is-countdown", next === "countdown");
-    const label = inTake ? t("tp.rec.stop") : next === "countdown" ? t("tp.rec.cancel") : t("tp.rec.start");
-    recBtn.setAttribute("aria-label", label);
-    recBtn.title = label;
-    recBtn.disabled = !["live", "countdown", "recording", "paused", "resuming"].includes(next);
-    exitBtn.hidden = inTake || next === "countdown";
-    pauseBtn.hidden = !pausable || !["recording", "paused", "resuming"].includes(next);
-    // The file is mirrored or not from its first frame: no switching mid-take.
-    mirrorBtn.disabled = inTake || next === "countdown";
+    const quiet = inTake || next === "countdown"; // nothing on screen but what filming needs
+    const label = t(inTake ? "tp.rec.stop" : next === "countdown" ? "tp.rec.cancel" : "tp.rec.start");
+    recLabel.textContent = label;
+    recBtn.disabled = !["live", "countdown", "recording", "paused"].includes(next);
+    exitBtn.hidden = quiet;
+    railEl.hidden = quiet || next === "starting" || next === "error";
+    if (quiet) openPanel();
+    pauseBtn.hidden = !pausable || !["recording", "paused"].includes(next);
+    const paused = next === "paused";
+    pauseBtn.innerHTML = `<i>${icon(paused ? "play" : "pause", { size: 24 })}</i><b>${t(paused ? "tp.rec.resume" : "tp.rec.pause")}</b>`;
     timerEl.hidden = !inTake;
-    timerLabel.hidden = !(next === "paused" || next === "resuming");
-    bottomEl.hidden = next === "review";
-    reviewEl.hidden = next !== "review";
-    countEl.hidden = next !== "countdown" && next !== "resuming";
-    if (next === "live") showHint(idleHint());
-    else if (next === "paused") showHint(t(phone ? "tp.rec.pausedHint.phone" : "tp.rec.pausedHint.desktop"));
-    else if (next !== "recording") showHint("");
-    paintChips();
+    timerLabel.hidden = !paused;
+    countEl.hidden = next !== "countdown";
+    if (next === "live") idleHint();
+    else if (paused) showHint(textOn() ? t("tp.rec.pausedHint") : "");
+    else if (next !== "recording" || hintStop.hidden === false) showHint("");
+    if (next === "recording") showHint("");
+    paintStrip();
+    paintRoll();
+  }
+
+  // ---- The row of clips ----
+  const numberOf = (c) => Math.max(1, inOrder(clips).findIndex((x) => x.id === c.id) + 1);
+  function paintStrip() {
+    const show = clips.length > 0 && (state === "live" || state === "starting");
+    stripEl.hidden = !show;
+    doneBtn.hidden = !show || !!redo;
+    if (!show) return;
+    stripEl.innerHTML = clips.map((c, i) => clipTileHTML(c, i + 1, { on: redo?.id === c.id, fresh: justIn === i + 1 })).join("");
+    const at = redo ? numberOf(redo) - 1 : clips.length - 1;
+    const tile = stripEl.children[at];
+    if (tile) stripEl.scrollLeft = tile.offsetLeft - stripEl.clientWidth / 2 + tile.offsetWidth / 2;
+  }
+  async function loadClips() {
+    const sending = takesInFlight(contentId);
+    clips = (await listClips(uid, piece)).filter((c) => !sending.has(c.id));
+    if (redo && !clips.some((c) => c.id === redo.id)) redo = null;
+    if (!closed && state === "live") { idleHint(); paintStrip(); }
+  }
+  stripEl.addEventListener("click", (e) => {
+    const tile = e.target.closest("[data-clip]");
+    if (tile && state === "live") openSheet({ startId: tile.dataset.clip });
+  });
+  doneBtn.addEventListener("click", () => openSheet({ done: true }));
+  // `done`: filming is over, so closing the row leaves the camera too.
+  // Otherwise it's a look at one clip, and closing it is back to filming.
+  function openSheet({ startId = "", done = false }) {
+    if (sheet || state !== "live") return;
+    openPanel();
+    stopRolling();
+    if (done) stopStream(); // the camera light off, and a phone's sound back to normal
+    const back = () => {
+      sheet = null;
+      justIn = 0;
+      full = false;
+      if (closed) return;
+      if (stream) { setState("live"); loadClips(); } else loadClips().then(startCamera);
+    };
+    sheet = openClipSheet({
+      piece, contentId, title, startId,
+      onFilm: (again) => { redo = again || null; back(); if (redo) goTo(redo.from); },
+      onClose: ({ sent }) => { if (done || sent) { sheet = null; exit(); } else back(); },
+    });
   }
 
   function showMessage({ title: heading, body = "", actions = true }) {
-    msgTitle.textContent = heading;
-    msgBody.textContent = body;
-    msgBody.hidden = !body;
-    msgActions.hidden = !actions;
+    $("#tpr-msg-title").textContent = heading;
+    $("#tpr-msg-body").textContent = body;
+    $("#tpr-msg-body").hidden = !body;
+    $("#tpr-msg-actions").hidden = !actions;
     msgEl.hidden = false;
   }
   function hideMessage() {
@@ -439,8 +525,8 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     cam.srcObject = null;
   }
   function onTrackEnded() {
-    if (closed) return;
-    if (["recording", "paused", "resuming"].includes(state)) stopRecording();
+    if (closed || sheet) return;
+    if (["recording", "paused"].includes(state)) stopRecording();
     else if (state === "live" || state === "countdown") showError("generic");
   }
   async function startCamera() {
@@ -451,14 +537,14 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     if (!media?.getUserMedia || typeof globalThis.MediaRecorder === "undefined") return showError("unsupported");
     // Landscape numbers on purpose: phones swap them for an upright screen,
     // so this asks for 1080×1920 portrait on a phone and 1080p on a laptop.
-    const video = { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+    const video = { facingMode: side, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
     noMic = false;
     let s = null;
     try {
       s = await media.getUserMedia({ video, audio: true });
     } catch (err) {
       try {
-        if (err?.name === "OverconstrainedError") s = await media.getUserMedia({ video: { facingMode: "user" }, audio: true });
+        if (err?.name === "OverconstrainedError") s = await media.getUserMedia({ video: { facingMode: side }, audio: true });
         else if (err?.name === "NotFoundError") {
           // No microphone (a desktop without one): record picture only and say so.
           s = await media.getUserMedia({ video, audio: false });
@@ -473,6 +559,8 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
       return;
     }
     stream = s;
+    el.classList.toggle("is-back", side === "environment");
+    mirrorBtn.disabled = side === "environment";
     cam.muted = true;
     cam.srcObject = s;
     cam.play?.()?.catch?.(() => {});
@@ -481,25 +569,30 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     hideMessage();
     setState("live");
     measure();
+    if (redo) goTo(redo.from);
     recBtn.focus?.({ preventScroll: true });
   }
+  $("#tpr-flip")?.addEventListener("click", () => {
+    if (state !== "live") return;
+    side = side === "user" ? "environment" : "user";
+    if (!facing) { prefs.facing = side; savePrefs(prefs); }
+    startCamera();
+  });
 
   // ---- Recording ----
   function onRecPress() {
-    if (state === "live") startCountdown();
+    if (state === "live") prefs.timer ? startCountdown() : beginRecording();
     else if (state === "countdown") cancelCountdown();
-    else if (["recording", "paused", "resuming"].includes(state)) stopRecording();
+    else if (["recording", "paused"].includes(state)) stopRecording();
   }
-  // 3-2-1 in `stateName`, then `done` — before the first frame, and again
-  // before a paused take continues.
-  function runCountdown(stateName, done) {
-    setState(stateName);
-    let n = 3;
+  function startCountdown() {
+    setState("countdown");
+    let n = prefs.timer;
     const tick = () => {
-      if (closed || state !== stateName) return;
+      if (closed || state !== "countdown") return;
       if (n === 0) {
         countEl.textContent = "";
-        done();
+        beginRecording();
         return;
       }
       // A fresh span each second restarts the pop animation.
@@ -509,10 +602,6 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     };
     tick();
   }
-  function startCountdown() {
-    hitMax = false;
-    runCountdown("countdown", beginRecording);
-  }
   function cancelCountdown() {
     clearTimeout(countdownTimer);
     countdownTimer = null;
@@ -520,11 +609,10 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
   }
   // Mirrored file: each new camera frame is drawn flipped onto a canvas and
   // the canvas is recorded together with the microphone. Falls back to the
-  // plain camera (and says so on the review) where a canvas can't be
-  // recorded or the frame size isn't known yet.
+  // plain camera where a canvas can't be recorded or the frame size isn't
+  // known yet. The back camera is never mirrored.
   function recordingStream() {
-    takeMirrored = false;
-    if (!prefs.mirror || typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) return stream;
+    if (!prefs.mirror || side === "environment" || typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) return stream;
     const w = cam.videoWidth;
     const h = cam.videoHeight;
     const canvas = document.createElement("canvas");
@@ -547,10 +635,10 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     stopMirror = () => {
       drawing = false;
       // Only the canvas track: the microphone belongs to the camera stream
-      // and is needed again for a retake.
+      // and is needed again for the next clip.
       out.getVideoTracks().forEach((tr) => tr.stop());
+      canvas.width = canvas.height = 0; // its memory back, clip after clip
     };
-    takeMirrored = true;
     return out;
   }
   function endMirror() {
@@ -558,7 +646,9 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     stopMirror = null;
   }
   function makeRecorder(s) {
-    const options = { videoBitsPerSecond: 6_000_000 };
+    // Chrome only hands over an MP4 at a key frame, by default one in 100
+    // frames: without this a clip cut off in its first seconds is lost whole.
+    const options = { videoBitsPerSecond: BITS, videoKeyFrameIntervalDuration: 1000 };
     if (preferredType) options.mimeType = preferredType;
     try {
       return new MediaRecorder(s, options);
@@ -566,18 +656,56 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
       return new MediaRecorder(s);
     }
   }
+  // A small picture of the clip for its place in the row, as the file has it.
+  function still(mirrored) {
+    const w = cam.videoWidth;
+    const h = cam.videoHeight;
+    if (!w || !h) return "";
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = 120;
+      cv.height = Math.round((120 * h) / w);
+      const x = cv.getContext("2d");
+      if (mirrored) { x.translate(cv.width, 0); x.scale(-1, 1); }
+      x.drawImage(cam, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/jpeg", 0.72);
+    } catch {
+      return "";
+    }
+  }
   function beginRecording() {
     if (!stream) return showError("generic");
-    chunks = [];
+    // Clips that only live in memory share one limit.
+    const loose = clips.filter((c) => isLoose(c.id)).reduce((sum, c) => sum + c.dur, 0);
+    limit = loose ? MAX_MS - loose : MAX_MS;
+    if (limit < 5000) { full = true; setState("live"); return; }
+    hitMax = false;
+    const source = recordingStream();
+    const mirrored = source !== stream;
+    const mine = {
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      uid, piece, n: redo ? redo.n : nextPlace(clips), at: Date.now(), type: preferredType, w: cam.videoWidth, h: cam.videoHeight, from: textOn() ? place() : 0,
+    };
+    let seq = 0;
+    let kept = false;
     try {
-      recorder = makeRecorder(recordingStream());
+      recorder = makeRecorder(source);
       recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size) chunks.push(e.data);
+        if (!e.data?.size) return;
+        const n = seq++;
+        const ms = recordedMs + (state === "recording" ? performance.now() - segmentStart : 0);
+        mine.size = (mine.size || 0) + e.data.size;
+        saving = saving.then(() => addPart(mine.id, n, e.data, Math.max(1, Math.round(ms)))).then((ok) => {
+          if (ok) kept = true;
+          else if (kept && !full) {
+            // It fitted until now: the device is full. Stop while it's all there.
+            full = true;
+            stopRecording();
+          }
+        });
       };
       recorder.onstop = finishRecording;
-      recorder.onerror = () => {
-        if (["recording", "paused", "resuming"].includes(state)) stopRecording();
-      };
+      recorder.onerror = () => stopRecording();
       recorder.start(1000);
     } catch {
       recorder = null;
@@ -586,18 +714,27 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
       showHint(t("tp.rec.err.recordFailed"));
       return;
     }
+    mine.type = recorder.mimeType || preferredType || "video/webm";
+    clip = mine;
+    holdClip(mine.id);
+    saving = saving.then(() => startClip(mine));
     recordedMs = 0;
     segmentStart = performance.now();
     elapsed = 0;
+    justIn = 0;
     timeEl.textContent = formatDuration(0);
     timerId = setInterval(tickTimer, 250);
+    thumbTimer = setTimeout(() => {
+      mine.thumb = still(mirrored);
+      saving = saving.then(() => patchClip(mine.id, { thumb: mine.thumb }));
+    }, 600);
     setState("recording");
     startRolling();
   }
   function tickTimer() {
     elapsed = recordedMs + (performance.now() - segmentStart);
     timeEl.textContent = formatDuration(elapsed);
-    if (elapsed >= MAX_MS) {
+    if (elapsed >= limit) {
       hitMax = true;
       stopRecording();
     }
@@ -615,43 +752,40 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     timerId = null;
     recordedMs += performance.now() - segmentStart;
     elapsed = recordedMs;
+    if (clip) {
+      const mine = clip;
+      mine.pauses = [...(mine.pauses || []), Math.round(recordedMs)];
+      saving = saving.then(() => patchClip(mine.id, { pauses: mine.pauses }));
+    }
     timeEl.textContent = formatDuration(elapsed);
     rollAfterPause = rolling;
     stopRolling();
     setState("paused");
+    // What's filmed so far goes to storage now: the phone may close the tab.
+    try { recorder.requestData(); } catch { /* it comes with the next second */ }
   }
+  // Films again at once: a second look at the text is what the pause was for.
   function resumeRecording() {
     if (state !== "paused") return;
-    runCountdown("resuming", () => {
-      if (!recorder || recorder.state === "inactive") return stopRecording();
-      try {
-        recorder.resume();
-      } catch {
-        return stopRecording();
-      }
-      segmentStart = performance.now();
-      timerId = setInterval(tickTimer, 250);
-      setState("recording");
-      if (rollAfterPause) startRolling();
-    });
+    if (!recorder || recorder.state === "inactive") return stopRecording();
+    try {
+      recorder.resume();
+    } catch {
+      return stopRecording();
+    }
+    segmentStart = performance.now();
+    timerId = setInterval(tickTimer, 250);
+    setState("recording");
+    if (rollAfterPause) startRolling();
   }
-  function cancelResume() {
-    clearTimeout(countdownTimer);
-    countdownTimer = null;
-    setState("paused");
-  }
-  function onPausePress() {
-    if (state === "recording") pauseRecording();
-    else if (state === "paused") resumeRecording();
-    else if (state === "resuming") cancelResume();
-  }
+  const onPausePress = () => (state === "recording" ? pauseRecording() : resumeRecording());
   function stopRecording() {
-    if (!["recording", "paused", "resuming"].includes(state)) return;
-    clearTimeout(countdownTimer);
-    countdownTimer = null;
+    if (!["recording", "paused"].includes(state)) return;
     clearInterval(timerId);
     timerId = null;
     elapsed = state === "recording" ? recordedMs + (performance.now() - segmentStart) : recordedMs;
+    recordedMs = elapsed;
+    if (clip && !clip.thumb) { clearTimeout(thumbTimer); clip.thumb = still(!!stopMirror); }
     stopRolling();
     setState("finishing");
     try {
@@ -661,119 +795,42 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
       finishRecording();
     }
   }
-  function finishRecording() {
-    endMirror();
-    if (closed) return;
-    const type = String(recorder?.mimeType || preferredType || "video/webm").split(";")[0] || "video/webm";
-    const take = new Blob(chunks, { type });
-    chunks = [];
+  // The clip joins the row and the camera is ready for the next one. Leaving
+  // mid-clip comes through here too: it is kept, only nothing is drawn.
+  async function finishRecording() {
+    const done = clip;
+    clip = null;
     recorder = null;
-    if (!take.size) {
+    endMirror();
+    if (!done) return;
+    const old = redo;
+    await saving;
+    if (!done.size) {
+      await dropClip(done.id, piece);
+      releaseClip(done.id);
+      if (closed) return;
       setState("live");
       showHint(t("tp.rec.err.recordFailed"));
       return;
     }
-    blob = take;
-    saved = false;
-    fileName = recordingFileName(title, type);
-    blobUrl = URL.createObjectURL(take);
-    playback.src = blobUrl;
-    metaEl.textContent = `${formatDuration(elapsed)} · ${formatSize(take.size)}`;
-    savedEl.textContent = "";
-    noteEl.textContent = t(takeMirrored ? "tp.rec.reviewNoteMirror" : prefs.mirror ? "tp.rec.mirrorUnsupported" : "tp.rec.reviewNote");
-    confirmEl.hidden = true;
-    shareBtn.hidden = platform !== "android" || !canShareFile(takeFile());
-    setState("review");
+    await patchClip(done.id, { state: "ok", dur: Math.max(1, Math.round(elapsed)), size: done.size, thumb: done.thumb || "", type: done.type, pauses: done.pauses || [] });
+    releaseClip(done.id);
+    // The one it replaces only goes once the new one is there.
+    if (old) await dropClip(old.id, piece);
+    keepStorage();
+    if (closed) return;
+    redo = null;
+    await loadClips();
+    justIn = clips.findIndex((c) => c.id === done.id) + 1;
+    setState("live");
+    checkRoom();
   }
-
-  // ---- Review: save, share, retake ----
-  const takeFile = () => new File([blob], fileName, { type: blob.type || "video/mp4" });
-  function canShareFile(file) {
-    try {
-      return !!globalThis.navigator?.canShare?.({ files: [file] });
-    } catch {
-      return false;
-    }
+  async function checkRoom() {
+    const next = minutesLeft(await roomLeft());
+    if (next === tight) return;
+    tight = next;
+    if (!closed && state === "live") idleHint();
   }
-  function downloadTake() {
-    const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = fileName;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-  function markSaved(how) {
-    saved = true;
-    confirmEl.hidden = true;
-    savedEl.textContent = how === "shared" ? t("tp.rec.done.shared") : t("tp.rec.done.download");
-  }
-  // iPhone: the share sheet is the only way into Photos ("Save Video");
-  // a download lands in the Files app instead. Android and laptops:
-  // a download goes straight to the Download folder (and the gallery).
-  // Files only — adding a title or text to the share drops "Save Video"
-  // from the iPhone sheet.
-  $("#tpr-save").addEventListener("click", async () => {
-    if (!blob) return;
-    if (platform === "ios") {
-      const file = takeFile();
-      if (canShareFile(file)) {
-        try {
-          await navigator.share({ files: [file] });
-          markSaved("shared");
-          return;
-        } catch (err) {
-          if (err?.name === "AbortError") return;
-        }
-      }
-    }
-    downloadTake();
-    markSaved("download");
-  });
-  shareBtn.addEventListener("click", async () => {
-    if (!blob) return;
-    try {
-      await navigator.share({ files: [takeFile()] });
-      markSaved("shared");
-    } catch (err) {
-      if (err?.name !== "AbortError") savedEl.textContent = t("tp.rec.shareFailed");
-    }
-  });
-  function dropTake() {
-    playback.pause?.();
-    playback.removeAttribute("src");
-    playback.load?.();
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
-    blobUrl = "";
-    blob = null;
-    saved = false;
-  }
-  // An unsaved take asks once before it's thrown away.
-  function whenDiscardOk(action) {
-    if (!blob || saved) return action();
-    pendingDiscard = action;
-    confirmEl.hidden = false;
-    $("#tpr-keep").focus?.();
-  }
-  $("#tpr-keep").addEventListener("click", () => {
-    pendingDiscard = null;
-    confirmEl.hidden = true;
-  });
-  $("#tpr-discard").addEventListener("click", () => {
-    const action = pendingDiscard;
-    pendingDiscard = null;
-    confirmEl.hidden = true;
-    action?.();
-  });
-  function retake() {
-    dropTake();
-    jumpTo(0);
-    if (stream) setState("live");
-    else startCamera();
-  }
-  $("#tpr-retake").addEventListener("click", () => whenDiscardOk(retake));
-  $("#tpr-review-close").addEventListener("click", () => whenDiscardOk(exit));
 
   // ---- Screen awake, app switches, leaving ----
   let wakeLock = null;
@@ -800,9 +857,8 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
   const onVisibility = () => {
     if (document.visibilityState === "hidden") {
       if (state === "recording") pausable ? pauseRecording() : stopRecording();
-      else if (state === "resuming") cancelResume();
       else if (state === "countdown") cancelCountdown();
-    } else if (state === "live" || state === "paused") {
+    } else if (!sheet && (state === "live" || state === "paused")) {
       keepAwake(true);
       cam.play?.()?.catch?.(() => {});
     }
@@ -810,22 +866,29 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
   const onResize = () => measure();
   // Laptop: Space starts and stops a take wherever the focus is (the record
   // button handles its own Space; text fields keep theirs).
-  // P pauses and continues.
+  // P pauses and continues. Esc leaves when nothing is running; a take only
+  // stops with the stop button.
   const onKey = (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (sheet || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape") {
+      if (state === "countdown") cancelCountdown();
+      else if (Object.values(panels).some(([, panel]) => !panel.hidden)) openPanel();
+      else if (redo) { redo = null; setState("live"); } else if (!IN_TAKE.includes(state)) exit();
+      return;
+    }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "") && e.target.type !== "range") return;
-    if ((e.key === "p" || e.key === "P") && pausable && ["recording", "paused", "resuming"].includes(state)) {
+    if ((e.key === "p" || e.key === "P") && pausable && ["recording", "paused"].includes(state)) {
       e.preventDefault();
       onPausePress();
       return;
     }
-    if (e.key !== " " || e.target === recBtn || e.target === pauseBtn) return;
-    if (!["live", "countdown", "recording", "paused", "resuming"].includes(state)) return;
+    if (e.key !== " " || (e.target?.closest?.("button") && el.contains(e.target))) return;
+    if (!["live", "countdown", "recording", "paused"].includes(state)) return;
     e.preventDefault();
     onRecPress();
   };
   // Moving to another page must never leave the camera on.
-  const onLeave = () => exit();
+  const onLeave = () => { sheet?.close(); exit(); };
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("resize", onResize);
   document.addEventListener("keydown", onKey);
@@ -834,23 +897,14 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
 
   function exit() {
     if (closed) return;
+    // A clip still running is stopped and kept (finishRecording).
+    if (["recording", "paused"].includes(state)) stopRecording();
     closed = true;
     clearTimeout(countdownTimer);
+    clearTimeout(thumbTimer);
     clearInterval(timerId);
     stopRolling();
-    if (recorder && recorder.state !== "inactive") {
-      recorder.onstop = null;
-      try {
-        recorder.stop();
-      } catch {
-        /* already stopped */
-      }
-    }
-    recorder = null;
-    chunks = [];
-    endMirror();
     stopStream();
-    dropTake();
     keepAwake(false);
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("resize", onResize);
@@ -861,17 +915,6 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     if (enteredFullscreen && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
     el.remove();
     onExit?.();
-  }
-
-  // Esc: leave when nothing is at stake; a running or paused take only
-  // stops with the stop button.
-  function onEscape() {
-    if (state === "countdown") cancelCountdown();
-    else if (state === "resuming") cancelResume();
-    else if (state === "review") {
-      if (!confirmEl.hidden) confirmEl.hidden = true;
-      else whenDiscardOk(exit);
-    } else if (!IN_TAKE.includes(state)) exit();
   }
 
   recBtn.addEventListener("click", onRecPress);
@@ -899,7 +942,10 @@ export function openRecordMode({ text = "", title = "", onExit } = {}) {
     }
   }
 
-  paintChips();
+  paintTimer();
+  paintText();
+  loadClips();
+  checkRoom();
   startCamera();
-  return { close: exit, onEscape };
+  return { close: exit };
 }

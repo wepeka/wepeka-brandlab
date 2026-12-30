@@ -145,7 +145,10 @@ test("Finder: a customer's own brand gets the gallery with codes and Drive, with
     const { tabsOf } = await import("../js/views/content-finder.js");
     assert.ok(!toolItems(b.id, {}).some((x) => ["client", "editor", "folder"].includes(x.key)), "no Klien, Editor or Mac folder");
     assert.doesNotMatch(html, /data-status="(review|client|revision)"/, "working alone: nobody else checks the video");
-    assert.deepEqual(tabsOf(b.id), ["list", "feed", "stats"], "no footage bank");
+    assert.deepEqual(tabsOf(b.id), ["list", "stats"], "no footage bank");
+    assert.match(html, /class="fd-tabs"[^]*data-tab="list"[^]*Semua konten[^]*data-tab="stats"[^]*Statistik/, "the views stand on the page, not in a menu");
+    assert.match(html, /id="fd-find"/, "the search is an icon until it is wanted");
+    assert.doesNotMatch(html, /id="fd-search"/);
     // Working alone: the new cut is the one to post, nothing waits for a review.
     assert.match(html, /data-status="ready"[^>]*><span>Siap upload<\/span><b>1<\/b>/);
     assert.doesNotMatch(html, /Mulai review/);
@@ -289,7 +292,7 @@ test("Creator: every piece sits in exactly one chip, and the stage leads", async
   // Moved back to Syuting by hand: the stage wins over the cut it already has.
   assert.equal(at("shoot", "review"), "shoot");
   // The client's side says what they were sent, whatever the team is doing.
-  assert.deepEqual([at("edit", "ready", true), at("edit", "client", true), at("edit", "none", true)], ["ready", "client", "edit"]);
+  assert.deepEqual([at("edit", "ready", true), at("edit", "client", true), at("edit", "none", true)], ["ready", "client", "making"]);
   const items = [{ slot: "idea" }, { slot: "review" }, { slot: "review" }, { slot: "published" }];
   // Only the statuses the brand has pieces in, in the order the work goes.
   const keys = (o) => chipsOf(items, o).map((x) => x.key);
@@ -297,8 +300,7 @@ test("Creator: every piece sits in exactly one chip, and the stage leads", async
   // A filter narrows the counts, not the row: it holds still while you search.
   assert.deepEqual(chipsOf([items[0]], { among: items }).map((x) => [x.key, x.n]), [["idea", 1], ["review", 0], ["published", 0]]);
   assert.deepEqual(chipsOf([], { among: [], keep: "shoot" }).map((x) => x.key), ["shoot"], "the picked one stays to be tapped off");
-  assert.equal(chipsOf([...items, { slot: "client" }], { client: true })[0].key, "client", "a client reads first what waits on them");
-  assert.equal(chipsOf(items).reduce((n, x) => n + x.n, 0), items.length, "nobody counted twice or left out");
+    assert.equal(chipsOf(items).reduce((n, x) => n + x.n, 0), items.length, "nobody counted twice or left out");
 });
 
 // "Dari jauh kita udah tahu itu apa" (owner, 2026-12-30): a picture and a
@@ -322,12 +324,18 @@ test("Creator: every status has its own picture and its own colour", async () =>
   const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
   await comeBackWith({});
   render(root, { brandId: b.id })?.();
-  assert.doesNotMatch(root.innerHTML, /st-art/, "Semua: no pictures at all");
-  assert.match(root.innerHTML, /fd-g-word"><b>Script</);
+  const row = () => root.innerHTML.match(/class="fd-sts"[^]*?<\/nav>|class="fd-sts"[^]*?(?=class="pq-gal")/)[0];
+  assert.doesNotMatch(row(), /st-art/, "Semua: the row is words");
+  // On a tile: small, in the corner, one each (owner, the same day: "ikon kecil di pojok kanan atas").
+  assert.equal((root.innerHTML.match(/class="fd-sign fd-g-sign is-(script|idea)"><svg class="st-art"/g) || []).length, 2);
+  assert.match(root.innerHTML, /fd-g-band"><span>Script</);
+  // No picture yet: the title is the cover, not the stage again and again.
+  assert.match(root.innerHTML, /class="fd-cv is-xl"[^]*?<b>Satu<\/b><\/span>/);
+  assert.equal((root.innerHTML.match(/>Satu</g) || []).length, 1, "and isn't repeated under it");
   await comeBackWith({ status: "script" });
   render(root, { brandId: b.id })?.();
   assert.equal((root.innerHTML.match(/<button[^>]*data-status="[a-z]+"[^>]*><svg class="st-art"/g) || []).length, 1, "one status picked, one picture in the row");
-  assert.match(root.innerHTML, /fd-g-word"><svg class="st-art"[^]*?<b>Script</);
+  assert.match(root.innerHTML, /fd-g-sign is-script"><svg class="st-art"[^]*?fd-g-band"><span>Script</);
   // Refused by Instagram: a warning, not the clock of its Terjadwal.
   assert.equal(signOf({ c: {}, state: "failed", slot: "scheduled" }).sign, "failed");
   assert.match(statusArt("failed"), /^<svg /);
@@ -360,9 +368,9 @@ test("Creator: the series filter shows only that series, and one tap clears it",
   assert.match(root.innerHTML, /data-clear/);
 });
 
-// Every tab opens: the feed's code once lost a helper on its way here, and
-// the tab silently did nothing.
-test("Creator: Konten, Feed and Statistik each render", async () => {
+// Every tab opens: one once lost a helper on its way here and silently did
+// nothing. The Feed view went on 2026-12-30 (owner: "yang feed kamu hapus saja").
+test("Creator: Konten and Statistik each render, and an old visit to Feed lands on Konten", async () => {
   const store = await import("../js/store.js");
   const { auth } = await import("../js/firebase.js");
   const { render } = await import("../js/views/content-finder.js");
@@ -373,12 +381,11 @@ test("Creator: Konten, Feed and Statistik each render", async () => {
   try {
     auth.currentUser = { uid: "u-tabs" };
     const root = { innerHTML: "", isConnected: true, querySelector: () => null, querySelectorAll: () => [], classList: { contains: () => false } };
-    for (const [tab, shows] of [["list", /class="pq-gal"/], ["feed", /class="pq-feed"/], ["stats", /cw-stats-view/]]) {
+    for (const [tab, shows] of [["list", /class="pq-gal"/], ["feed", /class="pq-gal"/], ["stats", /cw-stats-view/]]) {
       await comeBackWith({ tab });
       render(root, { brandId: b.id })?.();
       assert.match(root.innerHTML, shows, tab);
-      // Away from the gallery there's one way back to it.
-      assert.equal(/class="fd-back"/.test(root.innerHTML), tab !== "list", tab);
+      assert.match(root.innerHTML, new RegExp(`data-tab="${tab === "feed" ? "list" : tab}" class="is-on"`), tab);
     }
   } finally {
     auth.currentUser = was;

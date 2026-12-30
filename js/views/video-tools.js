@@ -4,24 +4,24 @@
 // Instagram grid, and the full-screen review. It was one page, Antrean
 // Video, until the owner folded it into Creator (2026-12-29: "Jadiin create
 // dan antrean jadi satu saja").
-import { listBrands, listContent, getBrand, getContent, updateBrand, localISODate, organicViews, isClientMember } from "../store.js";
+import { listBrands, getBrand, getContent, updateBrand, localISODate, organicViews, isClientMember } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast, formatNumber, openMenu, closeMenu } from "../dom.js";
 import { t, getLang } from "../i18n.js";
 import { addDays } from "../goal-roadmap.js";
-import { canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, holdsHere, deskDriveKey, watchesCut, elsewhereText, drivePosterOf, isClientView, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, postingState, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, stateLabelOf, decide, copyCode, editorChip, clientDriveLine, clientSendMark, openNoteCount, readCutSizes, canSetApprovers, openApprovers, isSoloBrand, approvedToast, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, copyCutsForPhone } from "../posting.js";
+import { canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, holdsHere, deskDriveKey, watchesCut, playCut, elsewhereText, posterURL, isClientView, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, decide, copyCode, editorChip, clientDriveLine, clientSendMark, openNoteCount, readCutSizes, canSetApprovers, openApprovers, isSoloBrand, approvedToast, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
 import { videoCode } from "../video-codes.js";
 import { driveVideoURL, driveImageURL } from "../drive.js";
-import { listRecentMedia, thumbnailFromMedia, testConnection, igRef } from "../instagram.js";
-import { canUseInstagramApi, currentUid, isAdmin } from "../account.js";
+import { currentUid, isAdmin } from "../account.js";
 import { footageCount } from "../footage-bank.js";
 import { clientFolderOf, clientFolderHTML, folderURL, wireClientFolder } from "../client-folder.js";
 import { myPartsOf, noteFor, usualOf } from "../tugas.js";
 import { myUid } from "../tugas-ui.js";
 import { STEP_COLOR } from "../stage-colors.js";
 import { statusArt } from "../status-art.js";
+import { coverHTML, coverHolds } from "../cover-art.js";
 import { volumeHTML, wireVolume } from "../volume.js";
 
 export function whenLabel(c) {
@@ -35,15 +35,6 @@ export function whenLabel(c) {
 }
 export const typeOf = (c) => c.posting?.type || { Reels: "reels", Carousel: "carousel", "Static Post": "foto", Story: "story" }[c.format] || "reels";
 export const TYPE_ICON = { reels: "play", carousel: "layers", foto: "image", story: "clock" };
-// Posted: Instagram's own "verified" seal in the frame's corner (owner, 2026-11-02:
-// "tanda centang verified di pojok kanan framenya"), so a piece that went out
-// still sits in its week but reads as done at a glance.
-export const SEAL = `<svg viewBox="0 0 40 40" width="26" height="26" aria-hidden="true"><path fill="#0095F6" d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Z"/><path fill="#fff" d="m17.2 27.5-6.6-6.6 2.4-2.4 4.2 4.2 9.8-9.8 2.4 2.4z"/></svg>`;
-
-export function thumbHTML(c, cls = "pq-tile-img") {
-  return `<span class="${cls}" data-thumb="${escapeHtml(c.id)}">${icon(TYPE_ICON[c.posting?.type] || "play", { size: 18 })}</span>`;
-}
-
 // On their own list: which part is theirs, and the note that came with it.
 export function partLineHTML(brand, c) {
   const parts = myPartsOf(c, myUid(), usualOf(brand));
@@ -53,7 +44,7 @@ export function partLineHTML(brand, c) {
 
 // The picture and the colour that say where a piece stands (js/status-art.js):
 // its status, unless Instagram refused it or the editor has it.
-export const statusHue = (k) => STEP_COLOR[k] || stateColor(k);
+export const statusHue = (k) => STEP_COLOR[k === "making" ? "edit" : k] || stateColor(k);
 export function signOf({ c, state, slot }) {
   const ed = state === "failed" ? null : editorChip(c);
   const sign = state === "failed" ? "failed" : ed ? (ed.key === "pending" ? "edit" : "review") : slot;
@@ -63,7 +54,7 @@ export function signOf({ c, state, slot }) {
 // One tile of the gallery (owner, 2026-11-02: "list videonya dibuat kaya
 // galeri jadi gak pusing"): the cover big, its code, where it stands, and
 // under it only the title and the hour. Everything else is one tap away.
-export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "", art = false }) {
+export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, label = "" }) {
   const type = typeOf(c);
   const code = videoCode(c);
   const empty = state === "none";
@@ -93,21 +84,24 @@ export function tileHTML({ brand, c, state, sub, mine, slot = "", twin = null, l
   const dl = dlV && canDownloadCut(c, dlV) ? ownDownloadLabel(c, dlV) : "";
   const notes = !empty ? openNoteCount(c) : 0;
   const booked = ["ready", "scheduled"].includes(slot) && c.scheduleDate && !c.posting?.time;
-  // The status is a colour and a word: over the whole tile while there's no
-  // cover, on a band under it once there is one. `art`: its picture too, once
-  // that status is the one picked.
+  // Every tile is a cover with its status on a band under it: the picture of
+  // the piece, or while there's none its title in the brand's colours
+  // (js/cover-art.js). The status' picture is small, in the corner of every
+  // tile (owner, 2026-12-30: "ikon kecil di pojok kanan atas, jadi kita bisa
+  // lihat sekilas: oh ini perlu dicek, oh ini skrip").
+  const pictured = !empty || /^(https:|data:image\/)/.test(c.thumbnail || "");
   return `<article class="pq-g fd-g ${sub ? "is-trial" : ""} ${empty ? "is-sheet" : ""} ${empty && ft ? "has-ft" : ""} ${late ? "is-late" : ""} ${dl ? "has-dl" : ""}" style="--pst:${hue}">
       <button type="button" class="pq-g-media" data-open="${escapeHtml(c.id)}" aria-label="${escapeHtml(`${code} ${c.title || ""}, ${word}`.trim())}">
-        <span class="pq-g-img" ${empty ? "" : `data-thumb="${escapeHtml(c.id)}"`}><span class="fd-g-word">${art ? statusArt(sign) : ""}<b>${escapeHtml(word)}</b></span></span>
+        <span class="pq-g-img" ${pictured ? `data-thumb="${escapeHtml(c.id)}"` : ""}>${coverHTML(brand, c)}</span>
         ${ft ? `<span class="pq-g-ft" title="${escapeHtml(t("pq.ft.tileTitle", { n: ft }))}">${icon("film", { size: 12 })}${empty ? `${escapeHtml(t("pq.ft.ready"))} · ` : ""}${escapeHtml(ftLabel)}</span>` : ""}
         ${views !== null && views !== undefined && views !== "" ? `<span class="pq-g-views" title="${escapeHtml(t("pq.views"))}">${icon("eye", { size: 12 })}${formatNumber(views)}</span>` : ""}
-        ${slot === "published" && !empty ? `<span class="pq-g-ok" title="${escapeHtml(t("pq.posted.seal"))}">${SEAL}</span>` : ""}
-        <span class="fd-g-band">${art && slot !== "published" ? statusArt(sign) : ""}<span>${escapeHtml(word)}</span></span>
+        <span class="fd-sign fd-g-sign is-${sign}">${statusArt(sign)}</span>
+        <span class="fd-g-band"><span>${escapeHtml(word)}</span></span>
       </button>
       ${code ? `<button type="button" class="pq-g-code" data-copy="${escapeHtml(code)}" title="${escapeHtml(t("post.code.copy"))}">${escapeHtml(code)}</button>` : ""}
       ${dl ? `<button type="button" class="pq-g-dl" data-dl="${escapeHtml(c.id)}" data-vid="${escapeHtml(dlV.id)}" data-compact="1" title="${escapeHtml(dl)}" aria-label="${escapeHtml(dl)}">${icon("download", { size: 17 })}</button>` : ""}
       <div class="pq-g-info">
-        <b>${escapeHtml(c.title || t("common.untitled"))}</b>
+        ${pictured || !coverHolds(c) ? `<b>${escapeHtml(c.title || t("common.untitled"))}</b>` : ""}
         ${mine && !c.trialOf ? partLineHTML(brand, c) : ""}
         <small class="pq-g-when ${c.scheduleDate ? "" : "is-faint"} ${late ? "is-late" : ""}">${icon(TYPE_ICON[type] || "play", { size: 12 })}${late ? `<span class="pq-g-late">${escapeHtml(t("pq.late"))}</span>` : ""}${escapeHtml(whenLabel(c))}${booked ? ` <span class="is-faint" title="${escapeHtml(t("pq.noTime"))}">· --:--</span>` : ""}${c.posting?.trialReel ? `<span class="pq-g-trial">${t("post.trialReel.label")}</span>` : ""}</small>
         ${twin ? `<span class="fd-twin" title="${escapeHtml(t("dc.mark.title"))}">${icon("copy", { size: 12 })}${escapeHtml(t("dc.mark", { code: videoCode(twin) || twin.title || "" }))}</span>` : ""}
@@ -131,72 +125,6 @@ export function sourceHTML(brandId) {
   if (!o.checked) return "";
   if (o.connected) return `<span class="pq-source">${icon("folder", { size: 14 })}<span>${t("pq.source.on", { name: escapeHtml(o.name) })}</span><button type="button" class="pq-icon-btn" id="pq-sync" title="${escapeHtml(t("pq.source.sync"))}" aria-label="${escapeHtml(t("pq.source.sync"))}">${icon("refresh", { size: 14 })}</button></span>`;
   return `<button type="button" class="btn btn-secondary" id="pq-link">${icon("folder", { size: 15 })}${t(o.needsPermission ? "post.local.againCta" : "post.local.cta")}</button>`;
-}
-
-// The account's real grid (owner, 2026-11-02: "pastikan instagramnya sudah
-// ter-fetch sesuai akun"): read from Instagram with the brand's own
-// connection — the same one Brandlab's insights use — and kept a few
-// minutes. The username Instagram answers with is the account it really is.
-export const IG = new Map(); // brandId → { at, key, media, username, error }
-// Connected the new way (the server reads for us) or with the older pasted token.
-export const igOf = (brand) => igRef(brand);
-export async function loadGrid(brandId) {
-  const ig = igOf(getBrand(brandId));
-  if (!ig || !canUseInstagramApi()) return null;
-  const hit = IG.get(brandId);
-  if (hit && hit.key === ig.igUserId && Date.now() - hit.at < 5 * 60 * 1000) return hit;
-  let out;
-  try {
-    const [media, username] = await Promise.all([listRecentMedia(ig, { maxItems: 18 }), testConnection(ig)]);
-    out = { at: Date.now(), key: ig.igUserId, media, username: String(username || "") };
-  } catch (e) {
-    out = { at: Date.now(), key: ig.igUserId, media: [], username: "", error: e.message || String(e) };
-  }
-  IG.set(brandId, out);
-  return out;
-}
-
-// The profile grid: what's coming on top (newest first, as Instagram shows
-// it), then what's already on the account.
-const isIG = (c) => !c.platform || /instagram/i.test(c.platform);
-export function feedHTML(brandId) {
-  const brand = getBrand(brandId);
-  const handle = String(brand?.instagram?.username || "").replace(/^@/, "");
-  const connected = !!igOf(brand) && canUseInstagramApi();
-  const grid = connected ? IG.get(brandId) : null;
-  // Trial reels go to non-followers first and aren't on the grid.
-  const all = listContent(brandId).filter((c) => isIG(c) && !c.trialOf && !c.posting?.trialReel);
-  const coming = all.filter((c) => ["review", "client", "revision", "ready", "scheduled"].includes(postingState(c)))
-    .sort((a, b) => `${b.scheduleDate || ""}${b.posting?.time || ""}`.localeCompare(`${a.scheduleDate || ""}${a.posting?.time || ""}`));
-  const real = grid?.media?.length ? grid.media : null;
-  const out = real ? [] : all.filter((c) => c.status === "published").sort((a, b) => (b.publishedDate || "").localeCompare(a.publishedDate || "")).slice(0, 12);
-  const tile = (c, upcoming) => {
-    const state = postingState(c);
-    return `<button type="button" class="pq-tile ${upcoming ? "is-coming" : ""}" data-open="${escapeHtml(c.id)}" style="--pst:${stateColor(state)}" title="${escapeHtml(c.title || "")}">
-        ${!upcoming && /^(https:|data:image\/)/.test(c.thumbnail || "") ? `<span class="pq-tile-img has-img" style="background-image:url('${escapeHtml(c.thumbnail)}')"></span>` : thumbHTML(c, "pq-tile-img")}
-        ${upcoming ? `<span class="pq-tile-tag">${escapeHtml(whenLabel(c))}</span><span class="pq-tile-state">${escapeHtml(stateLabelOf(c))}</span>` : `<span class="pq-tile-title">${escapeHtml(c.title || "")}</span>`}
-      </button>`;
-  };
-  const igTile = (m) => {
-    const src = thumbnailFromMedia(m);
-    return `<a class="pq-tile is-ig" href="${escapeHtml(m.permalink || "#")}" target="_blank" rel="noopener" title="${escapeHtml(String(m.caption || "").slice(0, 120))}">
-        <span class="pq-tile-img ${src ? "has-img" : ""}" ${src ? `style="background-image:url('${escapeHtml(src)}')"` : ""}>${icon("instagram", { size: 18 })}</span>
-        ${m.media_product_type === "REELS" || m.media_type === "VIDEO" ? `<span class="pq-tile-kind">${icon("play", { size: 12 })}</span>` : m.media_type === "CAROUSEL_ALBUM" ? `<span class="pq-tile-kind">${icon("layers", { size: 12 })}</span>` : ""}
-      </a>`;
-  };
-  const shown = grid?.username || handle;
-  const mismatch = grid?.username && handle && grid.username.toLowerCase() !== handle.toLowerCase();
-  let source;
-  if (!connected) source = `<span class="pq-feed-src is-off">${icon("info", { size: 13 })}${t(canUseInstagramApi() ? "pq.feed.noIg" : "pq.feed.fromBrandlab")}</span>`;
-  else if (!grid) source = `<span class="pq-feed-src">${icon("refresh", { size: 13 })}${t("pq.feed.loading")}</span>`;
-  else if (grid.error) source = `<span class="pq-feed-src is-off">${icon("info", { size: 13 })}${t("pq.feed.igError", { msg: escapeHtml(grid.error) })}</span>`;
-  else source = `<span class="pq-feed-src is-on">${icon("instagram", { size: 13 })}${t("pq.feed.fromIg", { time: escapeHtml(new Date(grid.at).toLocaleTimeString(getLang() === "en" ? "en-US" : "id-ID", { hour: "2-digit", minute: "2-digit" })) })}</span>`;
-  return `<div class="pq-feed">
-      <div class="pq-feed-head"><span class="pq-feed-av" style="background:${escapeHtml(brand?.color || "var(--accent)")}">${escapeHtml((brand?.name || "?")[0])}</span><span class="pq-feed-who"><b>${escapeHtml(shown ? `@${shown}` : brand?.name || "")}</b>${source}</span></div>
-      ${mismatch ? `<p class="pq-warn">${icon("info", { size: 15 })}<span>${t("pq.feed.otherAccount", { got: escapeHtml(grid.username), want: escapeHtml(handle) })}</span></p>` : ""}
-      <div class="pq-grid">${coming.map((c) => tile(c, true)).join("")}${real ? real.map(igTile).join("") : out.map((c) => tile(c, false)).join("")}</div>
-      ${!coming.length && !out.length && !real ? `<p class="pq-col-empty">${t("pq.feed.empty")}</p>` : ""}
-    </div>`;
 }
 
 // "Klien": who the brand's client is, whether their Drive is on, and the
@@ -307,12 +235,15 @@ export function loadThumbs(root, brandId) {
       return;
     }
     const key = c.posting?.local?.key;
-    // No cut in the folder yet: the thumbnail made in Creator, if any.
-    if ((!key || !outboxInfo().connected) && /^(https:|data:image\/)/.test(c.thumbnail || "")) { put(el, c.thumbnail); return; }
-    // A cut in the account's own Drive: the still saved next to it.
-    if (!key && drivePosterOf(c)) { driveImageURL(drivePosterOf(c)).then((src) => put(el, src)).catch(() => {}); return; }
-    if (!key || !outboxInfo().connected) return;
-    outboxThumb(key, latestVersion(c), c.posting.cover).then((src) => put(el, src)).catch(() => {});
+    const last = latestVersion(c);
+    // Not in this laptop's folder: the thumbnail made in Creator, else the
+    // still saved next to the cut in Drive.
+    if (!key || !last || !outboxInfo().connected || !holdsHere(c, last)) {
+      if (/^(https:|data:image\/)/.test(c.thumbnail || "")) put(el, c.thumbnail);
+      else posterURL(c)?.then((src) => put(el, src)).catch(() => {});
+      return;
+    }
+    outboxThumb(key, last, c.posting.cover).then((src) => put(el, src)).catch(() => {});
   };
   const els = qsa("[data-thumb]", root);
   if (typeof IntersectionObserver !== "function") { els.forEach(load); return; }
@@ -418,7 +349,7 @@ export function openReview(queue, onClose) {
       return;
     }
     const { brand, c } = queue[i];
-    const v = latestVersion(c);
+    const v = playCut(c, latestVersion(c));
     const key = c.posting?.local?.key;
     const isVideo = (v.kind || "video") === "video";
     const files = isVideo ? [] : !v.local ? (v.driveFiles || []).map((f) => f.name || f.id) : v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : v.kind === "image" ? [v.local.file] : [];

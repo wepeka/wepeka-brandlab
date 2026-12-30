@@ -10,13 +10,14 @@
 // exactly one chip and says the same word on its cover (slotOf).
 // A status is a word and a colour; its picture (js/status-art.js) shows only
 // once it's picked. On the page itself only what people use
-// all the time: search, "Mulai review", "Konten baru" and the statuses
-// (owner, 2026-12-30: "banyak banget tombol, aku pusing"). The rest (feed,
-// footage, numbers, dates, series, list view, folder, client…) sits in one
-// menu, and a filter that is on shows as a chip you can tap away.
+// all the time: its three views (Semua konten, Footage, Statistik), "Mulai
+// review", "Konten baru" and the statuses
+// (owner, 2026-12-30: "banyak banget tombol, aku pusing"). The rest (dates,
+// series, list view, folder, client…) sits behind the filter icon, the
+// search behind its own, and a filter that is on shows as a chip you can tap away.
 // A piece opens its page (js/views/creator.js) with "Berikutnya" along this
 // very list, and coming back lands where you were.
-import { getBrand, getContent, listContent, listSeries, onChange, localISODate, isOwnBrand, canDo } from "../store.js";
+import { getBrand, getContent, listContent, listSeries, onChange, localISODate, isOwnBrand, isClientMember, canDo } from "../store.js";
 import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, openMenu, closeMenu } from "../dom.js";
 import { t } from "../i18n.js";
@@ -25,7 +26,7 @@ import { statusArt } from "../status-art.js";
 import { weekStart, addDays } from "../goal-roadmap.js";
 import { stageOf } from "../stage-colors.js";
 import { canSeePosting, canUsePosting, isClientView, clientTeam, postingState, stateLabelOf, waitsOnMe, twinsAcross, reviewQueue, openNoteCount, ensureVideoCodes, editorChip, downloadCutOf, canDownloadCut, ownDownloadLabel } from "../posting.js";
-import { canUseInstagramApi } from "../account.js";
+import { clientFolderHTML, wireClientFolder } from "../client-folder.js";
 import { videoCode } from "../video-codes.js";
 import { showsFootage, bankHTML, wireBank } from "../footage-bank.js";
 import { matchesQuery } from "../search-text.js";
@@ -40,7 +41,7 @@ import { setPageGuide } from "../section-guide.js";
 import { startCreatorGuide, startCreatorGuideOnMount } from "../guides/creator-guide.js";
 import { statsHTML } from "./creator.js";
 import * as motion from "./finder-motion.js";
-import { whenLabel, typeOf, TYPE_ICON, signOf, statusHue, tileHTML, ordered, loadThumbs, clientDriveHTML, toolItems, wireTools, unmatchedHTML, followFolder, feedHTML, loadGrid, igOf, IG, openReview } from "./video-tools.js";
+import { whenLabel, typeOf, TYPE_ICON, signOf, statusHue, tileHTML, ordered, loadThumbs, clientDriveHTML, toolItems, wireTools, unmatchedHTML, followFolder, openReview } from "./video-tools.js";
 
 const VIEW_KEY = "finder:view";
 const VIEWS = ["grid", "list"];
@@ -71,19 +72,27 @@ export function slotOf({ stage, state }, client = false) {
   if (stage === "done" || state === "published") return "published";
   const s = state === "failed" ? "scheduled" : state;
   if (client && s !== "none") return s;
+  // Nothing sent to them yet: a video being made is not theirs to check.
+  if (client && stage === "edit") return "making";
   if (stage === "edit") return ["review", "client", "revision"].includes(s) ? s : "edit";
   if (stage === "upload") return s === "scheduled" ? s : "ready";
   return stage;
 }
 const PLAN = ["idea", "script", "shoot", "edit"];
-// The statuses to show, in the order the work goes (a client's own first:
-// what waits on them). Only the ones the brand has pieces in: an empty one is
+// The statuses to show, in the order the work goes. Only the ones the brand has pieces in: an empty one is
 // a button with nothing behind it. `among` = every piece, so the row holds
 // still while a search or a filter narrows `items`.
 const ORDER = [...PLAN, "review", "client", "revision", "ready", "scheduled", "published"];
-const CLIENT_ORDER = ["client", "revision", "ready", "scheduled", "published", ...PLAN];
+// The client's row (owner, 2026-12-30: "ada semua di klien itu, mulai dari
+// ideas, script, syuting, terus editnya ganti to check"): the whole way is
+// always there, so they see where to look. "Dicek klien" and "Perlu revisi"
+// are Wepeka's own words and never show here; a video the client sent back
+// says "Sedang direvisi", and one not sent yet "Sedang dibuat", only while
+// there is one.
+const CLIENT_ORDER = ["idea", "script", "shoot", "making", "client", "revision", "ready", "scheduled", "published"];
+const CLIENT_ALWAYS = CLIENT_ORDER.filter((k) => !["making", "revision"].includes(k));
 export function chipsOf(items, { client = false, among = items, keep = "" } = {}) {
-  return (client ? CLIENT_ORDER : ORDER).filter((k) => k === keep || among.some((x) => x.slot === k))
+  return (client ? CLIENT_ORDER : ORDER).filter((k) => k === keep || (client && CLIENT_ALWAYS.includes(k)) || among.some((x) => x.slot === k))
     .map((key) => ({ key, n: items.filter((x) => x.slot === key).length }));
 }
 const periodName = (k) => t(k === "all" ? "fd.period.all" : `pq.period.${k}`);
@@ -141,20 +150,24 @@ function piecesHTML(list, ui) {
   const shown = list.slice(0, ui.more), left = list.length - shown.length;
   const more = left > 0 ? `<button type="button" class="btn btn-secondary fd-more" data-more>${t("fd.more", { n: Math.min(left, PAGE) })}</button>` : "";
   if (ui.view === "list") return `<ul class="fd-rows">${shown.map((x) => rowHTML(x, ui)).join("")}</ul>${more}`;
-  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client), art: ui.status !== "all" })).join("")}</div>${more}`;
+  return `<div class="pq-gal">${shown.map((x) => tileHTML({ ...x, mine: ui.mine, label: slotLabel(x, ui.client) })).join("")}</div>${more}`;
 }
 
-// The one menu: what to open, what to filter by, and the brand's tools.
-const TAB_ICON = { list: "grid", feed: "instagram", footage: "film", stats: "chart" };
+// The page's three doors, always in sight (owner, 2026-12-30: "more-nya kamu
+// jadikan 3 tombol aja … jadi orang bisa tahu kalau mau ngecek footage di
+// mana, statistik di mana"; the Feed view went the same day).
+const TAB_ICON = { list: "grid", footage: "film", stats: "chart" };
 export const tabsOf = (brandId) => {
   const works = canSeePosting(brandId) && canUsePosting(brandId);
-  return ["list", ...(works ? ["feed"] : []), ...(works && showsFootage(brandId) ? ["footage"] : []), "stats"];
+  return ["list", ...(works && showsFootage(brandId) ? ["footage"] : []), "stats"];
 };
-export function menuHTML({ tabs, series, ui, own, ownOpen, tools }) {
+const tabName = (k) => t(k === "list" ? "fd.all" : `fd.tab.${k}`);
+const tabsHTML = (tabs, on) => `<div class="fd-tabs" role="group" aria-label="${escapeHtml(t("fd.tabs"))}">${tabs.map((k) => `<button type="button" data-tab="${k}" class="${on === k ? "is-on" : ""}" aria-pressed="${on === k}">${icon(TAB_ICON[k], { size: 18 })}<span>${tabName(k)}</span></button>`).join("")}</div>`;
+// Behind the one filter button: what to filter by, and the brand's tools.
+export function menuHTML({ series, ui, own, ownOpen, tools }) {
   const pickRow = (id, label, value, options) => `<label class="fd-menu-pick"><span>${escapeHtml(label)}</span><select class="input" id="${id}">${options.map(([v, name]) => `<option value="${escapeHtml(v)}" ${value === v ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></label>`;
   const segRow = (attr, label, value, options) => `<div class="fd-menu-pick"><span>${escapeHtml(label)}</span><div class="segmented" role="group" aria-label="${escapeHtml(label)}">${options.map(([v, name]) => `<button type="button" data-${attr}="${v}" class="${value === v ? "active" : ""}" aria-pressed="${value === v}">${escapeHtml(name)}</button>`).join("")}</div></div>`;
-  return `<div class="fd-menu-sec">${tabs.map((k) => `<button type="button" data-tab="${k}" class="${ui.tab === k ? "is-on" : ""}" aria-pressed="${ui.tab === k}">${icon(TAB_ICON[k], { size: 17 })}<span>${t(k === "list" ? "fd.all" : `fd.tab.${k}`)}</span>${ui.tab === k ? icon("check", { size: 15 }) : ""}</button>`).join("")}</div>
-    ${ui.tab === "list" ? `<div class="fd-menu-sec">
+  return `${ui.tab === "list" ? `<div class="fd-menu-sec">
       ${pickRow("fd-period", t("fd.period"), ui.period, PERIODS.map((k) => [k, periodName(k)]))}
       ${series.length ? pickRow("fd-series", t("fd.series"), ui.series, [["all", t("fd.series.all")], ...series.map((s) => [s.id, s.name || t("common.untitled")]), ["none", t("cr.sr.none")]]) : ""}
       ${own.length ? segRow("scope", t("fd.whose"), ui.mine ? "mine" : "all", [["mine", `${t("tg.home.pill")}${ownOpen ? ` (${ownOpen})` : ""}`], ["all", t("pq.f.all")]]) : ""}
@@ -246,10 +259,18 @@ export function render(root, { brandId }) {
       ...toolItems(brandId, { sync: (...a) => follow.sync(...a), paint }),
       { key: "guide", icon: "help", label: t("guide.btn"), run: (at) => openPageHelp(at, "creator") },
     ];
-    now = { tabs, series, ui, own, ownOpen, tools };
-    // A client whose Drive isn't connected can't watch anything yet: that
-    // one button stays on the page.
+    now = { series, ui, own, ownOpen, tools };
+    // Where the client's videos go stands on top of their list: the box to
+    // paste their folder's link until there is one (owner, 2026-12-30: "dia
+    // nggak tahu linknya harus ditempel di mana"), then one line. Connecting
+    // a Drive stays as the other way, and the only one where links are off.
     const drive = client ? clientDriveHTML(brandId) : "";
+    const folder = client && isClientMember(brand) ? clientFolderHTML(brand) : "";
+    const connect = drive.includes("pq-drive") ? (folder ? `<div class="cf-or"><span>${t("cf.cl.or")}</span><button type="button" class="btn btn-secondary" id="pq-drive">${icon("link", { size: 15 })}${t("post.cl.driveCta")}</button></div>` : `<div>${drive}</div>`) : "";
+    const checkN = client ? every.filter((x) => waiting(x, client)).length : 0;
+    // The search is one icon until it's wanted; something typed keeps it open.
+    if (ui.tab === "list" && ui.q) ui.finding = true;
+    const finding = ui.tab === "list" && ui.finding;
     const sign = (key, label, n, hot) => `<button type="button" class="fd-st ${ui.status === key ? "is-on" : ""} ${hot ? "is-hot" : ""} ${n ? "" : "is-zero"}" data-status="${key}" aria-pressed="${ui.status === key}" ${key === "all" ? "" : `style="--pst:${statusHue(key)}"`}>${ui.status === key ? statusArt(key) : ""}<span>${escapeHtml(label)}</span><b>${n}</b></button>`;
     // Only what is on: each one goes away with a tap.
     const on = (attr, label) => `<button type="button" class="fd-on" ${attr} aria-label="${escapeHtml(t("fd.off", { name: label }))}">${escapeHtml(label)}${icon("x", { size: 13 })}</button>`;
@@ -267,15 +288,19 @@ export function render(root, { brandId }) {
             <span class="cw-head-art">${createArtSVG("creator")}</span>
             <div class="calx-head-text"><h1>${t("contentOs.tab.creator")}</h1>${client ? `<p class="calx-head-what">${escapeHtml(t("fd.lead.cl", { team: clientTeam(brandId) }))}</p>` : ""}</div>
           </div>
-          ${ui.tab === "list" ? `<div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="fd-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("fd.search"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /></div>` : ""}
-          <button type="button" class="btn btn-secondary fd-menu-btn" id="fd-menu" data-page-guide-key="creator">${icon("sliders", { size: 17 })}<span>${t("fd.menu")}</span>${tools.some((x) => x.hot) || ui.unmatched.length ? `<i title="${escapeHtml(t("fd.menu.todo"))}"></i>` : ""}</button>
+          <div class="fd-acts">
+          ${finding ? `<div class="search-box pq-search">${icon("search", { size: 16 })}<input class="input" id="fd-search" type="search" autocomplete="off" aria-label="${escapeHtml(t("fd.search"))}" placeholder="${escapeHtml(t("pq.search.ph"))}" value="${escapeHtml(ui.q)}" /><button type="button" class="fd-find-x" id="fd-find-x" aria-label="${escapeHtml(t("fd.search.close"))}">${icon("x", { size: 15 })}</button></div>`
+            : ui.tab === "list" ? `<button type="button" class="fd-act" id="fd-find" aria-label="${escapeHtml(t("fd.search"))}" title="${escapeHtml(t("fd.search"))}">${icon("search", { size: 20 })}</button>` : ""}
+          <button type="button" class="fd-act fd-menu-btn" id="fd-menu" data-page-guide-key="creator" aria-label="${escapeHtml(t("fd.menu"))}" title="${escapeHtml(t("fd.menu"))}">${icon("sliders", { size: 20 })}${tools.some((x) => x.hot) || ui.unmatched.length ? `<i title="${escapeHtml(t("fd.menu.todo"))}"></i>` : ""}</button>
+          </div>
+          ${checkN ? `<button type="button" class="cl-cta fd-review" id="fd-check"><span>${t(checkN === 1 ? "fd.st.check.one" : "fd.st.check", { n: checkN })}</span><span class="cl-cta-dot pq-dot">${icon("play", { size: 16 })}</span></button>` : ""}
           ${works && reviewN ? `<button type="button" class="cl-cta fd-review" id="pq-review"><span>${t("pq.review", { n: reviewN })}</span><span class="cl-cta-dot pq-dot">${icon("play", { size: 16 })}</span></button>` : ""}
           ${readOnly ? "" : `<button type="button" class="cl-cta fd-new" id="new-content"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}
         </div>
-        ${drive.includes("pq-drive") ? `<div>${drive}</div>` : ""}
-        ${ui.tab === "list" ? "" : `<div class="fd-back"><button type="button" class="btn btn-secondary" data-tab="list">${icon("chevronLeft", { size: 15 })}${t("fd.all")}</button><h2>${t(`fd.tab.${ui.tab}`)}</h2></div>`}
+        ${folder}${connect}
+        ${tabsHTML(tabs, ui.tab)}
         ${active ? `<div class="fd-ons">${active}</div>` : ""}
-        ${ui.tab === "stats" ? statsHTML(every.map((x) => x.c)) : ui.tab === "feed" ? feedHTML(brandId) : ui.tab === "footage" ? bankHTML(brandId, ui, { whenLabel })
+        ${ui.tab === "stats" ? statsHTML(every.map((x) => x.c)) : ui.tab === "footage" ? bankHTML(brandId, ui, { whenLabel })
           : every.length ? `<div class="fd-sts" role="group" aria-label="${escapeHtml(t("pq.filterLabel"))}">${sign("all", t("pq.f.all"), items.filter(inAll).length)}${chips.map(({ key, n }) => sign(key, slotName(key, client), n, items.some((x) => x.slot === key && waiting(x, client)))).join("")}</div>${piecesHTML(list, ui)}`
             : `<div class="cw-empty"><span class="cw-empty-art">${createArtSVG("creator")}</span><h2>${t("cr.empty.title")}</h2><p>${t("cr.empty.body")}</p>${readOnly ? "" : `<button type="button" class="cl-cta" id="new-content-empty"><span>${t("cl.new")}</span><span class="cl-cta-dot">${icon("plus", { size: 18 })}</span></button>`}</div>`}
       </div>`;
@@ -297,10 +322,6 @@ export function render(root, { brandId }) {
     wire();
     loadThumbs(root, brandId);
     if (ui.tab === "footage") wireBank(root, ui, paint);
-    if (ui.tab === "feed" && igOf(brand) && canUseInstagramApi()) {
-      const before = IG.get(brandId);
-      loadGrid(brandId).then((g) => { if (g && g !== before && ui.tab === "feed" && root.isConnected) paint(); });
-    }
   };
 
   const openPiece = (id) => {
@@ -339,6 +360,15 @@ export function render(root, { brandId }) {
     wireTools(root, brandId, { sync: (...a) => follow.sync(...a), paint });
     const on = wirePicks(root);
     qs("#fd-menu", root)?.addEventListener("click", (e) => openTools(e.currentTarget));
+    // A few to check: the list of just those; one: straight to it.
+    qs("#fd-check", root)?.addEventListener("click", () => {
+      const list = finderItems(brandId).filter((x) => waiting(x, client));
+      if (list.length === 1) { row = [list[0].c.id]; openPiece(list[0].c.id); } else pick({ tab: "list", status: "client", scope: "all", period: "all", series: "all", q: "", finding: false });
+    });
+    wireClientFolder(root, paint);
+    qs("#fd-find", root)?.addEventListener("click", () => { ui.finding = true; paint(); qs("#fd-search", root)?.focus(); });
+    qs("#fd-find-x", root)?.addEventListener("click", () => { clearTimeout(ui.qTimer); Object.assign(ui, { finding: false, q: "", more: PAGE }); paint(); qs("#fd-find", root)?.focus(); });
+    qs("#fd-search", root)?.addEventListener("keydown", (e) => { if (e.key === "Escape") qs("#fd-find-x", root)?.click(); });
     ["#new-content", "#new-content-empty"].forEach((id) => qs(id, root)?.addEventListener("click", () => newContent()));
     qs("#pq-review", root)?.addEventListener("click", () => openReview(toReview(), paint));
     on("[data-off]", (b) => pick({ [b.dataset.off]: "all" }));

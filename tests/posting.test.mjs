@@ -270,6 +270,10 @@ test("phone copies: the newest cut and the approved one of a piece in the works 
   assert.deepEqual(ids(piece({ versions: [cut("v1", { kind: "image", local: { file: "foto.jpg" } })] })), ["v1"], "a photo too");
   assert.deepEqual(ids(piece({ versions: [cut("v1", { kind: "set", local: { file: "v1", slides: ["01.jpg"] }, driveFiles: [{ id: "a" }] })] })), [], "slides already copied");
   assert.deepEqual(ids(piece({ versions: [cut("v1")] }, { status: "published" })), [], "already posted");
+  // Posted, but made on a teammate's laptop: nobody else has the file (2026-12-30).
+  const theirs = (at) => piece({ versions: [cut("v1", { at, local: { file: "v1.mp4", by: "u-nave" } })], finalId: "v1" }, { status: "published" });
+  assert.deepEqual(ids(theirs(Date.now() - 1000)), ["v1"]);
+  assert.deepEqual(ids(theirs(Date.now() - 40 * 24 * 3600 * 1000)), [], "older than a month: left alone");
   assert.deepEqual(ids({ status: "editing", posting: { versions: [{ ...cut("v1"), local: undefined, drive: { id: "x" } }], notes: [] } }), [], "not a Mac-folder piece");
 });
 

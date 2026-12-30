@@ -511,8 +511,10 @@ const CORE = {
   "brandForm.needDesc": { en: "Tell us what this brand does first — at least one full sentence (20 characters). AI uses this in every feature.", id: "Ceritain dulu brand ini bergerak di bidang apa — minimal satu kalimat (20 karakter). AI pakai ini di semua fitur." },
 
   // Creator (js/views/creator.js)
-  "creator.teleprompterCta": { en: "Use the teleprompter here", id: "Pakai teleprompter di sini" },
-  "creator.teleprompterHint": { en: "Read your script from the screen while recording — it scrolls by itself. You can record with your phone or laptop camera right there.", id: "Baca naskah dari layar sambil rekam — teksnya jalan sendiri. Bisa langsung rekam pakai kamera HP atau laptop." },
+  "creator.cameraCta": { en: "Record here", id: "Rekam di sini" },
+  "creator.cameraHint": { en: "Your script rolls on the camera. Every clip gathers here by itself.", id: "Naskahnya jalan di layar kamera. Tiap klip langsung terkumpul di sini." },
+  "creator.cameraHintPov": { en: "Record clip after clip. Each one gathers here by itself.", id: "Rekam klip demi klip. Semuanya langsung terkumpul di sini." },
+  "creator.teleprompterCta": { en: "Only read the script (teleprompter)", id: "Baca naskahnya saja (teleprompter)" },
 
   // Calendar / scheduling (js/views/calendar.js, js/views/content-editor.js)
   "calendar.pastDate": { en: "Content can't be scheduled on a date that has already passed. Pick today or later.", id: "Konten nggak bisa dijadwalkan di tanggal yang sudah lewat. Pilih hari ini atau setelahnya." },

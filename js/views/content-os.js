@@ -13,7 +13,7 @@ import * as postingQueueView from "./posting-queue.js";
 import * as tugasView from "./tugas.js";
 import { brandHasTeam, myUid } from "../tugas-ui.js";
 import { tugasOf, usualOf } from "../tugas.js";
-import { canSeePosting, isClientView, postingState, waitsOnMe } from "../posting.js";
+import { canSeePosting, stageWord, isClientView, postingState, waitsOnMe } from "../posting.js";
 import { stageOf } from "../stage-colors.js";
 import { peekNavContext } from "../nav-context.js";
 import { openContentEditor } from "./content-editor.js";
@@ -135,7 +135,7 @@ function peekItems(key, brandId) {
     return content.filter(isOpenPiece)
       .sort((a, b) => (a.scheduleDate || "9999").localeCompare(b.scheduleDate || "9999"))
       .slice(0, PEEK_MAX)
-      .map((c) => ({ title: untitled(c), meta: t(`cw.step.${stageOf(c)}`), warn: !!(c.scheduleDate && c.scheduleDate < today) }));
+      .map((c) => ({ title: untitled(c), meta: stageWord(c), warn: !!(c.scheduleDate && c.scheduleDate < today) }));
   }
   if (key === "calendar") {
     const end = addDays(today, 6);
@@ -151,7 +151,7 @@ function peekItems(key, brandId) {
   if (key === "tugas") {
     const brand = getBrand(brandId);
     return tugasOf(myUid(), content, brand?.todos || {}, { usual: usualOf(brand) }).now.slice(0, PEEK_MAX)
-      .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: t(`cw.step.${stageOf(x.c)}`) }));
+      .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: stageWord(x.c) }));
   }
   return t("cl.peek.copyItems").split(" · ").map((title) => ({ title, meta: "", chip: true }));
 }
