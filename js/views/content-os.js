@@ -12,7 +12,7 @@ import * as seriesView from "./series.js";
 import * as postingQueueView from "./posting-queue.js";
 import * as tugasView from "./tugas.js";
 import { brandHasTeam, myUid } from "../tugas-ui.js";
-import { tugasOf, usualOf } from "../tugas.js";
+import { tugasOf, soloTugas, usualOf } from "../tugas.js";
 import { canSeePosting, stageWord, isClientView, postingState, waitsOnMe } from "../posting.js";
 import { stageOf } from "../stage-colors.js";
 import { peekNavContext } from "../nav-context.js";
@@ -48,12 +48,14 @@ const SUB_TABS = [
   // Siap Upload (js/views/posting-queue.js), what was Antrean Video: on the
   // brands an account owns (2026-11-16, every account), and for a Klien.
   { key: "upload", labelKey: "pqu.title", color: "#FF5F57", color2: "#FF2E93", art: "video", path: (id) => `#/brand/${id}/content/upload`, private: true },
-  // Tugas (js/views/tugas.js, 2026-12-14): who does what, on a brand with a team.
-  { key: "tugas", labelKey: "tg.tab", color: "#A974FF", color2: "#6A4CF0", path: (id) => `#/brand/${id}/content/tugas`, team: true },
+  // Tugas (js/views/tugas.js, 2026-12-14): who does what on a brand with a
+  // team; on every other brand the person's own list (owner, 2026-12-18:
+  // "buat tugas ada di semua akun").
+  { key: "tugas", labelKey: "tg.tab", color: "#A974FF", color2: "#6A4CF0", path: (id) => `#/brand/${id}/content/tugas` },
 ];
 // Siap Upload: the brand's owner (Wepeka's account: every brand), and a
 // Wepeka brand's client (Kerja Tim "Klien").
-const tabsHere = (brandId) => SUB_TABS.filter((tab) => (!tab.private || canSeePosting(brandId)) && (!tab.team || brandHasTeam(brandId)));
+const tabsHere = (brandId) => SUB_TABS.filter((tab) => !tab.private || canSeePosting(brandId));
 
 // The Konten tab bar. (The chat, which used to sit here as "Brainstorm",
 // has its own page now: js/views/chat.js.) Wrapped in .cos-tabs-wrap so a
@@ -150,7 +152,8 @@ function peekItems(key, brandId) {
   if (key === "series") return listSeries(brandId).slice(0, PEEK_MAX).map((s) => ({ title: s.name || t("common.untitled"), meta: "" }));
   if (key === "tugas") {
     const brand = getBrand(brandId);
-    return tugasOf(myUid(), content, brand?.todos || {}, { usual: usualOf(brand) }).now.slice(0, PEEK_MAX)
+    const { now } = brandHasTeam(brand) ? tugasOf(myUid(), content, brand?.todos || {}, { usual: usualOf(brand) }) : soloTugas(myUid(), content, brand?.todos || {});
+    return now.slice(0, PEEK_MAX)
       .map((x) => (x.todo ? { title: x.todo.text, meta: t("tg.todo.kind") } : { title: untitled(x.c), meta: stageWord(x.c) }));
   }
   return t("cl.peek.copyItems").split(" · ").map((title) => ({ title, meta: "", chip: true }));
@@ -169,7 +172,7 @@ function landingHTML(brandId, brand, { animate }) {
     return `
       <a class="cl-card" data-cat="${tab.key}" href="${tab.path(brandId)}" style="--cat:${tab.color};--cat2:${tab.color2};--i:${i};">
         <span class="cl-pill">${t(tab.labelKey)}</span>
-        <span class="cl-sub">${t(`cl.cat.${tab.key}.sub`)}</span>
+        <span class="cl-sub">${t(tab.key === "tugas" && !brandHasTeam(brandId) ? "cl.cat.tugas.subSolo" : `cl.cat.${tab.key}.sub`)}</span>
         <span class="cl-status${st.warn ? " is-warn" : ""}">${escapeHtml(st.text)}</span>
         ${peekHTML(tab.key, brandId)}
         <span class="cl-art cl-pic">${createArtSVG(tab.art || tab.key)}</span>

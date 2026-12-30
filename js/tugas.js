@@ -44,6 +44,10 @@ export function usualOf(brand) {
   return { who: Object.fromEntries(PARTS.map((p) => [p, d[p] || null])), at: Object.fromEntries(PARTS.map((p) => [p, Number(at[p]) || 0])) };
 }
 const whoOf = (usual) => usual?.who || {};
+// A brand with nobody else on it (owner, 2026-12-18: "buat tugas ada di
+// semua akun"): every part of every piece is that one person's, also one
+// still carrying the name of someone who left.
+export const soloUsual = (uid) => ({ who: Object.fromEntries(PARTS.map((p) => [p, uid])), at: Object.fromEntries(PARTS.map((p) => [p, 0])), solo: uid });
 
 // What the piece itself says: a uid, NONE, or null (the usual person).
 export function ownAssignOf(c) {
@@ -54,6 +58,7 @@ export function ownAssignOf(c) {
 export function assignOf(c, usual = null) {
   const own = ownAssignOf(c);
   const who = whoOf(usual);
+  if (usual?.solo) return { ...who };
   return Object.fromEntries(PARTS.map((p) => [p, own[p] === NONE ? null : own[p] || who[p] || null]));
 }
 // The part is on its usual person (not set on the piece itself).
@@ -233,6 +238,14 @@ export function tugasOf(uid, contents, todos = {}, { now = Date.now(), usual = n
   return out;
 }
 
+// The list of someone who works on the brand alone: what has a date (and
+// their to-dos) first, the pieces nobody dated yet apart, so a bank of ideas
+// doesn't bury this week.
+export function soloTugas(uid, contents, todos = {}, { now = Date.now() } = {}) {
+  const g = tugasOf(uid, contents, todos, { now, usual: soloUsual(uid) });
+  return { now: g.now.filter((e) => e.todo || e.c.scheduleDate), undated: g.now.filter((e) => e.c && !e.c.scheduleDate), done: g.done };
+}
+
 // The to-dos of one person (or everyone's with uid null), oldest first.
 export function todosFor(todos, uid = null) {
   return Object.values(todos || {})
@@ -271,7 +284,8 @@ export function peopleOf(brand, { ownerName = "" } = {}) {
   }
   return list;
 }
-// A brand with a team at all: only then is there anyone to put on a piece.
+// A brand with a team at all: only then is there anyone else to put on a
+// piece. Without one, Tugas is the owner's own list (soloUsual).
 export const hasTeam = (brand) => peopleOf(brand).length > 1;
 
 // How many things are someone's turn right now (the number on their tab).

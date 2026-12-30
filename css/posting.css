@@ -969,6 +969,15 @@ a.pq-source{ color:inherit; padding-right:14px; text-decoration:none; }
 .tg-add-actions{ display:flex; gap:8px; }
 @media (max-width: 760px){ .tg-add{ grid-template-columns:1fr 1fr; } .tg-add > .input{ grid-column:1 / -1; } .tg-add-actions{ grid-column:1 / -1; justify-content:flex-end; } }
 @media (max-width: 640px){ .tg-card .calx-stage{ display:none; } }
+/* Tugas on a brand with one person on it: their own list */
+.tg-add.is-solo{ grid-template-columns: minmax(0,3fr) minmax(0,1fr) auto; }
+.tg-more{ align-self:flex-start; margin-top:-8px; }
+.tg-invite{ display:flex; align-items:center; justify-content:space-between; gap:14px; padding:14px 16px; border-radius:16px; background: var(--surface-2); }
+.tg-invite b{ font-size:14px; font-weight:800; }
+.tg-invite p{ margin:2px 0 0; font-size:13px; line-height:1.45; color: var(--text-muted); }
+.tg-invite .btn{ flex:none; }
+@media (max-width: 760px){ .tg-add.is-solo{ grid-template-columns:1fr; } }
+@media (max-width: 560px){ .tg-invite{ flex-direction:column; align-items:flex-start; } }
 
 /* The Kalender's "Semua konten / Tugasku" switch */
 .tg-switch{ width:auto; }
