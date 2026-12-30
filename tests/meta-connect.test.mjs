@@ -75,7 +75,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 function fakeMeta({ tokenType = "system", media = [], insights = {}, dead = false, adCurrency = "IDR", ads = null, hiddenAssets = false, pageVideos = [], lost = [], lostError = { message: "Error validating access token", code: 190 } } = {}) {
   const calls = [];
   // A system user's /me/accounts hands out Page tokens too.
-  const fbTokens = tokenType === "system" ? ["BISU", "PAGE1"] : ["FB-LONG", "PAGE1"];
+  const fbTokens = tokenType === "system" ? ["BISU", "PAGE1", "PAGE9"] : ["FB-LONG", "PAGE1", "PAGE9"];
   const fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     calls.push({ url, init });
@@ -408,6 +408,83 @@ describe("Facebook Login for Business", () => {
     assert.equal(await offer(fakeMeta({ dead: true })), undefined);
     const limited = fakeMeta({ lost: [IG_ID2], lostError: { message: "Application request limit reached", code: 4 } });
     assert.equal((await offer(limited)).length, 1, "a rate limit doesn't hide a good login");
+  });
+
+  // Live 2026-12-30, @quatrokidsclub: a newer Meta login with fewer ticks took
+  // b1's Instagram and Page away from the login b1 and b2 share; b1 presses
+  // Disconnect, then Connect. One account nobody uses (IG_ID2) still answers.
+  const STORE_IG = "17841400000000099";
+  async function sharedLogin() {
+    const db = seed({ "brands/b2": { ...BRAND, id: "b2", name: "Kopi Sore" } });
+    const d = await connectFb(db, fakeMeta({ hiddenAssets: true }), { pick: { igUserId: IG_ID, pageId: "5550001" } });
+    const grantId = db.get("metaConnections/b1").grantId;
+    await call(d, post("connect", { brandId: "b2", via: "facebook", reuseGrantId: grantId }));
+    assert.equal((await call(d, post("select", { brandId: "b2", igUserId: STORE_IG, pageId: "5550009" }))).statusCode, 200);
+    return { db, grantId };
+  }
+  const cutOff = () => fakeMeta({ hiddenAssets: true, lost: [IG_ID, "5550001"] });
+
+  test("disconnected, and the login lost the brand's account: not offered, straight to Meta", async () => {
+    const { db, grantId } = await sharedLogin();
+    const d = deps(db, cutOff());
+    assert.equal((await call(d, post("disconnect", { brandId: "b1" }))).statusCode, 200);
+    assert.deepEqual(db.get(`metaGrants/${grantId}`).brandIds, ["b2"], "b2 keeps its login");
+    const r = await call(d, post("connect", { brandId: "b1", via: "facebook", offerReuse: true }));
+    assert.match(r.body.url, /dialog\/oauth/);
+    assert.equal(r.body.reusable, undefined);
+  });
+
+  test("a brand that only had a Page: same rule", async () => {
+    const db = seed();
+    const all = { hiddenAssets: true };
+    await connectFb(db, fakeMeta(all), { pick: { pageId: "5550001" } });
+    db.docs.set("brands/b2", { ...BRAND, id: "b2", name: "Kopi Sore" });
+    const grantId = db.get("metaConnections/b1").grantId;
+    await call(deps(db, fakeMeta(all)), post("connect", { brandId: "b2", via: "facebook", reuseGrantId: grantId }));
+    await call(deps(db, fakeMeta(all)), post("select", { brandId: "b2", igUserId: STORE_IG }));
+    const d = deps(db, fakeMeta({ ...all, lost: ["5550001"] }));
+    await call(d, post("disconnect", { brandId: "b1" }));
+    assert.equal((await call(d, post("connect", { brandId: "b1", via: "facebook", offerReuse: true }))).body.reusable, undefined);
+  });
+
+  test("disconnected, but the login still reads the brand's account: offered as before", async () => {
+    const { db, grantId } = await sharedLogin();
+    const d = deps(db, fakeMeta({ hiddenAssets: true }));
+    await call(d, post("disconnect", { brandId: "b1" }));
+    const r = await call(d, post("connect", { brandId: "b1", via: "facebook", offerReuse: true }));
+    assert.deepEqual(r.body.reusable.map((x) => x.grantId), [grantId]);
+    assert.match(r.body.reusable[0].label, /^@kopipagi, /, "the brand's own account is named first");
+  });
+
+  test("the picker leaves out accounts the login can't read any more, and names them", async () => {
+    const { db, grantId } = await sharedLogin();
+    db.docs.set("brands/b3", { ...BRAND, id: "b3", name: "Kopi Malam" });
+    const d = deps(db, cutOff());
+    await call(d, post("disconnect", { brandId: "b1" }));
+    await call(d, post("connect", { brandId: "b3", via: "facebook", reuseGrantId: grantId }));
+    const a = (await call(d, post("assets", { brandId: "b3" }))).body;
+    assert.deepEqual(a.instagram.map((x) => x.id).sort(), [IG_ID2, STORE_IG]);
+    assert.deepEqual(a.pages.map((x) => x.id), ["5550009"]);
+    assert.deepEqual(a.lost, ["@kopipagi", "Kopi Pagi"]);
+    const fine = (await call(deps(db, fakeMeta({ hiddenAssets: true })), post("assets", { brandId: "b3" }))).body;
+    assert.equal(fine.instagram.length, 3);
+    assert.deepEqual(fine.lost, []);
+    // A rate limit or a hiccup at Meta hides nothing.
+    const busy = fakeMeta({ hiddenAssets: true, lost: [IG_ID, "5550001"], lostError: { message: "Application request limit reached", code: 4 } });
+    assert.equal((await call(deps(db, busy), post("assets", { brandId: "b3" }))).body.instagram.length, 3);
+  });
+
+  test("the brand's own lost account isn't ticked in the picker; another brand's isn't mentioned", async () => {
+    const { db } = await sharedLogin();
+    const own = (await call(deps(db, cutOff()), post("assets", { brandId: "b1" }))).body;
+    assert.deepEqual(own.current, { igUserId: "", pageId: "", adAccountId: "" });
+    assert.deepEqual(own.lost, ["@kopipagi", "Kopi Pagi"]);
+    assert.deepEqual(own.lostOwn, ["instagram", "page"]);
+    const other = (await call(deps(db, cutOff()), post("assets", { brandId: "b2" }))).body;
+    assert.equal(other.current.igUserId, STORE_IG);
+    assert.deepEqual(other.lost, [], "b1's account is b1's business");
+    assert.deepEqual(other.lostOwn, []);
+    assert.ok(!other.instagram.some((x) => x.id === IG_ID));
   });
 
   test("saving an account the login can't read says so and changes nothing", async () => {

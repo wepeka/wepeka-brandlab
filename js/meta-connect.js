@@ -274,8 +274,16 @@ export async function openMetaPicker(brandId) {
   const pageRender = (x) => [`${icon("facebook", { size: 14 })} ${escapeHtml(x.name || x.id)}`, ""];
   const adRender = (x) => [escapeHtml(x.name || x.id), escapeHtml([x.id.replace(/^act_/, ""), x.currency].filter(Boolean).join(" · "))];
 
+  // Accounts this login can't open any more are left out of the lists; the
+  // line on top names them, with the way to log in again.
+  const lost = a.lost || [];
+  const lostOwn = a.lostOwn || [];
+  const lostHTML = lost.length
+    ? `<div class="meta-warn meta-pick-lost">${icon("info", { size: 14 })}<div><span>${t("meta.pick.lost", { names: `<b>${lost.slice(0, 4).map(escapeHtml).join(", ")}</b>${lost.length > 4 ? ` +${lost.length - 4}` : ""}` })}</span><button type="button" class="btn btn-secondary btn-sm" id="meta-pick-again">${t("meta.reuseNo")}</button></div></div>`
+    : "";
+
   // "Tidak pakai" is only ticked for a brand already saved without one.
-  const saved = !!(a.current.igUserId || a.current.pageId || a.current.adAccountId);
+  const saved = !lostOwn.length && !!(a.current.igUserId || a.current.pageId || a.current.adAccountId);
   // The Page follows the Instagram account until the person changes it.
   let pageId = a.current.pageId || pageForIg((a.instagram || []).find((x) => x.id === a.current.igUserId), pages);
   let pageByHand = !!a.current.pageId;
@@ -286,6 +294,7 @@ export async function openMetaPicker(brandId) {
   const overlay = openModal({
     title: t("meta.pick.title", { brand: escapeHtml(brandName) }),
     bodyHTML: `
+      ${lostHTML}
       <fieldset class="meta-pick-sec">
         <legend>${t("meta.pick.igFor", { brand: escapeHtml(brandName) })}</legend>
         ${igSection}
@@ -355,7 +364,21 @@ export async function openMetaPicker(brandId) {
     }),
   );
 
+  const again = () => {
+    closeOverlay(overlay);
+    startMetaConnect(brandId, a.via, { fresh: true });
+  };
+  qs("#meta-pick-again", overlay)?.addEventListener("click", again);
+  // Nothing was saved: this login can't read the account any more.
+  const askAgain = async () => {
+    if (await confirmDialog({ title: t("meta.lost.title"), message: t("meta.lost.body"), confirmLabel: t("meta.reuseNo") })) again();
+  };
+
   qs("#meta-pick-save", overlay).addEventListener("click", async (e) => {
+    // The brand's own account is among the lost ones: leaving it out has to
+    // be a choice ("Tidak pakai" or another account), never a blank row.
+    const igChosen = !!qs('input[name="meta-ig"]:checked', overlay);
+    if ((lostOwn.includes("instagram") && !igChosen) || (lostOwn.includes("page") && !pageId && !pageByHand)) return askAgain();
     const pick = { igUserId: val("meta-ig"), pageId: fb ? pageId : "", adAccountId: val("meta-ads") };
     if (!pick.igUserId && !pick.pageId && !pick.adAccountId) {
       toast(t("meta.pick.need"), "error");
@@ -371,11 +394,7 @@ export async function openMetaPicker(brandId) {
     } catch (err) {
       btn.disabled = false;
       if (err?.code !== "no-access") return toast(metaErrorText(err), "error");
-      // Nothing was saved: this login can't read the account any more.
-      const again = await confirmDialog({ title: t("meta.lost.title"), message: t("meta.lost.body"), confirmLabel: t("meta.reuseNo") });
-      if (!again) return;
-      closeOverlay(overlay);
-      startMetaConnect(brandId, a.via, { fresh: true });
+      return askAgain();
     }
   });
 }

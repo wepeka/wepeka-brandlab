@@ -7,7 +7,7 @@
 //   POST connect     {brandId, via, reuseGrantId?}  → { url } to Meta's dialog,
 //                                                     or { pick: true } reusing a login
 //   GET  callback    ?code&state                     Meta sends the person back → app (?meta=pick|connected|…)
-//   POST assets      {brandId}                       what the login shared, for the picker (names and ids only)
+//   POST assets      {brandId}                       what the login can still open, for the picker (names and ids only)
 //   POST select      {brandId, igUserId, pageId, adAccountId}  the brand's accounts
 //   POST disconnect  {brandId}
 //   POST sync        {brandId, stream?}              one pass now (≥5 min apart); stream: true
@@ -200,26 +200,35 @@ async function reusableGrants(d, uid) {
 // that can still read an account no other brand uses, named by those
 // accounts. A login that lost the brand's own account is left out — saving
 // it again looked fine and broke at the next sync (live 2026-12-18 and
-// 12-29) — so "Hubungkan lagi" goes to Meta instead.
+// 12-29) — so "Hubungkan lagi" goes to Meta instead. "Own" is what the brand
+// uses now or, after a disconnect, what it used last (rememberPick).
 const MAX_CHECKS = 12;
 async function offerableGrants(d, brand, grants) {
   if (!grants.length) return [];
   const key = V.tokenKey(d.env);
   const used = await usedByOthers(d, brand);
-  const own = (await read(d, `metaConnections/${brand.id}`))?.igUserId || "";
+  const conn = await read(d, `metaConnections/${brand.id}`);
   const rows = await Promise.all(grants.map(async (g) => {
     const igs = g.instagram || [];
+    const own = ownOn(g, conn?.grantId ? conn : g.lastPick?.[brand.id]);
+    if ((await lostAccounts(d, g, own, key)).length) return null;
     const free = [
       ...igs.filter((x) => !used.instagram[x.id]).map((x) => ({ igUserId: x.id, name: x.username ? `@${x.username}` : "" })),
       ...(g.pages || []).filter((p) => !used.pages[p.id] && !igs.some((x) => x.pageId === p.id)).map((p) => ({ pageId: p.id, name: p.name })),
-    ].sort((a, b) => (b.igUserId === own) - (a.igUserId === own)).slice(0, MAX_CHECKS);
+    ].sort((a, b) => isOwn(own, b) - isOwn(own, a)).slice(0, MAX_CHECKS);
     const lost = await Promise.all(free.map(async (x) => (await lostAccounts(d, g, x, key)).length > 0));
-    if (own && free.some((x, i) => x.igUserId === own && lost[i])) return null;
     const live = free.filter((x, i) => !lost[i]);
     return live.length ? { grantId: g.id, label: live.map((x) => x.name).filter(Boolean).slice(0, 4).join(", ") } : null;
   }));
   return rows.filter(Boolean).slice(0, 3);
 }
+
+// The brand's accounts, as far as this login lists them.
+const ownOn = (grant, pick) => ({
+  igUserId: (grant.instagram || []).some((x) => x.id === pick?.igUserId) ? pick.igUserId : "",
+  pageId: (grant.pages || []).some((x) => x.id === pick?.pageId) ? pick.pageId : "",
+});
+const isOwn = (own, x) => (x.igUserId ? x.igUserId === own.igUserId : !!x.pageId && x.pageId === own.pageId);
 
 async function connect(d, uid, body) {
   const brand = await brandFor(d, uid, body.brandId);
@@ -329,20 +338,49 @@ function currentPick(conn, grant) {
   const keepIg = conn.igUserId && (grant.instagram || []).some((x) => x.id === conn.igUserId) ? conn.igUserId : "";
   return { igUserId: keepIg, pageId: "", adAccountId: "" };
 }
+// Accounts this login lists but can't read any more, so the picker leaves
+// them out (Save would refuse them): Sets of ids. The brand's own and the
+// free ones are asked first; past the limit, Save still checks.
+const MAX_PICK_CHECKS = 40;
+async function lostOnLogin(d, grant, current, used) {
+  const key = V.tokenKey(d.env);
+  const rows = [
+    ...(grant.instagram || []).map((x) => ({ igUserId: x.id, taken: !!used.instagram[x.id] })),
+    ...(grant.pages || []).map((x) => ({ pageId: x.id, taken: !!used.pages[x.id] })),
+  ].sort((a, b) => isOwn(current, b) - isOwn(current, a) || a.taken - b.taken).slice(0, MAX_PICK_CHECKS);
+  const lost = await Promise.all(rows.map(async (x) => (await lostAccounts(d, grant, x, key)).length > 0));
+  const gone = rows.filter((x, i) => lost[i]);
+  return { instagram: new Set(gone.map((x) => x.igUserId).filter(Boolean)), pages: new Set(gone.map((x) => x.pageId).filter(Boolean)) };
+}
+// lost: names of the accounts left out, for the picker's "log in again"
+// line (another brand's aren't this brand's news). lostOwn: which of the
+// brand's own choices are among them — never saved away by accident.
 async function assets(d, uid, { brandId }) {
   const brand = await brandFor(d, uid, brandId);
   if (!canManage(brand, uid)) fail("not-allowed", 403);
   const { conn, grant } = await grantInPlay(d, brandId);
+  const usedBy = await usedByOthers(d, brand);
+  const current = currentPick(conn, grant);
+  const gone = await lostOnLogin(d, grant, current, usedBy);
+  const igs = grant.instagram || [];
+  const pages = grant.pages || [];
+  const lostIg = gone.instagram.has(current.igUserId);
+  const lostPage = gone.pages.has(current.pageId);
   return {
     brandName: brand.name || "",
-    usedBy: await usedByOthers(d, brand),
+    usedBy,
     via: grant.via,
     pending: !!conn.pendingGrantId,
     who: grant.name || "",
-    instagram: (grant.instagram || []).map(({ id, username, pageId }) => ({ id, username, pageId: pageId || "" })),
-    pages: (grant.pages || []).map(({ id, name, igId }) => ({ id, name, igId: igId || "" })),
+    instagram: igs.filter((x) => !gone.instagram.has(x.id)).map(({ id, username, pageId }) => ({ id, username, pageId: pageId || "" })),
+    pages: pages.filter((x) => !gone.pages.has(x.id)).map(({ id, name, igId }) => ({ id, name, igId: igId || "" })),
     adAccounts: (grant.adAccounts || []).map(({ id, name, currency, status }) => ({ id, name, currency, status })),
-    current: currentPick(conn, grant),
+    current: { ...current, ...(lostIg ? { igUserId: "" } : {}), ...(lostPage ? { pageId: "" } : {}) },
+    lost: [
+      ...igs.filter((x) => gone.instagram.has(x.id) && !usedBy.instagram[x.id]).map((x) => (x.username ? `@${x.username}` : x.id)),
+      ...pages.filter((x) => gone.pages.has(x.id) && !usedBy.pages[x.id]).map((x) => x.name || x.id),
+    ],
+    lostOwn: [lostIg ? "instagram" : "", lostPage ? "page" : ""].filter(Boolean),
   };
 }
 
@@ -421,12 +459,29 @@ async function releaseGrant(d, grantId, brandId) {
   else await d.db.doc(`metaGrants/${grantId}`).delete();
 }
 
+// Disconnecting forgets the brand's connection, but a login another brand
+// uses stays. That login remembers which of its accounts this brand had, so
+// it isn't offered back once it can't read them (offerableGrants; live
+// 2026-12-30). Kept on the login, which lists those accounts anyway: gone
+// with it, Meta's deletion request included.
+async function rememberPick(d, uid, conn, brandId) {
+  if (!conn?.igUserId && !conn?.pageId) return;
+  const people = [...new Set([uid, conn.connectedBy].filter(Boolean))];
+  const snap = await d.db.collection("metaGrants").where("ownerUid", "in", people).get();
+  for (const doc of snap.docs) {
+    const own = ownOn(doc.data(), conn);
+    if (own.igUserId || own.pageId) await d.db.doc(`metaGrants/${doc.id}`).update({ lastPick: { ...(doc.data().lastPick || {}), [brandId]: own } });
+  }
+}
+
 async function disconnect(d, uid, { brandId }) {
   const brand = await brandFor(d, uid, brandId);
   if (!canManage(brand, uid)) fail("not-allowed", 403);
   const conn = await read(d, `metaConnections/${brandId}`);
   await d.db.doc(`metaConnections/${brandId}`).delete();
   for (const gid of new Set([conn?.grantId, conn?.pendingGrantId].filter(Boolean))) await releaseGrant(d, gid, brandId);
+  // A memory aid only: never a reason for Disconnect to fail halfway.
+  await rememberPick(d, uid, conn, brandId).catch((err) => console.error("rememberPick", err?.message));
   const patch = { instagram: DISCONNECTED.instagram };
   if (brand.facebook?.connected) patch.facebook = DISCONNECTED.facebook;
   if (brand.ads?.connected) patch.ads = DISCONNECTED.ads;

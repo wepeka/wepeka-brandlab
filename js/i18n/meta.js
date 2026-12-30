@@ -82,6 +82,7 @@ export default {
   "meta.reuseNo": { en: "Log in again", id: "Login Meta lagi" },
   "meta.lost.title": { en: "Meta access to this account is gone", id: "Izin Meta untuk akun ini hilang" },
   "meta.lost.body": { en: "Nothing was saved. It usually happens when the account wasn't ticked in a newer Meta login. Log in again and tick <b>all</b> the accounts you manage.", id: "Belum ada yang disimpan. Biasanya karena akun itu tidak ikut dicentang di login Meta yang lebih baru. Login lagi, lalu centang <b>semua</b> akun yang kamu urus." },
+  "meta.pick.lost": { en: "This Meta login can't open {names} any more. If that's the one you need, log in again and tick <b>all</b> the accounts you manage.", id: "Login Meta ini sudah tidak bisa membuka {names}. Kalau itu akun yang kamu cari, login lagi lalu centang <b>semua</b> akun yang kamu urus." },
   "meta.pick.title": { en: "Pick the accounts for {brand}", id: "Pilih akun untuk {brand}" },
   "meta.pick.igFor": { en: "Which Instagram is {brand}'s?", id: "Instagram mana punya {brand}?" },
   "meta.pick.ig": { en: "Instagram account", id: "Akun Instagram" },

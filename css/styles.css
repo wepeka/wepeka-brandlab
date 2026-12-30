@@ -8696,6 +8696,8 @@ body.chat-ws-docked .notes-fab:not(.is-open){ visibility:hidden; }
 .sos-card .meta-choose-tip{ margin:0; }
 .meta-warn{ display:flex; gap:8px; align-items:flex-start; margin:0; padding:10px 12px; border-radius:12px; font-size:12.5px; background: var(--health-poor-soft, #fdecec); color: var(--text); }
 .meta-warn svg{ flex:none; margin-top:2px; color: var(--health-poor); }
+.meta-pick-lost{ margin:0 0 14px; }
+.meta-pick-lost > div{ display:flex; flex-direction:column; align-items:flex-start; gap:8px; min-width:0; overflow-wrap:anywhere; }
 .meta-pick .meta-pick-intro{ font-size:13px; margin:0 0 12px; }
 .meta-pick-sec{ border:0; padding:0; margin:0 0 14px; display:flex; flex-direction:column; gap:6px; }
 .meta-pick-sec legend{ font-weight:700; font-size:13px; margin-bottom:6px; padding:0; }

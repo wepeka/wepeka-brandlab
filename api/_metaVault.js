@@ -11,7 +11,8 @@
 //   metaGrants/{grantId}       one login = one grant: its sealed token(s),
 //                              what Meta let us see (Instagram accounts,
 //                              Pages with their sealed Page tokens, ad
-//                              accounts), who logged in, which brands use it.
+//                              accounts), who logged in, which brands use it,
+//                              and what a disconnected brand had (lastPick).
 //   metaConnections/{brandId}  what a brand uses from a grant: one Instagram
 //                              account, at most one Page and one ad account,
 //                              plus sync bookkeeping.
