@@ -21,6 +21,7 @@ const { lowCreditState, LOW_CREDIT_AT } = await import("../js/ai-low-credit.js")
 const { brandTintColor } = await import("../js/brand-tint.js");
 const { t } = await import("../js/i18n.js");
 const { buildSocialGrowthPlan } = await import("../js/goal-plan.js");
+const { MODE_SWITCH_ENABLED } = await import("../js/mode.js");
 
 const DAY = 86400000;
 const NOW = new Date("2026-10-06T10:00:00+07:00");
@@ -200,7 +201,23 @@ describe("app tint follows the Brand Book", () => {
 });
 
 describe("Beranda renders the new shape", () => {
-  test("Pro: Hari ini, recap, Minggu ini, Konten terbaru and Lainnya — one block each", async () => {
+  // Since 2026-10-29 the Pemula/Pro choice is hidden (js/mode.js): every
+  // account gets the launcher, one saved as Pro too. The Pro page itself is
+  // still in home.js, so its test comes back with the switch.
+  test("Pro hidden: an account saved as Pro gets the launcher, not the dashboard", { skip: MODE_SWITCH_ENABLED && "the Pemula/Pro choice is back" }, async () => {
+    const store = await import("../js/store.js");
+    const { render } = await import("../js/views/home.js");
+    await store.initStore("test-uid-pro-hidden");
+    store.updateSettings({ experienceMode: "advanced", experienceModeChosen: true });
+    const b = store.createBrand({ name: "Kopi Senja" });
+    store.createContent(b.id, { title: "Jadwal besok", status: "scheduled", scheduleDate: localISODate(new Date(Date.now() + DAY)) });
+    const r = root();
+    render(r, { brandId: b.id })?.();
+    assert.ok(r.innerHTML.includes('id="journey-hero"') && r.innerHTML.includes('data-app="content-os"'));
+    assert.ok(!r.innerHTML.includes('id="home-week"') && !r.innerHTML.includes("home-more"));
+    store.updateSettings({ experienceMode: "guided" });
+  });
+  test("Pro: Hari ini, recap, Minggu ini, Konten terbaru and Lainnya — one block each", { skip: !MODE_SWITCH_ENABLED && "Pro is hidden (js/mode.js MODE_SWITCH_ENABLED)" }, async () => {
     const store = await import("../js/store.js");
     const { render } = await import("../js/views/home.js");
     await store.initStore("test-uid-beranda");
