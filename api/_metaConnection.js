@@ -7,7 +7,7 @@
 //   that token on graph.facebook.com, for Instagram, the Page and ads.
 // - Facebook Login for Business, user token: Instagram and Page work on the
 //   Page token (they don't expire), ads on the 60-day user token.
-import { openToken, tokenKey, FB_GRAPH, IG_GRAPH } from "./_metaVault.js";
+import { graphGet, GraphError, openToken, tokenKey, FB_GRAPH, IG_GRAPH } from "./_metaVault.js";
 
 export function igApi(d, grant, conn, key) {
   if (grant.via === "instagram") return { fetch: d.fetch, base: IG_GRAPH, token: openToken(grant.token, key) };
@@ -26,6 +26,33 @@ export function pageApi(d, grant, conn, key) {
 }
 
 export const userTokenDead = (grant, now) => grant.via === "facebook" && grant.tokenType !== "system" && !!grant.tokenExpiresAt && grant.tokenExpiresAt <= now;
+
+// Meta said no for good — the token is dead, or the account is no longer
+// among the ones ticked for this login. A hiccup or a rate limit isn't that.
+export const lostAccess = (e) => e instanceof GraphError
+  && (e.needsReconnect || e.code === 10 || (e.code >= 200 && e.code < 300) || (e.code === 100 && e.subcode === 33));
+
+// Which of these accounts a login can't read any more: ["instagram", "page"].
+// A login keeps listing what it saw the day it was made, but ticking fewer
+// accounts in a later Meta login takes the others away (live 2026-12-14:
+// @quatrokidsclub), so the list alone proves nothing. Instagram is asked
+// for what the sync reads first.
+export async function lostAccounts(d, grant, { igUserId = "", pageId = "" }, key) {
+  const ask = async (kind, open, path, params) => {
+    try {
+      const api = open();
+      if (api) await graphGet(api.fetch, api.base, path, params, api.token);
+      return "";
+    } catch (e) {
+      return lostAccess(e) ? kind : "";
+    }
+  };
+  const lost = await Promise.all([
+    igUserId ? ask("instagram", () => igApi(d, grant, { igUserId }, key), `/${igUserId}/media`, { fields: "id", limit: 1 }) : "",
+    pageId ? ask("page", () => pageApi(d, grant, { pageId }, key), `/${pageId}`, { fields: "name" }) : "",
+  ]);
+  return lost.filter(Boolean);
+}
 
 async function read(d, path) {
   const snap = await d.db.doc(path).get();
