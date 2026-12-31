@@ -22,6 +22,18 @@ const DB = "brandlab-clips";
 export const SAVED_DAYS = 7; // a clip already saved elsewhere is cleared after this
 const LOST_DAYS = 30; // a clip whose content no longer exists
 const STALE_MS = 15_000; // no new part for this long: nobody is filming it
+// A phone's storage can also go silent: it neither works nor fails (2026-12-31:
+// the record button stayed dead after Stop). So nothing waits for it forever:
+// one more try on a fresh connection, then memory for the next while.
+const WAIT_MS = 4000;
+const STUCK_MS = 120_000;
+let stuckUntil = 0;
+export const storageStuck = () => Date.now() < stuckUntil;
+function within(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("stuck"), { stuck: true })), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 const memClips = new Map(); // id → clip, when the storage won't take it
 const memParts = new Map(); // id → [{ seq, ms, blob }]
@@ -50,16 +62,32 @@ function openDB() {
 }
 
 // `fn(store…)` returns requests or plain promises of them; resolves once the
-// transaction is on disk. One more try on a connection that had gone away.
-async function run(mode, names, fn, again = true) {
-  const db = await openDB();
+// transaction is on disk. One more try on a connection that had gone away or
+// doesn't answer.
+async function run(mode, names, fn, wait = WAIT_MS) {
+  if (storageStuck()) throw Object.assign(new Error("stuck"), { stuck: true });
+  for (let last = false; ; last = true) {
+    const used = {};
+    try {
+      return await within(once(mode, names, fn, used), wait);
+    } catch (e) {
+      if (!e?.stuck && !used.gone) throw e;
+      opening = null;
+      if (e.stuck) try { used.db?.close(); } catch { /* it wasn't answering anyway */ }
+      if (!last) continue;
+      if (e.stuck) stuckUntil = Date.now() + STUCK_MS;
+      throw e;
+    }
+  }
+}
+async function once(mode, names, fn, used) {
+  const db = (used.db = await openDB());
   let tx;
   try {
     tx = db.transaction(names, mode);
   } catch (e) {
-    opening = null;
-    if (!again) throw e;
-    return run(mode, names, fn, false);
+    used.gone = true;
+    throw e;
   }
   const done = new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -102,8 +130,9 @@ export async function addPart(id, seq, blob, ms) {
   memParts.set(id, [...(memParts.get(id) || []), { seq, ms, blob }]);
   return false;
 }
-export async function patchClip(id, patch) {
-  const cur = memClips.get(id) || (await run("readonly", ["clips"], (s) => ask(s.get(id))).catch(() => null));
+// `whole`: the clip as the camera knows it, for when the stored one can't be read.
+export async function patchClip(id, patch, whole = null) {
+  const cur = memClips.get(id) || (await run("readonly", ["clips"], (s) => ask(s.get(id))).catch(() => null)) || whole;
   if (!cur) return null;
   const next = await putClip({ ...cur, ...patch });
   tell(next.piece);
@@ -118,8 +147,10 @@ export async function dropClip(id, piece = "") {
 export const isLoose = (id) => memClips.has(id) || memParts.has(id);
 
 async function readParts(id) {
-  const kept = await run("readonly", ["parts"], (s) => ask(s.getAll(partsOf(id)))).catch(() => []);
-  return [...kept, ...(memParts.get(id) || [])].sort((a, b) => a.seq - b.seq);
+  const kept = await run("readonly", ["parts"], (s) => ask(s.getAll(partsOf(id))), 20_000).catch(() => []);
+  // A part that was given up on can still have landed on disk: never twice.
+  const bySeq = new Map([...kept, ...(memParts.get(id) || [])].map((p) => [p.seq, p]));
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 // The clip as one file. The parts stay on disk: only what is read is loaded.
 // An iPhone slips a bit of silence into the sound at every pause; it's taken
@@ -181,7 +212,7 @@ export function releaseClip(id) {
 // true/false, or null when this browser can't tell.
 async function filmedElsewhere(id) {
   try {
-    const { held = [], pending = [] } = await navigator.locks.query();
+    const { held = [], pending = [] } = await within(navigator.locks.query(), 2000);
     return [...held, ...pending].some((l) => l.name === lockOf(id));
   } catch {
     return null;

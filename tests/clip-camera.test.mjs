@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { TIMERS, minutesLeft } from "../js/views/teleprompter-record.js";
 import { clipFileNames } from "../js/footage.js";
-import { startClip, addPart, patchClip, dropClip, isLoose, clipBlob, listClips, inOrder, nextPlace, movedClips, moveClip, outdated, holdClip, releaseClip, SAVED_DAYS } from "../js/clip-store.js";
+import { startClip, addPart, patchClip, dropClip, isLoose, clipBlob, listClips, inOrder, nextPlace, movedClips, moveClip, outdated, holdClip, releaseClip, storageStuck, SAVED_DAYS } from "../js/clip-store.js";
 import { readClip, joinClips } from "../js/clip-join.js";
 import en from "../js/i18n/creator-copy.js";
 
@@ -93,6 +93,29 @@ test("where a clip was paused is kept, and its file goes through the iPhone soun
   assert.equal(blob.size, fixture("klip-a.mp4").size, "Chrome leaves no silence behind: the file stays as it was");
   assert.match(fs.readFileSync(new URL("../js/clip-store.js", import.meta.url), "utf8"), /syncPausedTake\(new Blob\(/);
   await dropClip("paused", "r");
+});
+
+test("storage that never answers: the clip goes to memory, whole, and nothing waits for ever", { timeout: 30_000 }, async () => {
+  globalThis.indexedDB = { open: () => ({}) }; // neither works nor fails
+  try {
+    const from = Date.now();
+    await startClip({ id: "silent", uid: "u", piece: "s", n: 1, at: Date.now(), type: "video/mp4" });
+    assert.ok(storageStuck());
+    assert.ok(Date.now() - from < 10_000);
+    const next = Date.now();
+    await addPart("silent", 0, new Blob(["satu"]), 1000);
+    await addPart("silent", 1, new Blob(["dua"]), 2000);
+    await patchClip("silent", { state: "ok", dur: 2000, size: 7 });
+    const [clip] = await listClips("u", "s");
+    assert.equal(await (await clipBlob(clip)).text(), "satudua");
+    assert.ok(Date.now() - next < 500, "once is enough: the rest doesn't wait again");
+    await dropClip("silent", "s");
+    const whole = await patchClip("unread", { state: "ok", dur: 5 }, { id: "unread", uid: "u", piece: "s", n: 1, at: 1 });
+    assert.equal(whole.dur, 5, "a stored clip that can't be read is kept as the camera knows it");
+    await dropClip("unread", "s");
+  } finally {
+    delete globalThis.indexedDB;
+  }
 });
 
 describe("one video out of several clips", () => {

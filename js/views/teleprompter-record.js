@@ -4,7 +4,7 @@ import { t } from "../i18n.js";
 import { makeAdjustable } from "../box-adjust.js";
 import { currentUid } from "../account.js";
 import { takesInFlight } from "../footage.js";
-import { startClip, addPart, patchClip, dropClip, listClips, nextPlace, inOrder, isLoose, holdClip, releaseClip, roomLeft, keepStorage } from "../clip-store.js";
+import { startClip, addPart, patchClip, dropClip, listClips, nextPlace, inOrder, isLoose, holdClip, releaseClip, roomLeft, keepStorage, storageStuck } from "../clip-store.js";
 import { openClipSheet, clipTileHTML } from "./clip-sheet.js";
 
 // Record mode for the teleprompter (opened from js/views/teleprompter.js):
@@ -26,6 +26,11 @@ import { openClipSheet, clipTileHTML } from "./clip-sheet.js";
 // (js/views/clip-sheet.js) to watch, redo, sort, and send to Footage.
 // Continuing after a pause films right away; the countdown is a timer one
 // sets, off by default ("Pause-nya jangan pakai 3 2 1 kelamaan").
+//
+// No dead ends (owner, 2026-12-31: "kameranya gabisa dipencet", "error
+// terus"): whatever the phone, its camera or its storage doesn't answer is
+// waited for a few seconds at most, tried another way, and there is always a
+// button that works.
 
 const PREFS_KEY = "contentos:tp-rec";
 // One clip at most this long. Where clips have to stay in memory (no room
@@ -33,6 +38,9 @@ const PREFS_KEY = "contentos:tp-rec";
 // tab that holds several hundred MB can get killed and lose them.
 const MAX_MS = 10 * 60 * 1000;
 export const TIMERS = [0, 3, 5, 10]; // seconds before a clip starts
+const SLOW_MS = 7000; // the camera still hasn't answered: say what to do
+const STOP_MS = 4000; // the recorder never said it stopped: go on without it
+const DOUBLE_TAP_MS = 600; // a second tap this soon is not a Stop
 const BITS = 6_000_000;
 const MB_PER_MIN = (BITS / 8 / 1024 / 1024) * 60 * 1.05;
 // Speed is words per second, not pixels: the band is narrow and the text
@@ -61,6 +69,53 @@ export function pickRecordingType(isSupported = (type) => globalThis.MediaRecord
     }
   }
   return "";
+}
+
+// Ways to record, best first; the next one is used when a device says yes to
+// the first and then delivers nothing. Only the first can be mirrored.
+export function recordingPlans(isSupported = (type) => globalThis.MediaRecorder?.isTypeSupported?.(type)) {
+  const can = RECORDING_TYPES.filter((type) => { try { return isSupported(type); } catch { return false; } });
+  const webm = can.find((type) => type.includes("webm")) || "";
+  return [
+    { type: pickRecordingType(isSupported), mirror: true },
+    { type: can.filter((type) => type.includes("mp4")).at(-1) || webm, mirror: false },
+    { type: webm, mirror: false },
+  ];
+}
+
+// The camera, asked in simpler and simpler ways: some phones and webcams
+// refuse Full HD, or answer "in use" for a moment after another app had them.
+// A busy or missing microphone doesn't stop the picture; `mic` says so, and
+// `low` that only the device's smallest picture was to be had.
+export async function openCamera(media, side, { wanted = () => true, rest = 350 } = {}) {
+  // Landscape numbers on purpose: phones swap them for an upright screen,
+  // so this asks for 1080×1920 portrait on a phone and 1080p on a laptop.
+  const size = (w, h) => ({ facingMode: side, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } });
+  const plain = { facingMode: side };
+  const tries = [
+    { video: size(1920, 1080), audio: true },
+    { video: size(1920, 1080), audio: true },
+    { video: size(1280, 720), audio: true },
+    { video: plain, audio: true },
+    { video: size(1920, 1080), audio: false },
+    { video: plain, audio: false },
+  ];
+  let first = null;
+  for (const ask of tries) {
+    // No microphone at all: smaller pictures won't bring one.
+    if (first?.name === "NotFoundError" && ask.audio) continue;
+    try {
+      const stream = await media.getUserMedia(ask);
+      return { stream, low: ask.video === plain, mic: ask.audio ? "" : first?.name === "NotFoundError" ? "missing" : "busy" };
+    } catch (err) {
+      first ||= err;
+      // A "no" is an answer: asking again would only nag.
+      if (cameraErrorKind(err) === "denied") throw err;
+      if (!wanted()) break;
+      await new Promise((r) => setTimeout(r, rest));
+    }
+  }
+  throw first;
 }
 
 export function recordingExtension(type = "") {
@@ -145,7 +200,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
   const phone = platform !== "desktop" || !!globalThis.matchMedia?.("(pointer: coarse)").matches;
   const prefs = loadPrefs(phone);
   const hasText = !!text.trim();
-  const preferredType = pickRecordingType();
+  const plans = recordingPlans();
   const wordCount = Math.max(1, (text.match(/\S+/g) || []).length);
   const uid = currentUid() || "";
   const piece = contentId || "lepas";
@@ -210,6 +265,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       <div class="tpr-msg-card" role="alert">
         <h3 id="tpr-msg-title"></h3>
         <p id="tpr-msg-body"></p>
+        <small id="tpr-msg-code" hidden></small>
         <div class="tpr-msg-actions" id="tpr-msg-actions">
           <button type="button" class="btn btn-primary" id="tpr-retry">${icon("refresh", { size: 14 })}<span>${t("tp.rec.retry")}</span></button>
           <button type="button" class="btn btn-secondary" id="tpr-back">${t("tp.rec.back")}</button>
@@ -267,7 +323,14 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
   let thumbTimer = null;
   let countdownTimer = null;
   let closed = false;
-  let noMic = false;
+  let noMic = ""; // "missing" | "busy": why there's no sound
+  let lowRes = false;
+  let plan = 0; // which of `plans` works on this device
+  let gaveUp = false; // the recorder stopped by itself
+  let turn = 0; // only the latest try to turn the camera on counts
+  let slowTimer = null;
+  let stopTimer = null;
+  let revived = []; // when the camera was turned on again by itself
   let hitMax = false;
   let full = false; // the device's storage ran out mid-clip
   let tight = null; // minutes that still fit, when few
@@ -422,7 +485,9 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       lines.push(t(textOn() ? "tp.rec.hint.read" : "tp.rec.hint.tap"));
       if (!phone) lines.push(t(pausable ? "tp.rec.hint.keys" : "tp.rec.hint.space"));
     }
-    if (noMic) lines.push(t("tp.rec.noMic"));
+    if (noMic) lines.push(t(noMic === "busy" ? "tp.rec.micBusy" : "tp.rec.noMic"));
+    if (lowRes) lines.push(t("tp.rec.lowRes"));
+    if (plan && prefs.mirror && side === "user") lines.push(t("tp.rec.noMirror"));
     if (hitMax) lines.push(t("tp.rec.maxReached"));
     if (tight !== null && !full) lines.push(t(tight ? "tp.rec.tight" : "tp.rec.tightNone", { n: tight }));
     showHint(lines.join(" "));
@@ -490,7 +555,8 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       justIn = 0;
       full = false;
       if (closed) return;
-      if (stream) { setState("live"); loadClips(); } else loadClips().then(startCamera);
+      loadClips();
+      if (cameraAlive()) { playCam(); setState("live"); } else startCamera();
     };
     sheet = openClipSheet({
       piece, contentId, title, startId,
@@ -499,23 +565,25 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     });
   }
 
-  function showMessage({ title: heading, body = "", actions = true }) {
+  function showMessage({ title: heading, body = "", actions = "", code = "" }) {
     $("#tpr-msg-title").textContent = heading;
     $("#tpr-msg-body").textContent = body;
     $("#tpr-msg-body").hidden = !body;
-    $("#tpr-msg-actions").hidden = !actions;
+    $("#tpr-retry").hidden = actions === "back";
+    $("#tpr-msg-code").hidden = !code;
+    $("#tpr-msg-code").textContent = code ? t("tp.rec.err.code", { code }) : "";
     msgEl.hidden = false;
   }
   function hideMessage() {
     msgEl.hidden = true;
   }
-  function showError(kind) {
+  function showError(kind, err = null) {
     if (closed) return;
+    clearTimeout(slowTimer);
     stopStream();
     setState("error");
     const body = kind === "denied" ? t(`tp.rec.err.denied.${platform}`) : t(`tp.rec.err.${kind}.body`);
-    showMessage({ title: t(`tp.rec.err.${kind}.title`), body });
-    $("#tpr-retry").hidden = kind === "unsupported";
+    showMessage({ title: t(`tp.rec.err.${kind}.title`), body, actions: kind === "unsupported" ? "back" : "", code: ["busy", "generic"].includes(kind) ? err?.name || "" : "" });
   }
 
   // ---- Camera ----
@@ -524,47 +592,68 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     stream = null;
     cam.srcObject = null;
   }
+  const cameraTrack = () => stream?.getVideoTracks()[0];
+  const cameraAlive = () => cameraTrack()?.readyState === "live";
+  const playCam = () => { cam.play?.()?.catch?.(() => {}); };
+  // An iPhone can hold the picture when another sound starts; the mirrored
+  // file is drawn from it and would stand still with it.
+  cam.addEventListener("pause", () => { if (stream && !closed && !sheet) playCam(); });
+  // The phone took the camera away (a call, another app, a locked screen).
+  // What was being filmed is kept, and the camera comes back by itself.
   function onTrackEnded() {
     if (closed || sheet) return;
     if (["recording", "paused"].includes(state)) stopRecording();
-    else if (state === "live" || state === "countdown") showError("generic");
+    else if (state === "live" || state === "countdown") {
+      clearTimeout(countdownTimer);
+      setState("live");
+      reviveCamera();
+    }
+  }
+  function reviveCamera() {
+    // Not while the page is away: onVisibility looks again.
+    if (closed || document.visibilityState === "hidden") return;
+    const now = Date.now();
+    revived = revived.filter((at) => now - at < 60_000);
+    if (revived.length >= 3) return showError("generic");
+    revived.push(now);
+    startCamera();
   }
   async function startCamera() {
+    const mine = ++turn;
+    const wanted = () => mine === turn && !closed;
     stopStream();
     setState("starting");
-    showMessage({ title: t("tp.rec.starting"), body: t("tp.rec.startingHint"), actions: false });
+    showMessage({ title: t("tp.rec.starting"), body: t("tp.rec.startingHint"), actions: "back" });
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (wanted() && state === "starting") showMessage({ title: t("tp.rec.slow.title"), body: t("tp.rec.slow.body") });
+    }, SLOW_MS);
     const media = globalThis.navigator?.mediaDevices;
     if (!media?.getUserMedia || typeof globalThis.MediaRecorder === "undefined") return showError("unsupported");
-    // Landscape numbers on purpose: phones swap them for an upright screen,
-    // so this asks for 1080×1920 portrait on a phone and 1080p on a laptop.
-    const video = { facingMode: side, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
-    noMic = false;
     let s = null;
+    let mic = "";
+    let low = false;
     try {
-      s = await media.getUserMedia({ video, audio: true });
+      ({ stream: s, mic, low } = await openCamera(media, side, { wanted }));
     } catch (err) {
-      try {
-        if (err?.name === "OverconstrainedError") s = await media.getUserMedia({ video: { facingMode: side }, audio: true });
-        else if (err?.name === "NotFoundError") {
-          // No microphone (a desktop without one): record picture only and say so.
-          s = await media.getUserMedia({ video, audio: false });
-          noMic = true;
-        } else throw err;
-      } catch (err2) {
-        return showError(cameraErrorKind(err2));
-      }
+      if (wanted()) showError(cameraErrorKind(err), err);
+      return;
     }
-    if (closed) {
+    if (!wanted()) {
       s.getTracks().forEach((tr) => tr.stop());
       return;
     }
+    clearTimeout(slowTimer);
+    noMic = mic;
     stream = s;
+    const { width = 0, height = 0 } = s.getVideoTracks()[0]?.getSettings?.() || {};
+    lowRes = low && Math.min(width, height) < 720;
     el.classList.toggle("is-back", side === "environment");
     mirrorBtn.disabled = side === "environment";
     cam.muted = true;
     cam.srcObject = s;
-    cam.play?.()?.catch?.(() => {});
-    s.getVideoTracks()[0]?.addEventListener("ended", onTrackEnded);
+    playCam();
+    s.getVideoTracks()[0]?.addEventListener("ended", () => { if (stream === s) onTrackEnded(); });
     keepAwake(true);
     hideMessage();
     setState("live");
@@ -583,7 +672,8 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
   function onRecPress() {
     if (state === "live") prefs.timer ? startCountdown() : beginRecording();
     else if (state === "countdown") cancelCountdown();
-    else if (["recording", "paused"].includes(state)) stopRecording();
+    else if (state === "paused") stopRecording();
+    else if (state === "recording" && recordedMs + performance.now() - segmentStart > DOUBLE_TAP_MS) stopRecording();
   }
   function startCountdown() {
     setState("countdown");
@@ -612,7 +702,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
   // plain camera where a canvas can't be recorded or the frame size isn't
   // known yet. The back camera is never mirrored.
   function recordingStream() {
-    if (!prefs.mirror || side === "environment" || typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) return stream;
+    if (!prefs.mirror || !plans[plan].mirror || side === "environment" || typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) return stream;
     const w = cam.videoWidth;
     const h = cam.videoHeight;
     const canvas = document.createElement("canvas");
@@ -623,7 +713,20 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
     let drawing = true;
-    const nextFrame = () => (cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback(draw) : requestAnimationFrame(draw));
+    let byFrame = !!cam.requestVideoFrameCallback;
+    let late = null;
+    function nextFrame() {
+      let drawn = false;
+      const next = () => { if (drawn) return; drawn = true; clearTimeout(late); draw(); };
+      byFrame ? cam.requestVideoFrameCallback(next) : requestAnimationFrame(next);
+      // No new frame for a while: wake the picture, or stop counting on the
+      // browser to announce them. The file never waits for it.
+      late = setTimeout(() => {
+        if (drawn) return;
+        if (cam.paused) playCam(); else byFrame = false;
+        next();
+      }, 300);
+    }
     function draw() {
       if (!drawing) return;
       ctx.drawImage(cam, 0, 0, w, h);
@@ -634,6 +737,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     stream.getAudioTracks().forEach((tr) => out.addTrack(tr));
     stopMirror = () => {
       drawing = false;
+      clearTimeout(late);
       // Only the canvas track: the microphone belongs to the camera stream
       // and is needed again for the next clip.
       out.getVideoTracks().forEach((tr) => tr.stop());
@@ -649,7 +753,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     // Chrome only hands over an MP4 at a key frame, by default one in 100
     // frames: without this a clip cut off in its first seconds is lost whole.
     const options = { videoBitsPerSecond: BITS, videoKeyFrameIntervalDuration: 1000 };
-    if (preferredType) options.mimeType = preferredType;
+    if (plans[plan].type) options.mimeType = plans[plan].type;
     try {
       return new MediaRecorder(s, options);
     } catch {
@@ -673,8 +777,15 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       return "";
     }
   }
+  // Another way to record, for a device that delivers nothing this way.
+  // false when all of them were tried; the next tap starts from the best again.
+  function nextPlan() {
+    plan = (plan + 1) % plans.length;
+    return plan > 0;
+  }
   function beginRecording() {
-    if (!stream) return showError("generic");
+    if (!cameraAlive()) return reviveCamera();
+    if (cam.paused) playCam();
     // Clips that only live in memory share one limit.
     const loose = clips.filter((c) => isLoose(c.id)).reduce((sum, c) => sum + c.dur, 0);
     limit = loose ? MAX_MS - loose : MAX_MS;
@@ -684,7 +795,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     const mirrored = source !== stream;
     const mine = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      uid, piece, n: redo ? redo.n : nextPlace(clips), at: Date.now(), type: preferredType, w: cam.videoWidth, h: cam.videoHeight, from: textOn() ? place() : 0,
+      uid, piece, n: redo ? redo.n : nextPlace(clips), at: Date.now(), type: plans[plan].type, w: cam.videoWidth, h: cam.videoHeight, from: textOn() ? place() : 0,
     };
     let seq = 0;
     let kept = false;
@@ -697,7 +808,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
         mine.size = (mine.size || 0) + e.data.size;
         saving = saving.then(() => addPart(mine.id, n, e.data, Math.max(1, Math.round(ms)))).then((ok) => {
           if (ok) kept = true;
-          else if (kept && !full) {
+          else if (kept && !full && !storageStuck()) {
             // It fitted until now: the device is full. Stop while it's all there.
             full = true;
             stopRecording();
@@ -705,16 +816,18 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
         });
       };
       recorder.onstop = finishRecording;
-      recorder.onerror = () => stopRecording();
+      recorder.onerror = () => { gaveUp = true; stopRecording(); };
+      gaveUp = false;
       recorder.start(1000);
     } catch {
       recorder = null;
       endMirror();
       setState("live");
+      if (nextPlan()) return beginRecording();
       showHint(t("tp.rec.err.recordFailed"));
       return;
     }
-    mine.type = recorder.mimeType || preferredType || "video/webm";
+    mine.type = recorder.mimeType || plans[plan].type || "video/webm";
     clip = mine;
     holdClip(mine.id);
     saving = saving.then(() => startClip(mine));
@@ -788,9 +901,12 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     if (clip && !clip.thumb) { clearTimeout(thumbTimer); clip.thumb = still(!!stopMirror); }
     stopRolling();
     setState("finishing");
+    setTimeout(() => { if (state === "finishing") showHint(t("tp.rec.savingClip")); }, 700);
     try {
-      if (recorder && recorder.state !== "inactive") recorder.stop();
-      else finishRecording();
+      if (recorder && recorder.state !== "inactive") {
+        stopTimer = setTimeout(finishRecording, STOP_MS);
+        recorder.stop();
+      } else finishRecording();
     } catch {
       finishRecording();
     }
@@ -798,22 +914,37 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
   // The clip joins the row and the camera is ready for the next one. Leaving
   // mid-clip comes through here too: it is kept, only nothing is drawn.
   async function finishRecording() {
+    clearTimeout(stopTimer);
     const done = clip;
     clip = null;
+    // One that never said it stopped adds nothing more to a finished clip.
+    if (recorder) recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
     recorder = null;
     endMirror();
     if (!done) return;
+    try {
+      await keepClip(done);
+    } catch {
+      if (!closed) { setState("live"); showHint(t("tp.rec.err.recordFailed")); }
+    }
+    if (state === "live" && !sheet && !cameraAlive()) reviveCamera();
+  }
+  async function keepClip(done) {
     const old = redo;
+    saving = saving.catch(() => {});
     await saving;
     if (!done.size) {
       await dropClip(done.id, piece);
       releaseClip(done.id);
       if (closed) return;
+      const other = nextPlan();
       setState("live");
+      // It stopped by itself, with nothing: film on at once, another way.
+      if (other && gaveUp && cameraAlive()) return beginRecording();
       showHint(t("tp.rec.err.recordFailed"));
       return;
     }
-    await patchClip(done.id, { state: "ok", dur: Math.max(1, Math.round(elapsed)), size: done.size, thumb: done.thumb || "", type: done.type, pauses: done.pauses || [] });
+    await patchClip(done.id, { state: "ok", dur: Math.max(1, Math.round(elapsed)), size: done.size, thumb: done.thumb || "", type: done.type, pauses: done.pauses || [] }, done);
     releaseClip(done.id);
     // The one it replaces only goes once the new one is there.
     if (old) await dropClip(old.id, piece);
@@ -860,7 +991,10 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
       else if (state === "countdown") cancelCountdown();
     } else if (!sheet && (state === "live" || state === "paused")) {
       keepAwake(true);
-      cam.play?.()?.catch?.(() => {});
+      playCam();
+      if (state === "live" && !cameraAlive()) reviveCamera();
+      // Back from another app the camera can stay black without a word.
+      else if (state === "live") setTimeout(() => { if (state === "live" && !sheet && cameraTrack()?.muted) reviveCamera(); }, 1500);
     }
   };
   const onResize = () => measure();
@@ -902,6 +1036,7 @@ export function openRecordMode({ text = "", title = "", contentId = "", facing =
     closed = true;
     clearTimeout(countdownTimer);
     clearTimeout(thumbTimer);
+    clearTimeout(slowTimer);
     clearInterval(timerId);
     stopRolling();
     stopStream();

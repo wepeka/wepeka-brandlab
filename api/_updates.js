@@ -29,6 +29,24 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2026-12-31-kamera-macet",
+    kind: "fix",
+    title: "Kamera Brandlab: tombolnya tidak macet lagi",
+    body: "Sebelumnya kamera Brandlab bisa berhenti di **Menyalakan kamera**, atau tombol **Rekam** tidak bisa dipencet lagi setelah **Stop**. Sekarang selalu ada tombol yang bisa kamu tekan.\n\n- Kalau kamera lagi sibuk atau menolak, Brandlab mencoba lagi sendiri sebelum menampilkan pesan\n- Ada telepon masuk atau kamu pindah aplikasi waktu merekam? Klip yang sudah direkam tetap tersimpan, dan kameranya menyala lagi sendiri\n- Ketukan dobel di tombol **Rekam** tidak lagi langsung menghentikan rekaman\n- Kalau tetap gagal, pesannya sekarang menyebut kodenya. Kirim screenshot-nya ke kami supaya cepat dibantu",
+    steps: [
+      "Tutup halaman Brandlab yang masih terbuka, lalu buka lagi supaya dapat versi barunya.",
+      "Buka **Create**, lalu **Creator**, dan pilih kontennya. Di langkah **Syuting**, tekan **Rekam di sini**.",
+      "Kalau browser bertanya soal kamera dan mikrofon, tekan **Izinkan**.",
+      "Kalau muncul tulisan **Kameranya belum menjawab**, tutup aplikasi lain yang memakai kamera, lalu tekan **Coba lagi**.",
+    ],
+    images: [
+      { src: "/assets/announcements/2026-12-31/kamera-rekam.jpg", caption: "Setelah Stop, klipnya masuk ke barisan dan tombol Rekam siap lagi." },
+      { src: "/assets/announcements/2026-12-31/kamera-belum-menjawab.jpg", caption: "Kalau kameranya belum menyala, kamu bisa tekan Coba lagi atau Kembali." },
+    ],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Creator",
+  },
+  {
     id: "2026-12-30-tugas-semua-akun",
     kind: "feature",
     title: "Tugas sekarang ada di semua akun",

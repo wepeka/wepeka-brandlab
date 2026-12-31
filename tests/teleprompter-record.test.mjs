@@ -10,6 +10,8 @@ import {
   devicePlatform,
   formatDuration,
   canPauseRecording,
+  openCamera,
+  recordingPlans,
 } from "../js/views/teleprompter-record.js";
 
 describe("teleprompter record mode: recording format", () => {
@@ -87,5 +89,53 @@ describe("teleprompter record mode: pause", () => {
     assert.equal(canPauseRecording(Full), true);
     assert.equal(canPauseRecording(NoResume), false);
     assert.equal(canPauseRecording(undefined), false);
+  });
+});
+
+describe("teleprompter record mode: a camera that says no", () => {
+  const fail = (name) => Object.assign(new Error(name), { name });
+  const camera = (answer) => {
+    const asked = [];
+    return { asked, getUserMedia: async (c) => { asked.push(c); const e = answer(c, asked.length); if (e) throw fail(e); return { c }; } };
+  };
+  const open = (cam) => openCamera(cam, "user", { rest: 0 });
+
+  test("the first answer is used when there is one", async () => {
+    const cam = camera(() => "");
+    assert.equal((await open(cam)).mic, "");
+    assert.equal(cam.asked.length, 1);
+    assert.equal(cam.asked[0].video.width.ideal, 1920);
+  });
+  test("busy for a moment: asked again, still Full HD", async () => {
+    const { stream, low } = await open(camera((c, n) => (n === 1 ? "NotReadableError" : "")));
+    assert.deepEqual([stream.c.video.width.ideal, low], [1920, false]);
+    assert.equal((await open(camera((c) => (c.video.width ? "OverconstrainedError" : "")))).low, true);
+  });
+  test("no Full HD: a smaller picture", async () => {
+    const cam = camera((c) => (c.video.width?.ideal === 1920 ? "NotReadableError" : ""));
+    const { stream, mic } = await open(cam);
+    assert.equal(stream.c.video.width.ideal, 1280);
+    assert.ok(stream.c.audio);
+    assert.equal(mic, "");
+  });
+  test("a busy or missing microphone doesn't stop the picture, which stays Full HD", async () => {
+    const busy = await open(camera((c) => (c.audio ? "NotReadableError" : "")));
+    assert.deepEqual([busy.mic, busy.stream.c.video.width.ideal], ["busy", 1920]);
+    const cam = camera((c) => (c.audio ? "NotFoundError" : ""));
+    assert.equal((await open(cam)).mic, "missing");
+    assert.equal(cam.asked.length, 2, "smaller pictures don't bring a microphone");
+  });
+  test("a no is asked once; a camera that never works gives its first reason", async () => {
+    const no = camera(() => "NotAllowedError");
+    await assert.rejects(open(no), { name: "NotAllowedError" });
+    assert.equal(no.asked.length, 1);
+    await assert.rejects(open(camera((c, n) => (n === 1 ? "NotReadableError" : "AbortError"))), { name: "NotReadableError" });
+  });
+  test("three ways to record: the best, a plain MP4, then what's left", () => {
+    const chrome = recordingPlans((type) => /avc1.42E01E|^video\/mp4$|webm/.test(type));
+    assert.deepEqual(chrome.map((p) => [p.type, p.mirror]), [["video/mp4;codecs=avc1.42E01E,mp4a.40.2", true], ["video/mp4", false], ["video/webm;codecs=vp9,opus", false]]);
+    const safari = recordingPlans((type) => type.startsWith("video/mp4"));
+    assert.deepEqual(safari.map((p) => p.type), ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", ""]);
+    assert.deepEqual(recordingPlans(() => false).map((p) => p.type), ["", "", ""]);
   });
 });

@@ -3956,6 +3956,7 @@ body > div > img[width="1"][height="1"]{ display:inline !important; }
 .tpr-msg-card{ max-width:400px; text-align:center; }
 .tpr-msg-card h3{ margin:0 0 8px; font-family: var(--font-display); font-size:20px; font-weight:800; color:#fff; }
 .tpr-msg-card p{ margin:0 0 18px; font-size:14px; line-height:1.55; color: rgba(255,255,255,.85); }
+.tpr-msg-card small{ display:block; margin:-8px 0 18px; font-size:12px; color: rgba(255,255,255,.7); }
 .tpr-msg-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
 .tpr .tpr-msg-actions .btn-secondary{ color: var(--text); }
 /* A phone on its side: the row moves beside the button. */
