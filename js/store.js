@@ -12,7 +12,7 @@ import CAMPAIGN_DICT from "./i18n/campaigns.js";
 import { db as fdb, auth, loadFirestore } from "./firebase.js";
 import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBlobs, dehydrateBlobs, hydrateBlobs, blobValues, mapBlobSlots } from "./brand-assets.js";
 import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
-import { isKolClient, kolOkSides, cleanKolOk, canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PESAN_DOC, KOL_BRIEF_MAX, KOL_PESAN_MAX, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
+import { isKolClient, canApproveKol, cleanKolOk, canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PESAN_DOC, KOL_BRIEF_MAX, KOL_PESAN_MAX, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
 import { postingDiff, mergePosting } from "./collab/posting-diff.js";
@@ -1648,14 +1648,14 @@ export function ensureBrandSales(brandId, { strict = false } = {}) {
 // someone who may see it — nobody else's app ever requests or holds a price.
 const kolDocs = new Map(); // brandId → Map(id → doc)
 const kolPriceDocs = new Map();
-const kolOkDocs = new Map(); // who said yes to whom (js/kol.js KOL_OK)
+const kolOkDocs = new Map(); // every account's own yes (js/kol.js cleanKolOk)
 const kolFailed = new Set();
 const kolUnsubs = [];
 let kolListenFor = null;
 let kolLive = null;
 export const kolAccess = (brandId) => {
   const b = getBrand(brandId);
-  return { open: canOpenKol(b, ownerUid), prices: canSeeKolPrices(b, ownerUid), edit: canEditKol(b, ownerUid), manage: canManageKol(b, ownerUid), client: isKolClient(b, ownerUid), ok: kolOkSides(b, ownerUid) };
+  return { open: canOpenKol(b, ownerUid), prices: canSeeKolPrices(b, ownerUid), edit: canEditKol(b, ownerUid), manage: canManageKol(b, ownerUid), client: isKolClient(b, ownerUid), approve: canApproveKol(b, ownerUid) };
 };
 // `retry`: listen again after a failure (the page's "Coba lagi"); without it a
 // refused read stays refused instead of asking on every repaint.
@@ -1700,9 +1700,10 @@ export function listKols(brandId) {
   // Something to trade or a group that isn't on the brand's list any more is none.
   const pakets = new Set(kolPakets(brandId).map((p) => p.id));
   const kats = new Set(kolKategoris(brandId).map((c) => c.id));
+  const okOf = (id) => { const ok = cleanKolOk(kolOkDocs.get(brandId)?.get(id)); return { ok, okMine: ok.some((x) => x.uid === ownerUid) }; };
   return sortKols([...(kolDocs.get(brandId) || new Map())].filter(([id]) => !id.startsWith("_")).map(([id, d]) => {
     const k = cleanKol(d);
-    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tiers: k.tiers.filter((x) => kats.has(x)), ok: cleanKolOk(kolOkDocs.get(brandId)?.get(id)) };
+    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tiers: k.tiers.filter((x) => kats.has(x)), ...okOf(id) };
   }));
 }
 // The brand's packages: [{ id, name }] for the team, with `value` (null = not
@@ -1823,16 +1824,15 @@ export function deleteKol(brandId, id) {
   kolOkDocs.get(brandId)?.delete(id);
   persist(() => commitInChunks([{ group: ["kol", "kolPrices", "kolOk"].map((sub) => ({ type: "delete", ref: kolRef(brandId, sub, id) })) }]));
 }
-// One yes, given or taken back. A client's own isn't an admin's to take back.
-export const kolOkMine = (brandId, side, tick) => kolAccess(brandId).ok.includes(side) && !(side === "klien" && tick && !kolAccess(brandId).client && getBrand(brandId)?.members?.[tick.by]?.klien === true);
-export function setKolOk(brandId, id, side, on) {
-  const now = cleanKolOk(kolOkDocs.get(brandId)?.get(id))[side];
-  if (!kolDocs.get(brandId)?.has(id) || !kolOkMine(brandId, side, now) || !!now === !!on) return;
+// This account's own yes, given or taken back; the others' stay as they are.
+export function setKolOk(brandId, id, on) {
+  const may = kolAccess(brandId), was = kolOkDocs.get(brandId)?.get(id)?.ok || {};
+  if (!may.approve || !kolDocs.get(brandId)?.has(id) || !!was[ownerUid] === !!on) return;
   const b = getBrand(brandId), me = b.members?.[ownerUid];
   const name = String(me?.name || me?.email || (isOwnBrand(b) && b.ownerName) || "").slice(0, 120);
-  const data = { [side]: on ? { by: ownerUid, name, at: Date.now() } : null, ...kolStamp(brandId) };
-  kolLocal(kolOkDocs, brandId, id, data);
-  persist(() => setDoc(kolRef(brandId, "kolOk", id), data, { merge: true }));
+  const mine = { [ownerUid]: on ? { name, at: Date.now(), ...(may.client ? { klien: true } : {}) } : null };
+  kolLocal(kolOkDocs, brandId, id, { ok: { ...was, ...mine }, ...kolStamp(brandId) });
+  persist(() => setDoc(kolRef(brandId, "kolOk", id), { ok: mine, ...kolStamp(brandId) }, { merge: true }));
 }
 // Opens the brand's list to its client, or closes it (the account only).
 export function setKolClient(brandId, on) {

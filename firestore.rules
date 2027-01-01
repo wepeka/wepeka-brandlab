@@ -522,25 +522,20 @@ service cloud.firestore {
       allow create, update: if request.auth != null && kolWrites(brandId, kolId);
       allow delete: if request.auth != null && kolDeletes(brandId);
     }
-    // Who said yes: the client's and Wepeka's, each signed by whoever ticks it.
-    // A client writes theirs and nothing else; an admin writes Wepeka's, and
-    // the client's for one who answered elsewhere, but takes none of theirs back.
+    // Who said yes: ok.{uid}, each account its own and nobody else's. Who a
+    // client is, is the brand's word (level -1), not the writer's.
     function kolOkWrites(brandId, kolId) {
       let b = brandAt(brandId);
       let level = kolLevel(b);
       let d = request.resource.data;
       let was = resource == null ? {} : resource.data;
-      let klien = was.get('klien', null);
-      return (level == 3 || level == -1) && kolStamped(brandId, b) && kolKeys(d, ['klien', 'wepeka'])
-        && (resource != null || exists(/databases/$(database)/documents/brands/$(brandId)/kol/$(kolId)))
-        && kolTick(d.get('klien', null), klien) && kolTick(d.get('wepeka', null), was.get('wepeka', null))
-        && (level == 3
-          ? d.get('klien', null) == klien || klien == null || b.members.get(klien.by, {}).get('klien', false) != true
-          : d.get('wepeka', null) == was.get('wepeka', null));
-    }
-    function kolTick(v, was) {
-      return v == was || v == null || (v.keys().hasOnly(['by', 'name', 'at']) && v.by == request.auth.uid
-        && v.name is string && v.name.size() <= 120 && v.at is number);
+      let mine = d.ok.get(request.auth.uid, null);
+      return (level == 3 || level == -1) && kolStamped(brandId, b)
+        && d.diff(was).affectedKeys().hasOnly(['ok', 'ownerId', 'brandId', 'updatedAt', 'updatedBy'])
+        && d.ok.diff(was.get('ok', {})).affectedKeys().hasOnly([request.auth.uid])
+        && (mine == null || (mine.keys().hasOnly(['name', 'at', 'klien']) && mine.get('klien', false) == (level == -1)
+          && mine.name is string && mine.name.size() <= 120 && mine.at is number))
+        && (resource != null || exists(/databases/$(database)/documents/brands/$(brandId)/kol/$(kolId)));
     }
     match /brands/{brandId}/kolOk/{kolId} {
       allow read: if request.auth != null && (kolLevel(brandAt(brandId)) != 0 || (isAdminUser() && isOwner(resource.data)));

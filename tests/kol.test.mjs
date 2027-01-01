@@ -149,25 +149,30 @@ describe("the price gate in the data", () => {
   });
 });
 
-// Two yeses per KOL (owner, 2027-01-02): the client's and Wepeka's.
+// A yes per account (owner, 2027-01-02: "yang bisa centang itu cuma akun
+// tersebut, jadi aku nggak bisa centangin punya klien").
 describe("approval", () => {
   const openTo = (on = true) => __docs.set("brands/b1", { ...BRAND, members: structuredClone(MEMBERS), kolKlien: on });
-  const ok = (id) => store.listKols("b1").find((k) => k.id === id).ok;
-  const okWrites = () => ops().filter((o) => o.path.includes("/kolOk/"));
+  const kol = (id) => store.listKols("b1").find((k) => k.id === id);
+  const who = (id) => kol(id).ok.map((x) => x.uid);
+  const said = (ok) => __docs.set("brands/b1/kolOk/k1", { ownerId: W, brandId: "b1", ok });
 
-  test("who ticks what, and only on a list the account opened", () => {
+  test("who may say yes, and who sees the list once the account opened it", () => {
     const shared = { ...BRAND, kolKlien: true };
-    for (const [uid, sides] of [[W, ["klien", "wepeka"]], ["u-admin", ["klien", "wepeka"]], ["u-smm", []], ["u-view", []], ["u-custom", []], ["u-klien", ["klien"]], ["u-klien-tim", []], ["u-staff", []], ["u-editor", []], ["u-off", []], ["u-stranger", []]]) assert.deepEqual(K.kolOkSides(shared, uid), sides, uid);
-    assert.deepEqual(K.kolOkSides(BRAND, "u-klien"), []);
+    for (const [uid, may] of [[W, true], ["u-admin", true], ["u-smm", false], ["u-view", false], ["u-custom", false], ["u-klien", true], ["u-klien-tim", false], ["u-staff", false], ["u-editor", false], ["u-off", false], ["u-stranger", false]]) assert.equal(K.canApproveKol(shared, uid), may, uid);
+    assert.equal(K.canApproveKol(BRAND, "u-klien"), false);
     for (const uid of ["u-staff", "u-editor", "u-klien-tim"]) assert.equal(K.canOpenKol(shared, uid), false, uid);
     assert.deepEqual([K.canOpenKol, K.canSeeKolPrices, K.canEditKol, K.canManageKol].map((f) => f(shared, "u-klien")), [true, false, false, false]);
     for (const off of [{ disabled: true }, { seatPaused: true }]) assert.equal(K.canOpenKol({ ...shared, members: { "u-klien": { ...MEMBERS["u-klien"], ...off } } }, "u-klien"), false);
     assert.equal(K.canOpenKol({ ...shared, ownerId: "u-owen" }, "u-klien"), false, "a customer's brand has no KOL");
     assert.equal(K.kolClients(BRAND).length, 1);
+    assert.deepEqual(K.cleanKolOk({ ok: { a: null, b: { name: "B", at: 2 }, c: { name: "C", at: 9, klien: true }, d: 5 } }).map((x) => x.uid), ["c", "b"], "the client first; one taken back is none");
+    for (const d of [undefined, {}, { ok: "x" }, { klien: { by: "x" } }]) assert.deepEqual(K.cleanKolOk(d), []);
   });
 
-  test("the client sees the list without a price, ticks theirs and nothing else", async () => {
+  test("the client sees the list without a price, says yes for themselves and changes nothing else", async () => {
     openTo();
+    said({ [W]: { name: "Wepeka", at: 5 } });
     await open("u-klien");
     assert.equal(store.kolState("b1"), "ready");
     assert.equal(store.listKols("b1").length, 2);
@@ -175,9 +180,9 @@ describe("approval", () => {
     assert.equal(store.kolPriceOf("b1", "k1"), null);
     assert.ok(moreAppsFor("b1").includes(KOL_APP));
     __writes.length = 0;
-    store.setKolOk("b1", "k1", "klien", true);
-    store.setKolOk("b1", "k1", "wepeka", true);
-    store.setKolOk("b1", "nobody", "klien", true);
+    store.setKolOk("b1", "k1", true);
+    store.setKolOk("b1", "k1", true);
+    store.setKolOk("b1", "nobody", true);
     store.setKolStatus("b1", "k1", "batal");
     store.updateKol("b1", "k1", { note: "x" });
     store.setKolDemand("b1", "k1", "story", true);
@@ -185,36 +190,39 @@ describe("approval", () => {
     store.setKolClient("b1", false);
     await flush();
     assert.deepEqual(ops().map((o) => o.path), ["brands/b1/kolOk/k1"]);
-    assert.ok(!("wepeka" in ops()[0].data), "the other yes isn't touched, so two at once both count");
-    assert.deepEqual([ok("k1").klien.by, ok("k1").klien.name, ok("k1").wepeka], ["u-klien", "Klien", null]);
-    store.setKolOk("b1", "k1", "klien", false);
+    assert.deepEqual(Object.keys(ops()[0].data.ok), ["u-klien"], "nobody else's yes is in the write");
+    assert.deepEqual([who("k1"), kol("k1").okMine, kol("k1").ok[0].klien], [["u-klien", W], true, true]);
+    store.setKolOk("b1", "k1", false);
     await flush();
-    assert.equal(ok("k1").klien, null);
+    assert.deepEqual([who("k1"), kol("k1").okMine], [[W], false]);
   });
 
-  test("an admin ticks Wepeka's, and the client's for one who answered elsewhere, but takes none of theirs back", async () => {
+  for (const uid of [W, "u-admin"]) test(`${uid === W ? "the account" : "an admin"}: only their own, never the client's`, async () => {
     openTo();
-    __docs.set("brands/b1/kolOk/k1", { ownerId: W, brandId: "b1", klien: { by: "u-klien", name: "Klien", at: 5 } });
-    await open("u-admin");
+    said({ "u-klien": { name: "Klien", at: 5, klien: true } });
+    await open(uid);
+    assert.equal(kol("k1").okMine, false);
     __writes.length = 0;
-    store.setKolOk("b1", "k1", "klien", false);
+    store.setKolOk("b1", "k1", false);
     await flush();
-    assert.equal(okWrites().length, 0);
-    store.setKolOk("b1", "k1", "wepeka", true);
-    store.setKolOk("b1", "k2", "klien", true);
+    assert.equal(ops().length, 0, "nothing of theirs to take back");
+    store.setKolOk("b1", "k1", true);
+    store.setKolOk("b1", "k2", true);
     await flush();
-    assert.deepEqual([ok("k1").klien.by, ok("k1").wepeka.by, ok("k2").klien.by, ok("k2").klien.name], ["u-klien", "u-admin", "u-admin", "Nave"]);
-    store.setKolOk("b1", "k2", "klien", false);
+    for (const o of ops()) assert.deepEqual(Object.keys(o.data.ok), [uid]);
+    assert.ok(ops().every((o) => !("klien" in o.data.ok[uid])), "and it isn't the client's");
+    assert.deepEqual([who("k1"), who("k2")], [["u-klien", uid], [uid]]);
+    store.setKolOk("b1", "k1", false);
     await flush();
-    assert.equal(ok("k2").klien, null, "what an admin noted, an admin takes back");
+    assert.deepEqual(who("k1"), ["u-klien"]);
   });
 
-  for (const uid of ["u-smm", "u-view", "u-custom"]) test(`${uid}: sees both yeses, ticks none`, async () => {
-    __docs.set("brands/b1/kolOk/k1", { ownerId: W, brandId: "b1", wepeka: { by: W, name: "Wepeka", at: 5 } });
+  for (const uid of ["u-smm", "u-view", "u-custom"]) test(`${uid}: sees who said yes, says none`, async () => {
+    said({ [W]: { name: "Wepeka", at: 5 } });
     await open(uid);
-    assert.equal(ok("k1").wepeka.name, "Wepeka");
+    assert.equal(kol("k1").ok[0].name, "Wepeka");
     __writes.length = 0;
-    for (const side of K.KOL_OK) store.setKolOk("b1", "k1", side, side === "klien");
+    store.setKolOk("b1", "k1", true);
     await flush();
     assert.equal(ops().length, 0);
   });
@@ -229,7 +237,7 @@ describe("approval", () => {
     store.setKolClient("b1", true);
     await flush();
     assert.equal(__docs.get("brands/b1").kolKlien, true);
-    store.setKolOk("b1", "k1", "wepeka", true);
+    store.setKolOk("b1", "k1", true);
     await flush();
     store.deleteKol("b1", "k1");
     await flush();

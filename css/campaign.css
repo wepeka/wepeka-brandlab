@@ -1208,7 +1208,7 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-cards{ list-style:none; margin:0; padding:0; display:grid; gap:6px; align-content:start; container: kol-list / inline-size; }
 .kol-card{ --ink: var(--cream); --soft: color-mix(in srgb, var(--cream) 78%, transparent); --paper: color-mix(in oklab, var(--deep2) 20%, #15120f); --text: var(--ink); --text-muted: var(--soft); --border: color-mix(in srgb, var(--ink) 16%, transparent); --surface: color-mix(in srgb, var(--cream) 9%, transparent); --surface-hover: color-mix(in srgb, var(--cream) 16%, transparent); --surface-2: color-mix(in srgb, var(--cream) 14%, transparent); --s: color-mix(in srgb, var(--cream) 11%, transparent); --s-ink: var(--cream);
   min-width:0; border-radius:18px; color: var(--ink); background: var(--paper); }
-.kol-row{ position:relative; display:grid; grid-template-columns: 36px minmax(0,1fr) 148px 78px 104px 172px 62px; align-items:center; gap:0 12px; min-height:52px; padding:7px 14px 7px 8px; border-radius:inherit; transition: background .2s; }
+.kol-row{ position:relative; display:grid; grid-template: "face who reach chat status turn" / 36px minmax(0,1fr) 208px 104px 172px 62px; align-items:center; gap:0 12px; min-height:52px; padding:7px 14px 7px 8px; border-radius:inherit; transition: background .2s; }
 .kol-face{ display:grid; place-items:center; width:36px; height:36px; border-radius:12px; font-family: var(--font-display); font-size:14px; color: var(--on); background: linear-gradient(135deg, var(--deep), var(--deep2)); }
 .kol-row h3{ min-width:0; margin:0; font-size:16px; line-height:1.2; letter-spacing:-.005em; }
 /* The name is the button; it covers the row, so a press anywhere opens it. */
@@ -1216,7 +1216,6 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-open::after{ content:""; position:absolute; inset:0; border-radius:inherit; }
 .kol-row:has(.kol-open:hover){ background: color-mix(in srgb, var(--cream) 8%, transparent); }
 .kol-row > *{ position:relative; }
-.kol-row > h3{ position:static; }
 /* Every platform they're on, in short; a press opens the profile. */
 .kol-reach{ display:flex; flex-wrap:wrap; gap:0 12px; min-width:0; font-size:14px; font-weight:700; }
 .kol-reach > *{ display:inline-flex; align-items:center; gap:5px; min-height:32px; white-space:nowrap; color: var(--ink); }
@@ -1231,25 +1230,27 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-chat:active{ transform: scale(.96); }
 .kol .kol-chat-wide{ display:none; }
 .kol-facts > *{ display:inline-flex; align-items:center; gap:6px; }
-/* Two yeses, one above the other: the client's and Wepeka's. A client has one
-   button for theirs, where the team has Hubungi. */
-.kol-oks{ z-index:1; display:grid; margin:-5px 0; }
-.kol-ok{ display:inline-flex; align-items:center; gap:7px; min-height:25px; padding:0; border:0; font:inherit; font-size:13px; font-weight:700; text-align:left; color: var(--ink); background:none; }
-button.kol-ok{ cursor:pointer; }
-.kol-ok i{ flex:none; display:grid; place-items:center; width:18px; height:18px; border-radius:6px; color: var(--dark); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent); transition: background .2s, box-shadow .2s; }
-.kol-ok.is-on i{ background: var(--cream); box-shadow:none; }
-span.kol-ok i{ opacity:.6; }
-span.kol-ok.is-on i{ opacity:1; }
-button.kol-ok:hover i{ box-shadow: inset 0 0 0 2px var(--ink); }
-button.kol-ok:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; border-radius:7px; }
-.kol-ok-main{ z-index:1; justify-content:center; min-height:38px; padding:0 12px; border-radius:12px; font-size:13.5px; font-weight:800; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 40%, transparent); }
-.kol-ok-main.is-on{ color: var(--dark); background: var(--cream); box-shadow:none; }
-.kol-ok-main.is-on i{ color: var(--cream); background: var(--dark); }
-.kol-yes > div{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-.kol-ok-big{ gap:11px; min-height:48px; min-width:168px; padding:7px 16px 7px 13px; border-radius:14px; font-size:14.5px; font-weight:800; line-height:1.25; background: color-mix(in srgb, var(--cream) 8%, transparent); }
-.kol-ok-big i{ width:22px; height:22px; border-radius:7px; }
-.kol-ok-big small{ display:block; font-size:12.5px; font-weight:600; color: var(--soft); }
-.kol.is-client .kol-row{ grid-template-columns: 36px minmax(0,1fr) 208px 104px 172px 62px; }
+/* The yes: this account's own, always the last thing in the row. Who else said
+   yes stands under the name. */
+.kol-who{ min-width:0; }
+.kol-row > .kol-who{ position:static; }
+.kol-who h3{ position:static; }
+.kol-okby{ display:flex; flex-wrap:wrap; gap:0 10px; margin:2px 0 0; font-size:12.5px; line-height:1.3; font-weight:700; color: color-mix(in srgb, var(--ink) 82%, transparent); }
+.kol-okby span{ display:inline-flex; align-items:center; gap:4px; min-width:0; }
+.kol-okby svg{ flex:none; }
+.kol-ok{ z-index:1; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; padding:0 10px; border:0; border-radius:12px; font:inherit; font-size:13.5px; font-weight:800; color: var(--ink); background:none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 40%, transparent); cursor:pointer; transition: background .2s, color .2s, box-shadow .2s; }
+.kol-ok i, .kol-yes i{ flex:none; display:grid; place-items:center; width:18px; height:18px; border-radius:6px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 60%, transparent); }
+.kol-ok:hover{ box-shadow: inset 0 0 0 2px var(--ink); }
+.kol-ok:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
+.kol-ok[aria-pressed="true"]{ color: var(--dark); background: var(--cream); box-shadow:none; }
+.kol-ok[aria-pressed="true"] i{ color: var(--cream); background: var(--dark); box-shadow:none; }
+.kol-yes ul{ list-style:none; display:flex; flex-wrap:wrap; gap:8px 22px; margin:8px 0 0; padding:0; font-size:14.5px; }
+.kol-yes li{ display:flex; align-items:center; gap:7px; color: var(--soft); }
+.kol-yes li b{ color: var(--ink); }
+.kol-yes li.is-on i{ color: var(--dark); background: var(--cream); box-shadow:none; }
+.kol-face{ grid-area:face; } .kol-who{ grid-area:who; } .kol-reach{ grid-area:reach; } .kol-chat{ grid-area:chat; } .kol-status{ grid-area:status; } .kol-turn{ grid-area:turn; } .kol-ok{ grid-area:ok; }
+.kol.can-ok .kol-row{ grid-template: "face who reach chat status turn ok" / 36px minmax(0,1fr) 148px 104px 172px 62px 100px; padding-right:8px; }
+.kol.is-client .kol-row{ grid-template: "face who reach status turn ok" / 36px minmax(0,1fr) 208px 172px 62px 100px; }
 .kol-hero-tip{ margin:14px 0 0; font-size:15px; font-weight:700; }
 .kol-sum .kol-sum-ok{ margin-top:4px; }
 .kol-turn{ display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:13.5px; font-weight:800; color: var(--ink); pointer-events:none; }
@@ -1263,30 +1264,28 @@ button.kol-ok:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; b
 .kol-blank{ color: color-mix(in srgb, var(--ink) 64%, transparent); }
 /* Less room: the platforms go under the name. */
 @container kol-list (max-width: 800px){
-  .kol-row{ grid-template-columns: 36px minmax(0,1fr) 78px 104px 172px 62px; gap:0 12px; min-height:60px; }
-  .kol.is-client .kol-row{ grid-template-columns: 36px minmax(0,1fr) 104px 172px 62px; }
-  .kol-face{ grid-row: 1 / 3; }
-  .kol-row h3{ grid-area: 1 / 2; align-self:end; }
-  .kol-reach{ grid-area: 2 / 2; align-self:start; font-size:13px; }
+  .kol-row{ grid-template: "face who chat status turn" "face reach chat status turn" / 36px minmax(0,1fr) 104px 172px 62px; gap:0 12px; min-height:60px; }
+  .kol.can-ok .kol-row{ grid-template: "face who chat status turn ok" "face reach chat status turn ok" / 36px minmax(0,1fr) 104px 172px 62px 100px; }
+  .kol.is-client .kol-row{ grid-template: "face who status turn ok" "face reach status turn ok" / 36px minmax(0,1fr) 172px 62px 100px; }
+  .kol-who{ align-self:end; }
+  .kol-reach{ align-self:start; font-size:13px; }
   .kol-reach > *{ min-height:26px; }
-  .kol-oks, .kol-ok-main{ grid-area: 1 / 3 / 3 / 4; align-self:center; }
-  .kol-chat, .kol-row > .kol-oks + span{ grid-area: 1 / 4 / 3 / 5; }
-  .kol-status{ grid-area: 1 / 5 / 3 / 6; }
-  .kol-turn{ grid-area: 1 / 6 / 3 / 7; }
-  .kol.is-client .kol-status{ grid-area: 1 / 4 / 3 / 5; }
-  .kol.is-client .kol-turn{ grid-area: 1 / 5 / 3 / 6; }
 }
-/* A phone: the row opens wherever it's pressed, so the links and Hubungi are
-   in the opened part; the turn is its arrow alone. */
 @container kol-list (max-width: 680px){
-  .kol-row{ grid-template-columns: 36px minmax(0,1fr) 78px 42px 172px 20px; gap:0 10px; }
-  .kol.is-client .kol-row{ grid-template-columns: 36px minmax(0,1fr) 104px 172px 20px; }
+  .kol-row{ grid-template-columns: 36px minmax(0,1fr) 42px 172px 20px; gap:0 10px; }
+  .kol.can-ok .kol-row{ grid-template-columns: 36px minmax(0,1fr) 42px 150px 20px 96px; }
+  .kol.is-client .kol-row{ grid-template-columns: 36px minmax(0,1fr) 150px 20px 96px; }
   .kol-turn span{ display:none; }
   .kol-row > .kol-chat{ padding:0; }
   .kol-row > .kol-chat span{ display:none; }
 }
+/* A phone: the row opens wherever it's pressed, so the links and Hubungi are
+   in the opened part. The yes keeps its place at the end; the status goes
+   under the name. */
 @container kol-list (max-width: 540px){
-  .kol-row, .kol.is-client .kol-row{ grid-template-columns: 34px minmax(0,1fr) 148px 18px; gap:1px 8px; min-height:62px; padding:8px 10px 8px 8px; }
+  .kol-row{ grid-template: "face who status turn" "face reach status turn" / 34px minmax(0,1fr) 148px 18px; gap:1px 8px; min-height:62px; padding:8px 10px 8px 8px; }
+  .kol.can-ok .kol-row{ grid-template: "face who ok" "face reach ok" ". status turn" / 34px minmax(0,1fr) 104px; padding-right:8px; }
+  .kol.is-client .kol-row{ grid-template: "face who turn ok" "face reach turn ok" / 34px minmax(0,1fr) 18px 104px; }
   .kol-face{ width:34px; height:34px; font-size:13px; }
   .kol-row h3{ font-size:15px; }
   .kol-reach{ gap:0 10px; font-size:12.5px; }
@@ -1294,24 +1293,22 @@ button.kol-ok:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; b
   .kol-reach a{ pointer-events:none; }
   .kol-reach a span{ text-decoration:none; }
   .kol-reach svg{ width:13px; height:13px; }
-  .kol-row > .kol-chat, .kol-row > .kol-oks + span, .kol.is-client .kol-status{ display:none; }
-  .kol-row > .kol-oks{ grid-area: 3 / 3 / 4 / 4; display:flex; justify-content:space-between; margin:2px 0 -5px; }
-  .kol-oks .kol-ok{ gap:6px; min-height:34px; font-size:12.5px; }
-  .kol.is-client .kol-row{ grid-template-columns: 34px minmax(0,1fr) 104px 18px; }
-  .kol-ok-main{ grid-area: 1 / 3 / 3 / 4; min-height:44px; }
-  .kol-ok-big{ flex:1 1 140px; min-width:0; }
+  .kol-row > .kol-chat, .kol.is-client .kol-status{ display:none; }
+  .kol.can-ok .kol-row > .kol-status{ margin-top:6px; }
+  .kol.can-ok:not(.is-client) .kol-turn{ justify-content:center; margin-top:6px; }
+  .kol.can-ok:not(.is-client) .kol-turn span{ display:inline; }
+  .kol-ok{ min-height:44px; }
   .kol .kol-chat-wide{ display:flex; justify-content:center; width:100%; min-height:46px; border:0; color: var(--dark); background: var(--cream); }
-  .kol-status{ grid-area: 1 / 3 / 3 / 4; }
-  .kol-turn, .kol.is-client .kol-turn{ grid-area: 1 / 4 / 3 / 5; }
-  .kol-turn span{ display:none; }
   .kol-detail{ margin:2px 12px 0; }
   .kol-about{ flex-direction:column; gap:10px; }
   .kol-about a{ padding:4px 0; }
 }
 @container kol-list (max-width: 330px){
   .kol-row{ grid-template-columns: 0 minmax(0,1fr) 146px 16px; gap:1px 7px; padding-left:5px; }
+  .kol.can-ok .kol-row{ grid-template-columns: 0 minmax(0,1fr) 98px; }
+  .kol.is-client .kol-row{ grid-template-columns: 0 minmax(0,1fr) 16px 98px; }
   .kol-face{ display:none; }
-  .kol-row h3{ grid-column:2; }
+}
 }
 
 /* Where they stand. From "sudah dihubungi" on the button has the status' own

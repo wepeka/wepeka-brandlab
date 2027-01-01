@@ -16,7 +16,7 @@
 //   brands/{id}/kol/_kategori      the brand's groups: name, description, picture, colour
 //   brands/{id}/kolPrices/{kolId}  ask, deal, paid, note (money only)
 //   brands/{id}/kolPrices/_paket   what each of those is worth
-//   brands/{id}/kolOk/{kolId}      klien, wepeka: who said yes to them, and when
+//   brands/{id}/kolOk/{kolId}      ok: { uid: name, at, klien }: every account's own yes
 // Before 2027-01-02 a KOL had one group (`tier`) and one number (`followers`,
 // read on `followersOn`); cleanKol still reads those.
 import { isAdmin } from "./account.js";
@@ -64,13 +64,13 @@ export function canEditKol(brand, uid) {
 }
 // Adds, renames and deletes a KOL: with the price doc that goes with it.
 export const canManageKol = (brand, uid) => canSeeKolPrices(brand, uid);
-// Two yeses per KOL, the client's and Wepeka's own. An admin also ticks the
-// client's for one who answered over WhatsApp: the name on it says who did.
-export const KOL_OK = ["klien", "wepeka"];
-export const kolOkSides = (brand, uid) => (canSeeKolPrices(brand, uid) ? KOL_OK : isKolClient(brand, uid) ? ["klien"] : []);
+// A yes per account (owner, 2027-01-02: "yang bisa centang itu cuma akun
+// tersebut, jadi aku nggak bisa centangin punya klien"): the account, its
+// admins and the client each tick for themselves, nobody for another.
+export const canApproveKol = (brand, uid) => canSeeKolPrices(brand, uid) || isKolClient(brand, uid);
 export function cleanKolOk(d) {
-  const one = (v) => (v && typeof v === "object" && v.by ? { by: String(v.by), name: String(v.name || "").slice(0, 120), at: Number(v.at) || 0 } : null);
-  return Object.fromEntries(KOL_OK.map((side) => [side, one(d?.[side])]));
+  const all = d?.ok && typeof d.ok === "object" ? Object.entries(d.ok) : [];
+  return all.filter(([, v]) => v && typeof v === "object").map(([uid, v]) => ({ uid, name: String(v.name || "").slice(0, 120), at: Number(v.at) || 0, klien: v.klien === true })).sort((a, b) => Number(b.klien) - Number(a.klien) || a.at - b.at);
 }
 
 // ---------- Status & demand ----------
