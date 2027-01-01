@@ -1,9 +1,8 @@
-// The KOL page's pictures (js/views/kol.js), drawn like the launcher's
+// The KOL page's small icons (js/views/kol.js), drawn like the launcher's
 // (js/app-icons.js): solid shapes, `i-main` = the light tint, `i-ink` = the
 // deep shade, coloured in css/campaign.css (.kol-pic). Twelve for a group to
 // choose from (js/kol.js KOL_PICS), a tag for "no group yet", and a small
-// icon for everything we can ask for (owner, 2027-01-01: "ada ikonnya,
-// terus ada background-nya").
+// icon for everything we can ask for.
 import { icon } from "./icons.js";
 
 const PICS = {
@@ -67,20 +66,24 @@ const PICS = {
     <path class="i-main i-round" d="M18 20 H62 L106 64 L66 104 L18 58 Z"/>
     <circle class="i-ink" cx="41" cy="43" r="10"/>`,
 };
-// What moves behind the pictures: waves, sound bars or confetti. Drawn round
-// the middle, so it never shows an edge.
-const ring = (r, n) => `<circle class="s-${n}" cx="200" cy="200" r="${r}"/>`;
-const bar = (h, i) => `<rect class="s-${i % 2 ? 2 : 3}" x="${14 + i * 34}" y="${200 - h / 2}" width="18" height="${h}" rx="9"/>`;
-const bit = ([x, y, turn, n], i) => (i % 3 === 2 ? `<circle class="s-${n}" cx="${x}" cy="${y}" r="9"/>` : `<rect class="s-${n}" x="${x}" y="${y}" width="${i % 3 ? 14 : 30}" height="14" rx="5" transform="rotate(${turn} ${x} ${y})"/>`);
-const waves = () => ring(195, 1) + ring(142, 2) + ring(90, 3);
-const sound = () => [70, 150, 96, 220, 300, 180, 330, 240, 130, 196, 84].map(bar).join("");
-const confetti = () => [[40, 60, 24, 3], [120, 22, -30, 2], [300, 40, 0, 3], [352, 120, 50, 3], [30, 190, -18, 2], [378, 230, 0, 2], [70, 330, 40, 3], [330, 330, -36, 2], [200, 372, 0, 3], [214, 12, 12, 2], [6, 268, 70, 3], [262, 92, 0, 2]].map(bit).join("");
-const SCENES = { toa: waves, hati: waves, kamera: waves, makan: waves, mic: sound, musik: sound, game: sound, buku: sound, topi: confetti, bintang: confetti, mahkota: confetti, tas: confetti };
-export const kolScene = (pic) => `<svg viewBox="0 0 400 400" aria-hidden="true" focusable="false">${SCENES[pic]?.() || ""}</svg>`;
 export const kolPic = (pic) => `<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">${PICS[pic] || PICS.none}</svg>`;
-// A group's two colours (js/kol.js KOL_COLORS); dark ink reads on all of them.
-const COLORS = { pink: ["#FF86A0", "#FF4F70"], kuning: ["#FFCB3D", "#FF9226"], hijau: ["#6BE08A", "#14B8A0"], ungu: ["#C9A2FF", "#9A6BFF"], oranye: ["#FFA27A", "#FF6B3D"], biru: ["#8FB4FF", "#5C86FF"], lime: ["#D6F05A", "#9BCB2E"], magenta: ["#FF9BE0", "#EC5BC4"], none: ["#CFC6B7", "#A89C8D"] };
-export const kolLook = (color) => { const [a, b] = COLORS[color] || COLORS.none; return `--app:${a};--app2:${b};`; };
+// A group's colours (js/kol.js KOL_COLORS): its two bright ones for the picture,
+// two deep ones for the block behind it, and the ink that reads on the deep
+// ones. Yellow and lime stay light enough for dark ink: darker they turn brown.
+const CREAM = "#fff6e8", DARK = "#1b1a17";
+const COLORS = {
+  pink: ["#FF86A0", "#FF4F70", "#C02B55", "#8E1B42", CREAM],
+  kuning: ["#FFCB3D", "#FF9226", "#E2A11B", "#C67B12", DARK],
+  hijau: ["#6BE08A", "#14B8A0", "#0F7D62", "#0A5A52", CREAM],
+  ungu: ["#C9A2FF", "#9A6BFF", "#6F42CC", "#4B2A99", CREAM],
+  oranye: ["#FFA27A", "#FF6B3D", "#BC451C", "#8F2F12", CREAM],
+  biru: ["#8FB4FF", "#5C86FF", "#2F58C4", "#213F95", CREAM],
+  lime: ["#D6F05A", "#9BCB2E", "#9DBB2C", "#7F9C1F", DARK],
+  magenta: ["#FF9BE0", "#EC5BC4", "#AC3290", "#7E2270", CREAM],
+  kol: ["#35D0D6", "#2F7BF0", "#14758C", "#174C9A", CREAM, "#3F8BFF"], // the page itself; the last one is its heart
+  none: ["#CFC6B7", "#A89C8D", "#6E6557", "#514A40", CREAM],
+};
+export const kolLook = (color) => { const [a, b, deep, deep2, on, line] = COLORS[color] || COLORS.none; return `--app:${a};--app2:${b};--deep:${deep};--deep2:${deep2};--on:${on};${line ? `--line:${line};` : ""}`; };
 
 // The platforms wear their own marks (TikTok's is the one in js/app-icons.js);
 // the rest are in js/icons.js' line.

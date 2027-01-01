@@ -7,10 +7,10 @@
 // the topbar goes to another one. Who may open it, edit it and see money is
 // js/kol.js; the docs are js/store.js ("KOL").
 //
-// How it looks (owner, same day: "ada ikonnya, ada background-nya … nge-scroll
-// enak dilihat … per section-nya enak"): Beranda's colour blocks. Each group
-// is a room of its own colour; its name and picture stay put while its people
-// scroll past (css/campaign.css "KOL", pictures in js/kol-art.js).
+// How it looks (owner, same day, after seeing pictures and patterns in it:
+// "rame banget, pusing liatnya … fokus ke teksnya aja sama icon-nya"): a deep
+// colour per group with its name, short dark rows, small icons. No big
+// pictures, nothing that moves by itself (css/campaign.css "KOL").
 //
 // What to press (owner, same day: "sesimpel mungkin, jadi orang bisa tahu
 // harus klik yang mana meskipun belum pernah pakai app-nya"): every button
@@ -22,8 +22,7 @@
 // the rest under it, pressing it again closes it.
 import { getBrand, onChange, kolAccess, ensureBrandKol, kolState, listKols, kolPriceOf, kolBrandBrief, kolPakets, kolKategoris, saveKolKategori, deleteKolKategori, addKol, updateKol, setKolStatus, setKolDemand, updateKolPrice, setKolBrandBrief, setKolPakets, deleteKol } from "../store.js";
 import { KOL_STATUSES, KOL_DEMANDS, KOL_FOLLOWERS_ON, KOL_POSTED_ON, postLink, KOL_PAKET_MAX, KOL_PICS, KOL_COLORS, KOL_KATEGORI_MAX, NO_KATEGORI, nextKategoriLook, tierFor, groupKols, filterKols, kolSummary, igUsername, briefLink, wholeNumber } from "../kol.js";
-import { kolPic, kolScene, kolLook, kolDemandIcon, kolPlatformIcon, giftIcon } from "../kol-art.js";
-import { KOL_APP } from "../apps.js";
+import { kolPic, kolLook, kolDemandIcon, kolPlatformIcon, giftIcon } from "../kol-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { backLinkHTML } from "../back-link.js";
 import { instagramUrl } from "../site-links.js";
@@ -33,7 +32,7 @@ import { toast, formatNumber, qs, qsa, escapeHtml as esc, loadingHTML } from "..
 import { t } from "../i18n.js";
 
 const rp = (n) => `Rp ${formatNumber(n)}`;
-const ownLook = `--app:${KOL_APP.color};--app2:${KOL_APP.color2};`; // the page itself, and a list without groups
+const ownLook = kolLook("kol"); // the page itself, and a list without groups
 // The road to a post: how many of its steps a status has behind it.
 const STEPS = ["dihubungi", "nego", "confirm", "syuting", "tayang"];
 const initials = (name) => { const w = name.trim().split(/\s+/); return ((w[0]?.[0] || "") + (w.length > 1 ? w.at(-1)[0] : "")).toUpperCase(); };
@@ -45,7 +44,7 @@ export function render(root, { brandId }) {
     location.hash = "#/";
     return () => {};
   }
-  const state = { status: "", tier: "", paket: "", q: "", dead: false, html: null, pop: "", swap: false, seen: new Set(), open: new Set(), asks: new Set(), links: new Map() };
+  const state = { status: "", tier: "", paket: "", q: "", dead: false, html: null, pop: "", swap: false, open: new Set(), asks: new Set(), links: new Map() };
   const refresh = () => {
     if (state.dead) return;
     // The role changed while the page was open: it closes by itself.
@@ -57,7 +56,6 @@ export function render(root, { brandId }) {
   const off = onChange(refresh);
   return () => {
     state.dead = true;
-    state.watch?.disconnect();
     off();
   };
 }
@@ -103,26 +101,11 @@ function paint(root, brandId, state, refresh) {
     back?.focus({ preventScroll: true });
     if (caret !== null) back?.setSelectionRange?.(caret, caret);
   }
-  riseWithoutTimelines(root, state);
   // What was just pressed answers, and a new selection slides in.
   if (state.pop) qs(`[data-k="${CSS.escape(state.pop)}"]`, root)?.closest("[data-pop]")?.classList.add("is-pop");
   if (state.swap) qs(".kol-rooms", root)?.classList.add("is-swap");
   state.pop = "";
   state.swap = false;
-}
-
-// The cards rise with the scroll in css/campaign.css. A browser that can't tie
-// motion to the scroll yet gets it once per card, as the card comes in.
-function riseWithoutTimelines(root, state) {
-  if (typeof IntersectionObserver !== "function" || CSS.supports("animation-timeline: view()") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  state.watch?.disconnect();
-  state.watch = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
-    if (!isIntersecting) return;
-    state.watch.unobserve(target);
-    state.seen.add(target.dataset.kol);
-    target.animate([{ opacity: 0.25, transform: "translateY(22px)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: "cubic-bezier(.16,1,.3,1)" });
-  }));
-  qsa(".kol-card", root).forEach((el) => { if (!state.seen.has(el.dataset.kol)) state.watch.observe(el); });
 }
 
 const paketButton = (may) => (may.manage ? `<button type="button" class="kol-link" data-k="pakets" data-pakets>${t("kol.paket.set")}</button>` : "");
@@ -144,10 +127,6 @@ function headHTML(brandId, brand, kols, kats, may, state, load) {
         </div>` : ""}
       </div>
       ${sum ? `<p class="kol-sum"><b>${t("kol.sum.contacted", { n: sum.contacted, total: sum.total })}</b>${sum.confirmed ? `<span>${t("kol.sum.confirmed", { n: sum.confirmed })}</span>` : ""}${may.prices ? `${sum.dealCount ? `<span>${t("kol.sum.deal")} <b>${rp(sum.deal)}</b></span>` : ""}${sum.paid ? `<span>${t("kol.sum.paid")} <b>${rp(sum.paid)}</b></span>` : ""}` : ""}</p>` : ""}
-      <div class="kol-hero-art" aria-hidden="true">
-        <span class="kol-pic">${appIconSVG("kol")}</span>
-        ${["tiktok", "reels", "threads"].map((d, i) => `<i class="kol-float is-${i + 1}">${kolDemandIcon(d, 28)}</i>`).join("")}
-      </div>
     </section>
     ${ready && kols.length ? kategoriHTML(kols, kats, may, state) : ""}`;
 }
@@ -202,22 +181,18 @@ function roomHTML({ kat, kols }, ctx) {
   const name = !kat ? "" : none ? t("kol.tier.none") : kat.name;
   const desc = !kat ? "" : none ? (may.edit ? t("kol.tier.none.sub") : "") : kat.desc;
   const look = !kat ? ownLook : kolLook(none ? "none" : kat.color);
-  const pic = `<span class="kol-pic">${kolPic(kat?.pic)}</span>`;
   const title = kat ? `<h2 id="kol-room-${esc(kat.id)}">${esc(name)} <small>${kols.length}</small></h2>${desc ? `<p>${esc(desc)}</p>` : ""}` : "";
   const edit = kat && !none && may.edit && !ctx.state.q.trim() ? `<button type="button" class="kol-room-edit" data-k="ke:${esc(kat.id)}" data-kat-edit="${esc(kat.id)}" aria-label="${esc(t("kol.kat.editName", { name }))}">${icon("edit", { size: 15 })}${t("kol.kat.edit")}</button>` : "";
   if (!kols.length) return `
       <section class="kol-room is-empty" style="${look}" aria-labelledby="kol-room-${esc(kat.id)}">
-        ${pic}
         <div class="kol-room-words">${title}${desc ? "" : `<p>${t("kol.tier.empty")}</p>`}</div>
         <div class="kol-room-acts">${may.manage ? `<button type="button" class="kol-room-edit" data-k="ka:${esc(kat.id)}" data-add="${esc(kat.id)}">${icon("plus", { size: 15 })}${t("kol.kat.addKol")}</button>` : ""}${edit}</div>
       </section>`;
   return `
-      <section class="kol-room${kat ? (kols.length < 3 ? " is-short" : "") : " is-plain"}" style="${look}"${kat ? ` aria-labelledby="kol-room-${esc(kat.id)}"` : ""}>
+      <section class="kol-room${kat ? "" : " is-plain"}" style="${look}"${kat ? ` aria-labelledby="kol-room-${esc(kat.id)}"` : ""}>
         ${kat ? `<div class="kol-room-side"><header class="kol-room-head${nameSize(name)}">
-          <span class="kol-scene">${kolScene(kat.pic)}</span>
-          ${title}
+          <div>${title}</div>
           ${edit}
-          <span class="kol-pic-box">${pic}</span>
         </header></div>` : ""}
         <ul class="kol-cards">${kols.map((k) => cardHTML(k, { ...ctx, look })).join("")}</ul>
       </section>`;

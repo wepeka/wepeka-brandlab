@@ -1092,20 +1092,19 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 }
 
 /* ---------- KOL (js/views/kol.js): Wepeka's own page, 2027-01-01 ----------
-   Beranda's colour blocks, opened up: a block on top, the groups as a row of
-   small icons (a brand can have any number), then a room per group. A room's name and picture stay put
-   (sticky) while its people scroll past; the cards are Beranda's cream. The
-   motion follows the scroll itself (view timelines), so it runs at the speed
-   of the finger; a browser without them shows the same page standing still. */
-.kol{ --ink:#26231f; --cream:#fbf7f0; --soft: rgba(38,35,31,.74); }
-/* Soft on the eyes (owner, 2027-01-01: "terlalu warna-warni, agak pusing"): a
-   group's colour is a tint over warm paper, flat, and the people on it are
-   plain paper. The only colour that means something is the status button's. */
-.kol-hero, .kol-room, .kol-kat, .kol-card, .kol-kat-form, .kol-choose i, .kol-choose label{
-  --tone: color-mix(in oklab, var(--app) 30%, #ddd6ca); --tone-1: color-mix(in oklab, var(--tone) 86%, #fff); --tone-2: color-mix(in oklab, var(--tone) 72%, #fff);
-  --fill: color-mix(in oklab, var(--app) 40%, #f6f0e6); --line: color-mix(in oklab, var(--app2) 42%, #4f483f); }
-.kol-pic{ display:block; }
-.kol-pic svg, .kol-scene svg{ width:100%; height:100%; display:block; overflow:visible; }
+   A block on top, the groups as a row of small icons (a brand can have any
+   number), then a block per group: its name, which stays in view (sticky)
+   while its people scroll past, and a short row for each of them. Words and
+   small icons only (owner, same day: the big pictures and patterns were
+   "rame banget, pusing liatnya … fokus ke teksnya aja sama icon-nya"). */
+.kol{ --dark:#1b1a17; --cream:#fff6e8; }
+/* Full colours, but deep (owner, 2027-01-01: the pale ones looked odd, "vibrant
+   nggak apa-apa tapi agak gelap"). A group's four colours and the ink that
+   reads on them (--on) are in js/kol-art.js. The people on it are one dark
+   tone, so the only other colour in a row is its status. */
+.kol-hero, .kol-room, .kol-kat, .kol-kat-form, .kol-choose label, .kol-choose i{
+  --ink: var(--on); --soft: color-mix(in srgb, var(--on) 82%, transparent);
+  --fill: color-mix(in oklab, var(--app) 62%, #fff); --line: color-mix(in oklab, var(--deep2) 52%, #000); }
 .kol-pic .i-main{ fill: var(--fill); }
 .kol-pic .i-ink{ fill: var(--line); }
 .kol-pic .i-main.i-round{ stroke: var(--fill); stroke-width:10; stroke-linejoin:round; }
@@ -1114,30 +1113,25 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-pic .i-ink-line{ stroke: var(--line); }
 
 /* On top: the page's own block, and the groups as small icons under it. */
-.kol-hero{ position:relative; overflow:hidden; isolation:isolate; display:flex; align-items:stretch; gap:24px 48px; min-height:214px; margin:8px 0 22px; padding:26px 28px 24px; border-radius:30px; color: var(--ink);
-  background: var(--tone); }
+.kol-hero{ position:relative; overflow:hidden; isolation:isolate; display:flex; align-items:stretch; gap:24px 48px; min-height:0; margin:8px 0 22px; padding:26px 28px 24px; border-radius:30px; color: var(--ink);
+  background: linear-gradient(120deg, var(--deep) 0%, var(--deep2) 100%); }
 .kol-hero-main{ position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; min-width:min(360px,100%); }
-.kol-hero h1{ margin:0; font-size:58px; line-height:.95; letter-spacing:-.02em; color: var(--ink); }
-.kol-hero-brand{ margin:8px 0 0; font-size:15px; font-weight:700; color: rgba(27,26,23,.78); }
-.kol-sum{ position:relative; z-index:1; display:flex; flex-direction:column; gap:4px; max-width:22ch; margin:8px 0 0; font-size:15px; font-weight:600; color: rgba(27,26,23,.8); }
+.kol-hero h1{ margin:0; font-size:46px; line-height:.95; letter-spacing:-.02em; color: var(--ink); }
+.kol-hero-brand{ margin:8px 0 0; font-size:15px; font-weight:700; color: var(--ink); }
+.kol-sum{ position:relative; z-index:1; display:flex; flex-direction:column; gap:4px; max-width:22ch; margin:8px 0 0; font-size:15px; font-weight:600; color: color-mix(in srgb, var(--ink) 80%, transparent); }
 .kol-sum b{ color: var(--ink); }
 .kol-sum > b{ margin-bottom:4px; font-size:22px; line-height:1.2; letter-spacing:-.01em; }
 .kol-hero-acts{ position:relative; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; margin-top:auto; padding-top:22px; }
-.kol .lh-cta-dot{ background: var(--tone-1); }
+.kol .lh-cta{ color: var(--dark); background: var(--cream); }
+.kol .lh-cta-dot{ color: var(--dark); background: var(--app); }
 .kol-link{ display:inline-flex; align-items:center; gap:7px; border:0; background:none; padding:8px 0; font:inherit; font-size:14px; font-weight:800; color: var(--ink); cursor:pointer; text-decoration:underline; text-decoration-thickness:1.5px; text-underline-offset:4px; }
 .kol-link:hover{ text-decoration-thickness:2.5px; }
-.kol-hero-art{ position:absolute; z-index:0; inset:0 0 0 auto; width:330px; }
-.kol-hero-art .kol-pic{ position:absolute; right:-44px; bottom:-44px; width:262px; height:262px; transform: rotate(-6deg); }
-.kol-float{ position:absolute; display:grid; place-items:center; width:58px; height:58px; border-radius:18px; color: var(--ink); background: var(--cream); box-shadow: 0 8px 18px -12px rgba(38,35,31,.5); }
-.kol-float.is-1{ left:14px; top:36px; transform: rotate(-10deg); }
-.kol-float.is-2{ left:-26px; top:118px; transform: rotate(7deg) scale(.86); }
-.kol-float.is-3{ right:26px; top:18px; transform: rotate(9deg) scale(.92); }
 
 .kol-kats{ display:flex; flex-wrap:wrap; gap:16px 8px; margin:0 0 20px; }
 .kol-kat{ flex:none; display:flex; flex-direction:column; align-items:center; gap:8px; width:min-content; min-width:96px; max-width:150px; border:0; background:none; margin:0; padding:4px 2px; font:inherit; color: var(--text); cursor:pointer; }
-.kol-kat-icon{ position:relative; display:grid; place-items:center; width:64px; height:64px; border-radius:21px; background: var(--tone); transition: transform .3s cubic-bezier(.16,1,.3,1); }
+.kol-kat-icon{ position:relative; display:grid; place-items:center; width:64px; height:64px; border-radius:21px; background: linear-gradient(135deg, var(--deep), var(--deep2)); transition: transform .3s cubic-bezier(.16,1,.3,1); }
 .kol-kat-icon .kol-pic{ width:42px; height:42px; }
-.kol-kat-icon small{ position:absolute; top:-7px; right:-9px; min-width:25px; padding:0 7px; border-radius:99px; font-size:13px; font-weight:800; line-height:25px; text-align:center; color: var(--ink); background: var(--cream); box-shadow: 0 4px 10px -4px rgba(0,0,0,.5); }
+.kol-kat-icon small{ position:absolute; top:-7px; right:-9px; min-width:25px; padding:0 7px; border-radius:99px; font-size:13px; font-weight:800; line-height:25px; text-align:center; color: var(--dark); background: var(--cream); box-shadow: 0 4px 10px -4px rgba(0,0,0,.5); }
 .kol-kat-name{ max-width:100%; font-size:13.5px; font-weight:800; line-height:1.25; text-align:center; overflow-wrap:break-word; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .kol-kat:hover .kol-kat-icon{ transform: translateY(-3px); }
 .kol-kat:active .kol-kat-icon{ transform: scale(.94); }
@@ -1152,12 +1146,12 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-filter button:not([data-filter=""])::before{ content:""; display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:99px; background: var(--c); }
 .kol-filter .is-belum{ --c: transparent; }
 .kol-filter .is-belum::before{ box-shadow: inset 0 0 0 2px var(--text-faint); }
-.kol-filter .is-dihubungi{ --c:#a9c9ec; }
-.kol-filter .is-nego{ --c:#e9cd7d; }
-.kol-filter .is-confirm{ --c:#9fd1ad; }
-.kol-filter .is-syuting{ --c:#c8b6e6; }
-.kol-filter .is-tayang{ --c:#e6b0cf; }
-.kol-filter .is-batal{ --c:#e0aa9f; }
+.kol-filter .is-dihubungi{ --c:#5f9ff2; }
+.kol-filter .is-nego{ --c:#efb42c; }
+.kol-filter .is-confirm{ --c:#3fbf7a; }
+.kol-filter .is-syuting{ --c:#aa80ee; }
+.kol-filter .is-tayang{ --c:#ee74b8; }
+.kol-filter .is-batal{ --c:#ee7566; }
 .kol-filters{ display:flex; align-items:center; gap:10px 24px; flex-wrap:wrap; margin-bottom:16px; }
 .kol-search{ flex:0 1 300px; max-width:none; }
 .kol-search svg{ z-index:1; left:16px; width:18px; height:18px; color: var(--text-muted); }
@@ -1182,48 +1176,38 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 /* A room. One colour across, the same all the way down, so its name can
    slide over it without an edge. */
 .kol-rooms{ display:grid; gap:20px; }
-.kol-room{ position:relative; overflow:clip; isolation:isolate; display:grid; grid-template-columns: 300px minmax(0,1fr); gap:0 24px; padding:26px; border-radius:36px; color: var(--ink);
-  background: var(--tone); view-timeline: --room block; }
+.kol-room{ position:relative; overflow:clip; isolation:isolate; display:grid; grid-template-columns: 232px minmax(0,1fr); gap:0 22px; padding:20px; border-radius:30px; color: var(--ink);
+  background: linear-gradient(90deg, var(--deep) 0%, var(--deep2) 100%); }
 .kol-room.is-plain{ grid-template-columns: minmax(0,1fr); }
 .kol-room-side{ min-width:0; }
-.kol-room-head{ position:sticky; top: calc(var(--header-h) + 26px); height: min(500px, 100%, calc(100vh - var(--header-h) - 52px)); min-height:220px; display:flex; flex-direction:column; align-items:flex-start; }
-.kol-room h2{ position:relative; margin:4px 0 0 4px; font-size:54px; line-height:.95; letter-spacing:-.02em; color: var(--ink); overflow-wrap:anywhere; }
-.kol-room .is-medium h2{ font-size:38px; line-height:1; }
-.kol-room .is-small h2{ font-size:29px; line-height:1.05; letter-spacing:-.01em; }
-.kol-room h2 small{ margin-left:4px; font-family: var(--font-display); font-size:max(.5em, 20px); letter-spacing:0; color: var(--line); }
-.kol-room-head p, .kol-room-words p{ position:relative; max-width:24ch; margin:12px 0 0 4px; font-size:15px; font-weight:700; line-height:1.4; color: rgba(27,26,23,.8); overflow-wrap:anywhere; }
-.kol-room-edit{ position:relative; z-index:1; flex:none; display:inline-flex; align-items:center; gap:7px; margin:14px 0 0 2px; padding:9px 15px 9px 12px; border:0; border-radius:99px; font:inherit; font-size:13.5px; font-weight:800; color: var(--ink); background: var(--cream); cursor:pointer; transition: background .2s, transform .3s cubic-bezier(.16,1,.3,1); }
-.kol-room-edit:hover{ background:#fff; transform: translateY(-2px); }
-/* One or two people, or a search: the name alone, as low as the rows. */
-.kol-room.is-short .kol-room-head{ min-height:0; }
-.kol-room.is-short .kol-pic-box{ display:none; }
-.kol-pic-box{ position:relative; flex:1 1 0; min-height:0; width:100%; }
-.kol-pic-box .kol-pic{ position:absolute; z-index:0; left:-44px; bottom:-26px; height: min(330px, calc(100% + 14px)); aspect-ratio:1; transform: rotate(-10deg); }
+.kol-room-head{ position:sticky; top: calc(var(--header-h) + 20px); display:flex; flex-direction:column; align-items:flex-start; }
+.kol-room h2{ position:relative; margin:4px 0 0 4px; font-size:36px; line-height:1; letter-spacing:-.02em; color: var(--ink); overflow-wrap:anywhere; }
+.kol-room .is-medium h2{ font-size:30px; line-height:1.02; }
+.kol-room .is-small h2{ font-size:25px; line-height:1.05; letter-spacing:-.01em; }
+.kol-room h2 small{ margin-left:4px; font-family: var(--font-display); font-size:20px; letter-spacing:0; color: var(--on); }
+.kol-room-head p, .kol-room-words p{ position:relative; max-width:24ch; margin:8px 0 0 4px; font-size:14.5px; font-weight:600; line-height:1.4; color: var(--ink); overflow-wrap:anywhere; }
+.kol-room-edit{ position:relative; z-index:1; flex:none; display:inline-flex; align-items:center; gap:7px; margin:14px 0 0 2px; padding:8px 14px 8px 11px; border:1.5px solid color-mix(in srgb, var(--ink) 50%, transparent); border-radius:99px; font:inherit; font-size:13px; font-weight:800; color: var(--ink); background:none; cursor:pointer; transition: background .2s, transform .3s cubic-bezier(.16,1,.3,1); }
+.kol-room-edit:hover{ border-color: var(--ink); transform: translateY(-2px); }
 /* Nobody in it yet: a low block with the way to fill it. */
-.kol-room.is-empty{ display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:18px 24px 18px 20px; border-radius:30px; }
-.kol-room.is-empty > .kol-pic{ flex:none; width:72px; height:72px; }
+.kol-room.is-empty{ display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:16px 20px 16px 24px; border-radius:26px; }
 .kol-room-words{ flex:1 1 240px; min-width:0; }
-.kol-room.is-empty h2{ margin:0; font-size:30px; line-height:1.05; }
+.kol-room.is-empty h2{ margin:0; font-size:26px; line-height:1.05; }
 .kol-room-words p{ max-width:52ch; margin:4px 0 0; }
 .kol-room-acts{ display:flex; flex-wrap:wrap; gap:8px; }
 .kol-room-acts .kol-room-edit{ margin:0; }
-.kol-scene{ position:absolute; z-index:-1; left:-130px; bottom:-130px; width:560px; aspect-ratio:1; pointer-events:none; }
-.kol-scene .s-1{ fill: color-mix(in oklab, var(--tone) 94%, #fff); }
-.kol-scene .s-2{ fill: color-mix(in oklab, var(--tone) 88%, #fff); }
-.kol-scene .s-3{ fill: color-mix(in oklab, var(--tone) 80%, #fff); }
 
 /* A person: a short row in columns, and the rest under it once it's open.
    The columns follow the list's own width, not the window's. */
 .kol-cards{ list-style:none; margin:0; padding:0; display:grid; gap:6px; align-content:start; container: kol-list / inline-size; }
-.kol-card{ --text: var(--ink); --text-muted: var(--soft); --border: rgba(27,26,23,.16); --surface:#fffdf9; --surface-hover:#fff; --surface-2:#f6ecdc; --s:#fff;
-  min-width:0; border-radius:18px; color: var(--ink); background: var(--cream); }
+.kol-card{ --ink: var(--cream); --soft: color-mix(in srgb, var(--cream) 78%, transparent); --paper: color-mix(in oklab, var(--deep2) 20%, #15120f); --text: var(--ink); --text-muted: var(--soft); --border: color-mix(in srgb, var(--ink) 16%, transparent); --surface: color-mix(in srgb, var(--cream) 9%, transparent); --surface-hover: color-mix(in srgb, var(--cream) 16%, transparent); --surface-2: color-mix(in srgb, var(--cream) 14%, transparent); --s: color-mix(in srgb, var(--cream) 11%, transparent); --s-ink: var(--cream);
+  min-width:0; border-radius:18px; color: var(--ink); background: var(--paper); }
 .kol-row{ position:relative; display:grid; grid-template-columns: 36px minmax(0,1.35fr) minmax(0,1fr) 104px 168px 70px; align-items:center; gap:0 12px; min-height:52px; padding:7px 14px 7px 8px; border-radius:inherit; transition: background .2s; }
-.kol-face{ display:grid; place-items:center; width:36px; height:36px; border-radius:12px; font-family: var(--font-display); font-size:14px; color: var(--ink); background: var(--tone-1); }
+.kol-face{ display:grid; place-items:center; width:36px; height:36px; border-radius:12px; font-family: var(--font-display); font-size:14px; color: var(--on); background: linear-gradient(135deg, var(--deep), var(--deep2)); }
 .kol-row h3{ min-width:0; margin:0; font-size:16px; line-height:1.2; letter-spacing:-.005em; }
 /* The name is the button; it covers the row, so a press anywhere opens it. */
 .kol-open{ display:block; width:100%; border:0; background:none; margin:0; padding:0; font:inherit; letter-spacing:inherit; color: var(--ink); text-align:left; cursor:pointer; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .kol-open::after{ content:""; position:absolute; inset:0; border-radius:inherit; }
-.kol-row:has(.kol-open:hover){ background:#fff; }
+.kol-row:has(.kol-open:hover){ background: color-mix(in srgb, var(--cream) 8%, transparent); }
 .kol-row > *{ position:relative; }
 .kol-row > h3{ position:static; }
 .kol-user, .kol-many, .kol-about > *{ display:inline-flex; align-items:center; gap:6px; min-width:0; font-size:13.5px; font-weight:600; color: var(--soft); }
@@ -1237,11 +1221,11 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-turn{ display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:13.5px; font-weight:800; color: var(--ink); pointer-events:none; }
 .kol-turn svg{ flex:none; transition: transform .3s cubic-bezier(.16,1,.3,1); }
 .is-open > .kol-row .kol-turn svg{ transform: rotate(180deg); }
-.kol-detail{ display:grid; gap:16px; margin:2px 14px 0; padding:14px 0 16px; border-top:1.5px solid rgba(27,26,23,.13); }
+.kol-detail{ display:grid; gap:16px; margin:2px 14px 0; padding:14px 0 16px; border-top:1.5px solid color-mix(in srgb, var(--ink) 13%, transparent); }
 .kol-about{ display:none; flex-wrap:wrap; gap:4px 18px; margin:0; }
 .kol-about a{ gap:6px; }
 .kol-card.st-batal .kol-face, .kol-card.st-batal .kol-open, .kol-card.st-batal .kol-user, .kol-card.st-batal .kol-many, .kol-card.st-batal .kol-note, .kol-card.st-batal .kol-ask{ opacity:.55; }
-.kol-blank{ color: rgba(27,26,23,.64); }
+.kol-blank{ color: color-mix(in srgb, var(--ink) 64%, transparent); }
 @container kol-list (max-width: 700px){
   .kol-row{ grid-template-columns: 36px minmax(0,1fr) 104px 168px 70px; }
   .kol-user{ display:none; }
@@ -1270,22 +1254,22 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 /* Where they stand. From "sudah dihubungi" on the button has the status' own
    colour, so a glance down the list tells who's been spoken to; until then
    it's white, waiting to be pressed. */
-.kol-card.st-dihubungi{ --s:#bcd6f3; }
-.kol-card.st-nego{ --s:#f3dd9f; }
-.kol-card.st-confirm{ --s:#b9dfc3; }
-.kol-card.st-syuting{ --s:#d9ccef; }
-.kol-card.st-tayang{ --s:#f1cbe0; }
-.kol-card.st-batal{ --s:#eec4bb; }
+.kol-card.st-dihubungi{ --s:#5f9ff2; --s-ink:#1b1a17; }
+.kol-card.st-nego{ --s:#efb42c; --s-ink:#1b1a17; }
+.kol-card.st-confirm{ --s:#3fbf7a; --s-ink:#1b1a17; }
+.kol-card.st-syuting{ --s:#aa80ee; --s-ink:#1b1a17; }
+.kol-card.st-tayang{ --s:#ee74b8; --s-ink:#1b1a17; }
+.kol-card.st-batal{ --s:#ee7566; --s-ink:#1b1a17; }
 .kol-label{ display:block; margin-bottom:7px; font-size:13px; font-weight:800; color: var(--soft); }
-.kol-status{ z-index:1; display:flex; align-items:center; min-width:0; border-radius:12px; font-size:13.5px; font-weight:800; color: var(--ink); background: var(--s); box-shadow: inset 0 0 0 1.5px rgba(27,26,23,.2); transition: background .3s ease; }
+.kol-status{ z-index:1; display:flex; align-items:center; min-width:0; border-radius:12px; font-size:13.5px; font-weight:800; color: var(--s-ink); background: var(--s); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 20%, transparent); transition: background .3s ease; }
 .kol-status > span{ flex:1; min-width:0; padding:9px 12px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kol-status svg{ flex:none; margin:0 9px 0 -6px; }
 /* The list to choose from lies over the word, unseen: a phone shows its own. */
 .kol-status select{ appearance:none; -webkit-appearance:none; position:absolute; inset:0; width:100%; height:100%; margin:0; border:0; font-size:16px; opacity:0; cursor:pointer; }
-.kol-status:hover{ box-shadow: inset 0 0 0 1.5px rgba(27,26,23,.5); }
+.kol-status:hover{ box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 50%, transparent); }
 .kol-status:has(select:focus-visible){ outline:3px solid currentColor; outline-offset:2px; }
-.kol-steps{ list-style:none; display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap:6px; margin:0; padding:0; font-size:12.5px; font-weight:700; line-height:1.25; color: rgba(27,26,23,.6); }
-.kol-steps li::before{ content:""; display:block; height:7px; margin-bottom:6px; border-radius:99px; background: rgba(27,26,23,.12); }
+.kol-steps{ list-style:none; display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap:6px; margin:0; padding:0; font-size:12.5px; font-weight:700; line-height:1.25; color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.kol-steps li::before{ content:""; display:block; height:7px; margin-bottom:6px; border-radius:99px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .kol-steps li.is-done{ color: var(--ink); }
 .kol-steps li.is-done::before{ background: var(--ink); }
 .kol-note{ margin:0; max-width:74ch; font-size:14.5px; line-height:1.5; color: var(--soft); white-space:pre-line; }
@@ -1299,31 +1283,31 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 button.kol-asked{ cursor:pointer; }
 .kol-asked .kol-want{ width:92px; }
 .kol-asks{ display:grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap:8px; }
-.kol-want{ position:relative; display:grid; grid-template-rows: 24px auto; justify-items:center; align-content:start; gap:6px; min-height:74px; margin:0; padding:13px 4px 9px; border:0; border-radius:18px; font:inherit; font-size:12.5px; font-weight:800; line-height:1.2; text-align:center; color: var(--ink); background:#fff; box-shadow: inset 0 0 0 1.5px rgba(27,26,23,.16); }
+.kol-want{ position:relative; display:grid; grid-template-rows: 24px auto; justify-items:center; align-content:start; gap:6px; min-height:74px; margin:0; padding:13px 4px 9px; border:0; border-radius:18px; font:inherit; font-size:12.5px; font-weight:800; line-height:1.2; text-align:center; color: var(--ink); background: color-mix(in srgb, var(--cream) 10%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 16%, transparent); }
 button.kol-want{ cursor:pointer; transition: transform .3s cubic-bezier(.16,1,.3,1), background .2s; }
 button.kol-want:hover{ transform: translateY(-3px); }
 button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
-.kol-want.is-on{ background: var(--tone-1); box-shadow:none; }
-.kol-want.is-more{ background:none; box-shadow:none; outline:2px dashed rgba(27,26,23,.34); outline-offset:-2px; transition: background .2s; }
-.kol-asked:hover .is-more{ background:#fff; }
-.kol-tick{ position:absolute; top:-6px; right:-4px; display:grid; place-items:center; width:21px; height:21px; border-radius:99px; color:#fff; background: var(--ink); }
+.kol-want.is-on{ color: var(--on); background: linear-gradient(135deg, var(--deep), var(--deep2)); box-shadow:none; }
+.kol-want.is-more{ background:none; box-shadow:none; outline:2px dashed color-mix(in srgb, var(--ink) 34%, transparent); outline-offset:-2px; transition: background .2s; }
+.kol-asked:hover .is-more{ background: color-mix(in srgb, var(--cream) 10%, transparent); }
+.kol-tick{ position:absolute; top:-6px; right:-4px; display:grid; place-items:center; width:21px; height:21px; border-radius:99px; color: var(--dark); background: var(--cream); }
 /* Posted: a tick, and under it the links. */
 .kol-up{ display:grid; justify-items:start; gap:10px; }
 .kol-up .kol-label{ margin:0; }
 .kol-tickbox{ display:inline-flex; align-items:center; gap:10px; min-height:32px; font-size:15px; font-weight:800; cursor:pointer; }
-.kol-tickbox input{ color-scheme:light; width:22px; height:22px; margin:0; accent-color: var(--ink); cursor:pointer; }
+.kol-tickbox input{ color-scheme:dark; width:22px; height:22px; margin:0; accent-color: var(--ink); cursor:pointer; }
 .kol-tickbox input:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; border-radius:5px; }
-.kol-up.is-open{ scroll-margin-block:150px 28px; justify-items:stretch; padding:14px 16px 16px; border-radius:16px; background: var(--tone-2); }
+.kol-up.is-open{ scroll-margin-block:150px 28px; justify-items:stretch; padding:14px 16px 16px; border-radius:16px; background: color-mix(in srgb, var(--cream) 8%, transparent); }
 .kol-up-lead{ margin:-4px 0 2px; font-size:14px; line-height:1.45; color: var(--soft); }
 .kol-up-row{ display:grid; grid-template-columns:126px minmax(0,1fr); align-items:center; gap:4px 12px; }
 .kol-up-row label{ display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:800; }
-.kol-up-row .input{ height:42px; border:1.5px solid rgba(38,35,31,.24); border-radius:12px; background:#fff; color: var(--ink); font-size:16px; }
-.kol-up-row .input::placeholder{ color: rgba(38,35,31,.6); opacity:1; }
+.kol-up-row .input{ height:42px; border:1.5px solid color-mix(in srgb, var(--ink) 24%, transparent); border-radius:12px; background: rgba(0,0,0,.32); color: var(--ink); font-size:16px; }
+.kol-up-row .input::placeholder{ color: color-mix(in srgb, var(--ink) 60%, transparent); opacity:1; }
 .kol .kol-up-row .input:focus{ border-color: var(--ink); box-shadow:none; outline:1.5px solid var(--ink); outline-offset:0; }
-.kol-up-row .kol-err{ grid-column:2; color:#9c2f22; }
+.kol-up-row .kol-err{ grid-column:2; color:#ffa496; }
 .kol-up-acts{ display:flex; align-items:center; gap:18px; margin-top:4px; }
-.kol .kol-up-acts .btn{ min-height:42px; padding-inline:20px; border:0; background: var(--ink); color: var(--cream); }
-.kol .kol-up-acts .btn:disabled{ opacity:1; background: rgba(38,35,31,.16); color: rgba(38,35,31,.62); cursor:not-allowed; }
+.kol .kol-up-acts .btn{ min-height:42px; padding-inline:20px; border:0; background: var(--cream); color: var(--dark); }
+.kol .kol-up-acts .btn:disabled{ opacity:1; background: color-mix(in srgb, var(--ink) 16%, transparent); color: color-mix(in srgb, var(--ink) 62%, transparent); cursor:not-allowed; }
 .kol-links{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
 /* A phone: the platform's mark stands for its name, the field says it too. */
 @container kol-list (max-width: 540px){
@@ -1341,7 +1325,7 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-facts > :not(.kol-pnote){ white-space:nowrap; }
 .kol-facts b{ color: var(--ink); }
 .kol-paid{ border:0; background:none; padding:4px 0; font:inherit; font-weight:800; color: var(--ink); cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
-.kol-paid[aria-pressed="true"]{ color:#14653c; }
+.kol-paid[aria-pressed="true"]{ color:#7fdca6; }
 .kol-acts{ flex:none; display:flex; gap:8px; }
 .kol-acts .btn{ gap:6px; }
 .kol :focus-visible{ outline:3px solid currentColor; outline-offset:3px; border-radius:10px; }
@@ -1360,22 +1344,6 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-rooms.is-swap{ animation: kol-swap .32s cubic-bezier(.16,1,.3,1); }
 @keyframes kol-swap{ from{ opacity:0; transform: translateY(18px); } to{ opacity:1; transform:none; } }
 
-/* The scroll. Everything is at rest once it's in view. */
-@media (prefers-reduced-motion: no-preference){
-  .kol-float{ animation: lh-bob 4.2s ease-in-out infinite; animation-composition:add; }
-  .kol-float.is-2{ animation-delay:-1.3s; }
-  .kol-float.is-3{ animation-delay:-2.6s; }
-  @supports (animation-timeline: view()){
-    .kol-card{ animation: kol-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
-    @keyframes kol-rise{ from{ opacity:.25; transform: translateY(26px); } to{ opacity:1; transform:none; } }
-    .kol-pic-box .kol-pic{ animation: kol-turn linear both; animation-timeline: --room; animation-range: cover; }
-    @keyframes kol-turn{ from{ transform: rotate(-24deg) translateY(34px) scale(.9); } to{ transform: rotate(4deg) translateY(-22px) scale(1.06); } }
-    .kol-scene{ animation: kol-drift linear both; animation-timeline: --room; animation-range: cover; }
-    @keyframes kol-drift{ from{ transform: scale(.8) rotate(-10deg); } to{ transform: scale(1.14) rotate(10deg); } }
-    .kol-hero-art{ animation: kol-away linear both; animation-timeline: scroll(root); animation-range: 0 340px; }
-    @keyframes kol-away{ to{ transform: translateY(46px) scale(1.05); } }
-  }
-}
 @media (prefers-reduced-motion: reduce){
   .kol *{ animation:none !important; }
   .kol-want, .kol-want:hover, .kol-kat .kol-kat-icon, .kol-room-edit:hover{ transform:none !important; transition: background .2s !important; }
@@ -1397,9 +1365,9 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-choose legend{ margin-bottom:9px; padding:0; font-size:13px; font-weight:700; color: var(--text-muted); }
 .kol-choose > div{ display:grid; grid-template-columns: repeat(6, minmax(0,48px)); justify-content:space-between; gap:12px 8px; max-width:380px; }
 .kol-choose > div:has(i){ grid-template-columns: repeat(8, minmax(0,38px)); }
-.kol-choose label{ position:relative; display:grid; place-items:center; aspect-ratio:1; border-radius:16px; cursor:pointer; background: var(--tone); }
+.kol-choose label{ position:relative; display:grid; place-items:center; aspect-ratio:1; border-radius:16px; cursor:pointer; background: linear-gradient(135deg, var(--deep), var(--deep2)); }
 .kol-choose label:has(i){ border-radius:99px; background:none; }
-.kol-choose label i{ width:100%; height:100%; border-radius:inherit; background: var(--tone); }
+.kol-choose label i{ width:100%; height:100%; border-radius:inherit; background: linear-gradient(135deg, var(--deep), var(--deep2)); }
 .kol-choose input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .kol-choose label:has(:checked){ outline:3px solid var(--text); outline-offset:2px; }
 .kol-choose label:has(:focus-visible){ outline:3px solid var(--accent); outline-offset:2px; }
@@ -1412,45 +1380,26 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-del{ margin-right:auto; color: var(--health-poor); }
 
 /* Narrower: the room's name becomes a band on top that stays under the bar. */
-@media (min-width: 721px) and (max-width: 1180px){
-  .kol-float.is-1, .kol-float.is-2{ display:none; }
-}
 @media (max-width: 1060px){
   .kol-room, .kol-room.is-plain{ grid-template-columns: minmax(0,1fr); padding:0 16px 16px; }
   .kol-room.is-plain{ padding-top:16px; }
   .kol-room-side{ display:contents; }
-  .kol-room-head{ z-index:2; overflow:hidden; top: calc(var(--header-h) - 58px); height:auto; min-height:158px; margin:0 -16px; padding:62px 18px 16px; justify-content:flex-end;
-    background: var(--tone); }
-  /* Without a button to hide under the bar, the band is just its words. */
-  .kol-room-head:not(:has(.kol-room-edit)){ top: var(--header-h); min-height:96px; padding-top:20px; }
-  .kol-room h2{ margin:0; font-size:38px; }
-  .kol-room .is-medium h2{ font-size:30px; }
-  .kol-room .is-small h2{ font-size:24px; }
-  .kol-room-head h2, .kol-room-head p{ z-index:1; max-width:68%; }
-  .kol-room-head p{ margin:5px 0 0; font-size:13.5px; line-height:1.3; }
-  .kol-room-head .kol-room-edit{ position:absolute; top:14px; left:16px; margin:0; }
-  .kol-pic-box, .kol-room.is-short .kol-pic-box{ display:block; position:absolute; z-index:0; inset:0; width:auto; }
-  .kol-room.is-short .kol-room-head:has(.kol-room-edit){ min-height:158px; }
-  .kol-room.is-short .kol-room-head:not(:has(.kol-room-edit)){ min-height:96px; }
-  .kol-pic-box .kol-pic{ left:auto; right:-14px; bottom:-26px; height:158px; }
-  .kol-scene{ left:auto; right:-96px; bottom:-126px; width:340px; }
+  .kol-room-head{ z-index:2; top: calc(var(--header-h) - 10px); flex-direction:row; align-items:center; justify-content:space-between; gap:12px; margin:0 -16px; padding:20px 18px 14px;
+    background: linear-gradient(90deg, var(--deep) 0%, var(--deep2) 100%); }
+  .kol-room h2, .kol-room .is-medium h2{ margin:0; font-size:28px; }
+  .kol-room .is-small h2{ font-size:22px; }
+  .kol-room-head p{ max-width:none; margin:3px 0 0; font-size:13.5px; line-height:1.3; }
+  .kol-room-head .kol-room-edit{ margin:0; }
 }
 @media (max-width: 720px){
   .kol-hero{ flex-direction:column; gap:0; min-height:0; margin:8px -6px 18px; padding:22px 20px 20px; }
   .kol-hero-main{ display:contents; }
-  .kol-hero h1{ font-size:48px; }
-  .kol-sum{ order:1; max-width:60%; margin-top:16px; font-size:14px; }
+  .kol-hero h1{ font-size:42px; }
+  .kol-sum{ order:1; max-width:none; margin-top:16px; font-size:14px; }
   .kol-sum > b{ font-size:19px; }
   .kol-hero-acts{ order:2; width:100%; gap:4px 20px; padding-top:24px; }
   .kol-hero-acts .lh-cta{ width:100%; justify-content:space-between; margin-bottom:4px; }
   .kol-hero-acts .kol-link{ min-height:40px; }
-  .kol-hero-art{ width:190px; bottom:110px; }
-  .kol-hero-art .kol-pic{ right:-30px; bottom:-34px; width:186px; height:186px; }
-  .kol-float{ width:46px; height:46px; border-radius:15px; }
-  .kol-float svg{ width:22px; height:22px; }
-  .kol-float.is-1{ left:28px; top:12px; }
-  .kol-float.is-2{ left:-2px; top:72px; }
-  .kol-float.is-3{ right:14px; top:2px; }
   .kol-kats{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:14px 4px; margin:0 -6px 14px; }
   .kol-kat{ width:auto; min-width:0; }
   .kol-kat-icon{ width:58px; height:58px; border-radius:19px; }
@@ -1465,11 +1414,10 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
   .kol-filter button{ flex:none; padding:10px 0 7px; }
   .kol-pick select{ min-height:40px; }
   .kol-rooms{ gap:12px; }
-  .kol-room, .kol-room.is-plain{ margin-inline:-10px; padding:0 8px 8px; border-radius:30px; }
+  .kol-room, .kol-room.is-plain{ margin-inline:-10px; padding:0 8px 8px; border-radius:24px; }
   .kol-room.is-plain{ padding-top:8px; }
   .kol-room-head{ margin:0 -8px; }
   .kol-room.is-empty{ gap:12px 14px; padding:16px; border-radius:26px; }
-  .kol-room.is-empty > .kol-pic{ width:56px; height:56px; }
   .kol-room.is-empty h2{ font-size:25px; }
   .kol-room-words{ flex-basis:160px; }
   .kol-room-acts{ width:100%; }

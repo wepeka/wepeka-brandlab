@@ -17,7 +17,7 @@ const { ADMIN_UIDS } = await import("../js/account.js");
 const { PRESETS } = await import("../js/permissions.js");
 const { APPS, KOL_APP, MORE, moreApps, appByKey } = await import("../js/apps.js");
 const { moreAppsFor, moreMenuHTML } = await import("../js/more-menu.js");
-const { kolPic, kolScene, kolLook, kolDemandIcon, kolPlatformIcon } = await import("../js/kol-art.js");
+const { kolPic, kolLook, kolDemandIcon, kolPlatformIcon } = await import("../js/kol-art.js");
 const { shellHTML } = await import("../js/layout.js");
 const { default: TEXTS } = await import("../js/i18n/kol.js");
 
@@ -417,17 +417,18 @@ describe("where it shows", () => {
     for (const x of K.KOL_FOLLOWERS_ON) assert.ok(/<svg/.test(kolPlatformIcon(x)) && TEXTS[`kol.on.${x}`], x);
     const pics = [...K.KOL_PICS, "none"].map((x) => kolPic(x));
     assert.equal(new Set(pics).size, pics.length);
-    for (const x of K.KOL_PICS) assert.ok(kolScene(x).length > 200, `${x} has something behind it`);
     const looks = [...K.KOL_COLORS, "none"].map(kolLook);
     assert.equal(new Set(looks).size, looks.length);
     const css = readFileSync(new URL("../css/campaign.css", import.meta.url), "utf8");
     for (const s of K.KOL_STATUSES.slice(1)) assert.ok(css.includes(`.kol-card.st-${s}{ --s:`) && css.includes(`.kol-filter .is-${s}{`), `${s} has its colour`);
   });
-  test("the motion on the page asks the person's setting first", () => {
+  test("calm: no big pictures, and nothing on the page moves by itself or with the scroll", () => {
     const css = readFileSync(new URL("../css/campaign.css", import.meta.url), "utf8");
     const kol = css.slice(css.indexOf("/* ---------- KOL"), css.indexOf("/* ---------- More"));
     assert.match(kol, /@media \(prefers-reduced-motion: reduce\)\{\s*\.kol \*\{ animation:none !important; \}/);
-    assert.ok(kol.indexOf("animation-timeline: view()") > kol.indexOf("prefers-reduced-motion: no-preference"));
+    assert.ok(!/animation-timeline|infinite/.test(kol));
+    const view = readFileSync(new URL("../js/views/kol.js", import.meta.url), "utf8");
+    assert.equal(view.match(/class="kol-pic"/g).length, 4, "the icon row (everybody, a group, no group) and the icons to choose from");
   });
   test("the store's brand purge takes KOL along on Wepeka's account only", () => {
     const src = readFileSync(new URL("../js/store.js", import.meta.url), "utf8");
