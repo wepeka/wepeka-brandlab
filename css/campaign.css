@@ -1328,6 +1328,7 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-paid[aria-pressed="true"]{ color:#7fdca6; }
 .kol-acts{ flex:none; display:flex; gap:8px; }
 .kol-acts .btn{ gap:6px; }
+.kol-acts .kol-gone{ color:#ffa496; }
 .kol :focus-visible{ outline:3px solid currentColor; outline-offset:3px; border-radius:10px; }
 .kol .lh-cta:focus-visible, .kol .kol-room-edit:focus-visible{ border-radius:30px; }
 .kol .kol-want:focus-visible, .kol .kol-asked:focus-visible{ border-radius:18px; }

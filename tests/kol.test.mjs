@@ -212,7 +212,7 @@ describe("writes", () => {
     const names = __docs.get("brands/b1/kol/_paket");
     const worth = __docs.get("brands/b1/kolPrices/_paket");
     assert.deepEqual(names.items.map((p) => p.name), ["1 tahun", "3 bulan"]);
-    assert.ok(!/499|237/.test(JSON.stringify(names.items)), "no value in the doc the whole team reads");
+    assert.ok(names.items.every((p) => Object.keys(p).every((key) => ["id", "name"].includes(key))), "no value in the doc the whole team reads"); // by field: a random id can hold "237" by chance
     assert.deepEqual(worth.values, { y1: 499000, [names.items[1].id]: 237000 });
     assert.equal(names.ownerId, W);
     assert.equal(store.listKols("b1")[0].paket, "", "Lifetime is off the list");

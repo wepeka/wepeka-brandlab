@@ -271,6 +271,7 @@ function detailHTML(k, { brandId, brief, may, pakets, state }, { profile, many }
           <div class="kol-facts">${facts}</div>
           <div class="kol-acts">
             ${own ? `<a class="btn btn-secondary btn-sm" href="${esc(own)}" target="_blank" rel="noopener noreferrer">${icon("book", { size: 15 })}${t("kol.brief.open")}</a>` : ""}
+            ${may.manage ? `<button type="button" class="btn btn-secondary btn-sm kol-gone" data-del-kol aria-label="${esc(t("kol.deleteName", { name: k.name }))}">${icon("trash", { size: 15 })}${t("kol.delete")}</button>` : ""}
             ${may.edit ? `<button type="button" class="btn btn-secondary btn-sm" data-k="e:${esc(k.id)}" data-edit aria-label="${esc(t("kol.editName", { name: k.name }))}">${icon("edit", { size: 15 })}${t("kol.edit")}</button>` : ""}
           </div>
         </div>
@@ -370,6 +371,18 @@ function wire(scope, root, brandId, brand, state, refresh) {
     first?.focus({ preventScroll: true });
     first?.closest(".kol-up").scrollIntoView({ block: "nearest" });
   };
+  // Somebody the brand doesn't want. It asks first: what's known about them
+  // goes too. The keyboard carries on at the next one.
+  on("[data-del-kol]", "click", async (el, id) => {
+    const row = el.closest("[data-kol]");
+    const next = (row.nextElementSibling || row.previousElementSibling)?.dataset.kol;
+    if (!(await confirmDialog({ title: esc(t("kol.deleteTitle", { name: kolOf(id).name })), message: t("kol.deleteBody"), confirmLabel: t("kol.delete"), cancelLabel: t("kol.deleteNo"), danger: true }))) return;
+    [state.open, state.asks, state.links].forEach((kept) => kept.delete(id));
+    deleteKol(brandId, id);
+    refresh();
+    (next ? qs(`[data-kol="${CSS.escape(next)}"] [data-open]`, root) : null)?.focus({ preventScroll: true });
+    toast(t("kol.deleted"));
+  });
   on("[data-status]", "change", (el, id) => {
     const k = kolOf(id);
     // "Tayang" comes with a link: it's set once that is confirmed.
@@ -461,7 +474,7 @@ function openKolForm(brandId, kol, tier = "") {
           ${field("kol-on", "kol.f.followersOn", `<select class="select" id="kol-on">${options([["", t("kol.f.followersOn.none")], ...KOL_FOLLOWERS_ON.map((x) => [x, t(`kol.on.${x}`)])], kol?.followersOn || "")}</select>`)}
         </div>` : kategori}
       ${kol ? rest : `<details class="kol-later"><summary>${t("kol.f.more")}${icon("chevronDown", { size: 16 })}</summary>${rest}</details>`}`,
-    footHTML: `${kol && may.manage ? `<button type="button" class="btn btn-ghost kol-del" data-del>${t("kol.delete")}</button>` : ""}<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn btn-primary" data-save>${t("common.save")}</button>`,
+    footHTML: `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn btn-primary" data-save>${t("common.save")}</button>`,
     onMount: (overlay) => {
       const val = (id) => qs(`#${id}`, overlay)?.value ?? "";
       ["kol-foll", "kol-askp", "kol-deal"].forEach((id) => { const el = qs(`#${id}`, overlay); if (el) groupWhileTyping(el); });
@@ -490,12 +503,6 @@ function openKolForm(brandId, kol, tier = "") {
         }
         closeOverlay(overlay);
         toast(t("kol.saved"));
-      });
-      qs("[data-del]", overlay)?.addEventListener("click", async () => {
-        closeOverlay(overlay);
-        if (!(await confirmDialog({ title: esc(t("kol.deleteTitle", { name: kol.name })), message: t("kol.deleteBody"), confirmLabel: t("kol.delete"), danger: true }))) return;
-        deleteKol(brandId, kol.id);
-        toast(t("kol.deleted"));
       });
     },
   });

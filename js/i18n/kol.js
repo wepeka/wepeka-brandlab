@@ -13,8 +13,10 @@ export default {
   "kol.search.clear": { en: "Clear search", id: "Hapus pencarian" },
   "kol.editName": { en: "Edit {name}", id: "Ubah {name}" },
   "kol.delete": { en: "Delete", id: "Hapus" },
+  "kol.deleteName": { en: "Delete {name}", id: "Hapus {name}" },
   "kol.deleteTitle": { en: "Delete {name}?", id: "Hapus {name}?" },
-  "kol.deleteBody": { en: "Their status, notes and price go too, and can't be brought back. If they only said no, set the status to Cancelled instead.", id: "Status, catatan, dan harganya ikut terhapus dan nggak bisa dikembalikan. Kalau cuma nggak jadi, ganti statusnya ke Batal aja." },
+  "kol.deleteBody": { en: "Their status, notes and price go too, and can't be brought back. If they only said no, keep them and set their status to Cancelled.", id: "Status, catatan, dan harganya ikut terhapus dan nggak bisa dikembalikan. Kalau cuma nggak jadi, biarkan di sini dan ubah statusnya ke Batal." },
+  "kol.deleteNo": { en: "Keep", id: "Jangan hapus" },
   "kol.deleted": { en: "KOL deleted", id: "KOL dihapus" },
   "kol.saved": { en: "Saved", id: "Tersimpan" },
 
