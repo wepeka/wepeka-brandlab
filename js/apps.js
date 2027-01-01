@@ -27,7 +27,29 @@ export const APPS = [
 // launcher card — kept here so Beranda doesn't load the deck to count them.
 export const DECK_SLIDE_COUNT = 128;
 
+// Wepeka's own page, not one of the brand's apps (2027-01-01): for Wepeka's
+// account and its team only (js/kol.js canOpenKol), so it's kept out of APPS —
+// the Pitch Deck and every customer's screen never meet it.
+export const KOL_APP = { key: "kol", labelKey: "app.kol.name", subKey: "app.kol.sub", icon: "users", color: "#35D0D6", color2: "#2F7BF0", path: (id) => `#/brand/${id}/kol`, tour: "tab-kol", matches: ["kol"], tab: false };
+
+// More (owner, 2027-01-01: "yang board kamu ganti more, terus waktu more-nya
+// diklik ada beberapa kayak toggle aplikasi kecil-kecil"): where Board was, in
+// the tab row and on Beranda, a button that opens the small apps behind it
+// (js/more-menu.js). It's there only when there is more than one of them;
+// with Board alone — every customer — Board keeps its own name and place and
+// opens straight away.
+export const MORE = { key: "more", labelKey: "app.more.name", subKey: "app.more.sub", icon: "dots", color: "#FF4F9A", color2: "#FF7A45", tour: "tab-more", matches: ["papan", "kol"] };
+
 export const appByKey = (key) => APPS.find((a) => a.key === key) || null;
+
+// What's in More, in order. One more app in there = one more line here, its
+// yes or no in js/more-menu.js moreAppsFor, and its route in MORE.matches; the
+// panel lays them out three to a row.
+const MORE_APPS = [
+  { app: appByKey("papan"), when: "board" },
+  { app: KOL_APP, when: "kol" },
+];
+export const moreApps = (may) => MORE_APPS.filter((x) => may[x.when]).map((x) => x.app);
 
 // `module` = the permission each app needs to be seen (Kerja Tim roles,
 // js/permissions.js): a Video Editor's Beranda and tab row have no Sales,

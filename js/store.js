@@ -12,6 +12,7 @@ import CAMPAIGN_DICT from "./i18n/campaigns.js";
 import { db as fdb, auth, loadFirestore } from "./firebase.js";
 import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBlobs, dehydrateBlobs, hydrateBlobs, blobValues, mapBlobSlots } from "./brand-assets.js";
 import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
+import { canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
 import { postingDiff, mergePosting } from "./collab/posting-diff.js";
@@ -1225,6 +1226,7 @@ export function watchBrandScope(brandId) {
   const unsubs = [];
   scope = { brandId, unsubs, ready: null };
   salesListenFor = null;
+  kolListenFor = null;
   detachThreads(brandId);
   ensureAssetPlaceholderStyle();
   // Resolves on the first snapshot (cache or server) — or on an error, so a
@@ -1638,6 +1640,179 @@ export function ensureBrandSales(brandId, { strict = false } = {}) {
   run.catch(() => {}).finally(() => { if (salesLoads.get(brandId) === run) salesLoads.delete(brandId); });
   return run;
 }
+// ---------- KOL (js/kol.js, js/views/kol.js) ----------
+// Wepeka's own brands only: brands/{id}/kol (+ the brand's brief link in
+// kol/_brief, its packages in kol/_paket, its groups in kol/_kategori) and the money in
+// brands/{id}/kolPrices (+ _paket, the packages' values), loaded when the page is
+// opened, live while the brand is on screen. kolPrices is asked for only by
+// someone who may see it — nobody else's app ever requests or holds a price.
+const kolDocs = new Map(); // brandId → Map(id → doc)
+const kolPriceDocs = new Map();
+const kolFailed = new Set();
+const kolUnsubs = [];
+let kolListenFor = null;
+let kolLive = null;
+export const kolAccess = (brandId) => {
+  const b = getBrand(brandId);
+  return { open: canOpenKol(b, ownerUid), prices: canSeeKolPrices(b, ownerUid), edit: canEditKol(b, ownerUid), manage: canManageKol(b, ownerUid) };
+};
+// `retry`: listen again after a failure (the page's "Coba lagi"); without it a
+// refused read stays refused instead of asking on every repaint.
+export function ensureBrandKol(brandId, { retry = false } = {}) {
+  const may = kolAccess(brandId);
+  if (!may.open || !ownerUid) return Promise.resolve();
+  const key = `${ownerUid}|${brandId}|${may.prices}`;
+  if (kolListenFor === key && !retry) return kolLive;
+  // Another brand, another role: the old listeners and what they held go.
+  kolUnsubs.splice(0).forEach((stop) => stop());
+  kolDocs.clear();
+  kolPriceDocs.clear();
+  kolFailed.delete(brandId);
+  kolListenFor = key;
+  const current = () => scope.brandId === brandId && kolListenFor === key;
+  const listen = (sub, into) => new Promise((resolve) => {
+    if (!current()) return resolve();
+    const stop = onSnapshot(query(collection(fdb, "brands", brandId, sub), where("ownerId", "==", docOwnerFor(brandId))), (snap) => {
+      if (!current()) return;
+      into.set(brandId, new Map(snap.docs.map((d) => [d.id, d.data()])));
+      dispatchDbChange();
+      resolve();
+    }, (e) => {
+      console.error(`Cloud sync (${sub} ${brandId}) failed`, e);
+      if (current()) {
+        kolFailed.add(brandId);
+        dispatchDbChange();
+      }
+      resolve();
+    });
+    kolUnsubs.push(stop);
+    scope.unsubs.push(stop);
+  });
+  kolLive = ensureSdk().then(() => Promise.all([listen("kol", kolDocs), may.prices && listen("kolPrices", kolPriceDocs)])).then(() => {});
+  return kolLive;
+}
+// "ready" | "loading" | "failed"
+export const kolState = (brandId) => (kolFailed.has(brandId) ? "failed" : kolDocs.has(brandId) && (!kolAccess(brandId).prices || kolPriceDocs.has(brandId)) ? "ready" : "loading");
+export function listKols(brandId) {
+  if (!kolAccess(brandId).open) return [];
+  // A package or group that isn't on the brand's list any more is none.
+  const pakets = new Set(kolPakets(brandId).map((p) => p.id));
+  const kats = new Set(kolKategoris(brandId).map((c) => c.id));
+  return sortKols([...(kolDocs.get(brandId) || new Map())].filter(([id]) => !id.startsWith("_")).map(([id, d]) => {
+    const k = cleanKol(d);
+    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tier: kats.has(k.tier) ? k.tier : "" };
+  }));
+}
+// The brand's packages: [{ id, name }] for the team, with `value` (null = not
+// filled in) only for someone who sees prices.
+export function kolPakets(brandId) {
+  const may = kolAccess(brandId);
+  if (!may.open) return [];
+  const list = cleanPakets(kolDocs.get(brandId)?.get(KOL_PAKET_DOC)?.items);
+  if (!may.prices) return list;
+  const values = cleanPaketValues(list, kolPriceDocs.get(brandId)?.get(KOL_PAKET_DOC)?.values);
+  return list.map((p) => ({ ...p, value: values[p.id] ?? null }));
+}
+// The brand's groups: its own list once somebody changed one, the three to
+// start with until then.
+export function kolKategoris(brandId) {
+  if (!kolAccess(brandId).open) return [];
+  const own = kolDocs.get(brandId)?.get(KOL_KATEGORI_DOC)?.items;
+  return Array.isArray(own) ? cleanKategoris(own) : startKategoris((key) => t(`kol.tier.${key}`));
+}
+export const kolBrandBrief = (brandId) => (kolAccess(brandId).open ? briefLink(kolDocs.get(brandId)?.get(KOL_BRIEF_DOC)?.brief) : "");
+// null = may not see prices (never "unknown"; that is a price with nothing in it).
+export const kolPriceOf = (brandId, id) => (kolAccess(brandId).prices ? cleanKolPrice(kolPriceDocs.get(brandId)?.get(id)) : null);
+
+const kolRef = (brandId, sub, id) => doc(fdb, "brands", brandId, sub, id);
+const kolStamp = (brandId) => ({ ownerId: docOwnerFor(brandId), brandId, updatedAt: Date.now(), updatedBy: ownerUid });
+function kolLocal(into, brandId, id, patch) {
+  if (!into.has(brandId)) into.set(brandId, new Map());
+  into.get(brandId).set(id, { ...(into.get(brandId).get(id) || {}), ...patch });
+}
+export function addKol(brandId, fields, price = {}) {
+  if (!kolAccess(brandId).manage) return null;
+  const id = uid();
+  const data = { ...cleanKol(fields), ...kolStamp(brandId), createdAt: Date.now() };
+  const money = { ...cleanKolPrice(price), ...kolStamp(brandId) };
+  kolLocal(kolDocs, brandId, id, data);
+  kolLocal(kolPriceDocs, brandId, id, money);
+  persist(() => commitInChunks([{ group: [{ type: "set", ref: kolRef(brandId, "kol", id), data }, { type: "set", ref: kolRef(brandId, "kolPrices", id), data: money }] }]));
+  return id;
+}
+// Only the fields in `patch` are written. Without "manage", only the team's
+// own fields get through (js/kol.js KOL_TEAM_FIELDS; the rules refuse the rest).
+export function updateKol(brandId, id, patch) {
+  const may = kolAccess(brandId);
+  const now = kolDocs.get(brandId)?.get(id);
+  if (!may.edit || !now) return;
+  const clean = cleanKol({ ...now, ...patch });
+  const keys = Object.keys(patch).filter((k) => k in clean && (may.manage || KOL_TEAM_FIELDS.includes(k)));
+  if (!keys.length) return;
+  const { updatedAt, updatedBy } = kolStamp(brandId);
+  const data = { ...Object.fromEntries(keys.map((k) => [k, clean[k]])), updatedAt, updatedBy };
+  kolLocal(kolDocs, brandId, id, data);
+  persist(() => updateDoc(kolRef(brandId, "kol", id), data));
+}
+export const setKolStatus = (brandId, id, status) => KOL_STATUSES.includes(status) && updateKol(brandId, id, { status });
+// One demand at a time, so two people switching different ones both count.
+export function setKolDemand(brandId, id, key, on) {
+  const now = kolDocs.get(brandId)?.get(id);
+  if (!kolAccess(brandId).edit || !now || !KOL_DEMANDS.includes(key)) return;
+  const { updatedAt, updatedBy } = kolStamp(brandId);
+  kolLocal(kolDocs, brandId, id, { demand: { ...(now.demand || {}), [key]: !!on }, updatedAt, updatedBy });
+  persist(() => updateDoc(kolRef(brandId, "kol", id), { [`demand.${key}`]: !!on, updatedAt, updatedBy }));
+}
+export function updateKolPrice(brandId, id, patch) {
+  if (!kolAccess(brandId).prices || !kolDocs.get(brandId)?.has(id)) return;
+  // Only what changed, so "paid" and a new deal from two people both count.
+  const clean = cleanKolPrice(patch);
+  const data = { ...Object.fromEntries(Object.keys(patch).filter((k) => k in clean).map((k) => [k, clean[k]])), ...kolStamp(brandId) };
+  kolLocal(kolPriceDocs, brandId, id, data);
+  persist(() => setDoc(kolRef(brandId, "kolPrices", id), data, { merge: true }));
+}
+export function setKolBrandBrief(brandId, url) {
+  if (!kolAccess(brandId).edit) return;
+  const data = { brief: briefLink(url), ...kolStamp(brandId) };
+  kolLocal(kolDocs, brandId, KOL_BRIEF_DOC, data);
+  persist(() => setDoc(kolRef(brandId, "kol", KOL_BRIEF_DOC), data, { merge: true }));
+}
+// One group added ({ name, … } without an id) or changed; its id comes back.
+export function saveKolKategori(brandId, kat) {
+  if (!kolAccess(brandId).edit || !String(kat?.name || "").trim()) return null;
+  const now = kolKategoris(brandId);
+  const id = kat.id || uid();
+  writeKolKategoris(brandId, now.some((c) => c.id === id) ? now.map((c) => (c.id === id ? { ...c, ...kat } : c)) : [...now, { ...kat, id }]);
+  return id;
+}
+// The KOLs in it stay, without a group (listKols).
+export function deleteKolKategori(brandId, id) {
+  if (kolAccess(brandId).edit) writeKolKategoris(brandId, kolKategoris(brandId).filter((c) => c.id !== id));
+}
+function writeKolKategoris(brandId, list) {
+  const data = { items: cleanKategoris(list), ...kolStamp(brandId) };
+  kolLocal(kolDocs, brandId, KOL_KATEGORI_DOC, data);
+  persist(() => setDoc(kolRef(brandId, "kol", KOL_KATEGORI_DOC), data));
+}
+// The whole list at once: [{ id?, name, value }]. A row without an id is new.
+export function setKolPakets(brandId, rows) {
+  if (!kolAccess(brandId).manage) return;
+  const list = rows.map((p) => ({ ...p, id: p.id || uid() }));
+  const items = cleanPakets(list);
+  const values = cleanPaketValues(items, Object.fromEntries(list.map((p) => [p.id, p.value])));
+  const names = { items, ...kolStamp(brandId) };
+  const money = { values, ...kolStamp(brandId) };
+  kolLocal(kolDocs, brandId, KOL_PAKET_DOC, names);
+  kolLocal(kolPriceDocs, brandId, KOL_PAKET_DOC, money);
+  persist(() => commitInChunks([{ group: [{ type: "set", ref: kolRef(brandId, "kol", KOL_PAKET_DOC), data: names }, { type: "set", ref: kolRef(brandId, "kolPrices", KOL_PAKET_DOC), data: money }] }]));
+}
+export function deleteKol(brandId, id) {
+  if (!kolAccess(brandId).manage) return;
+  kolDocs.get(brandId)?.delete(id);
+  kolPriceDocs.get(brandId)?.delete(id);
+  persist(() => commitInChunks([{ group: [{ type: "delete", ref: kolRef(brandId, "kol", id) }, { type: "delete", ref: kolRef(brandId, "kolPrices", id) }] }]));
+}
+
 // The writes that store a Sales Tracker save. `prev` = the entries before
 // the change (updateBrand captures them): added → arrayUnion into their
 // month, removed → arrayRemove from it, and every entry the stored brand
@@ -2679,12 +2854,15 @@ export function purgeBrand(id) {
     }
   });
 }
-// A brand's own subcollections: brands/{id}/assets (js/brand-assets.js) and
-// brands/{id}/sales (js/sales-tracker.js).
-const BRAND_SUBCOLLECTIONS = ["assets", "sales"];
+// A brand's own subcollections: brands/{id}/assets (js/brand-assets.js),
+// brands/{id}/sales (js/sales-tracker.js) and, on Wepeka's own account only,
+// brands/{id}/kol + kolPrices (js/kol.js). No customer's brand has those two,
+// so no customer's "delete for good" asks the rules about them.
+const BRAND_SUBCOLLECTIONS = ["assets", "sales", "kol", "kolPrices"];
+const WEPEKA_SUBCOLLECTIONS = ["kol", "kolPrices"];
 async function brandSubDocRefs(brandId) {
   const refs = [];
-  for (const sub of BRAND_SUBCOLLECTIONS) {
+  for (const sub of BRAND_SUBCOLLECTIONS.filter((x) => isAdmin(ownerUid) || !WEPEKA_SUBCOLLECTIONS.includes(x))) {
     const snap = await getDocs(query(collection(fdb, "brands", brandId, sub), where("ownerId", "==", ownerUid)));
     snap.docs.forEach((d) => refs.push(doc(fdb, "brands", brandId, sub, d.id)));
   }

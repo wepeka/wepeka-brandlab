@@ -32,7 +32,7 @@ import { initActivation } from "./activation.js";
 import { initMetaPixel } from "./meta-pixel.js";
 import { trackTrialStart } from "./trial-start.js";
 import { checkPendingOrders } from "./pending-orders.js";
-import { getBrand, initStore, listBrands, listContent, listCampaigns, getSettings, appendBrandEvents, whenServerSynced, watchBrandScope, isBrandSalesReady, ensureBrandSales, isOwnBrand, isSharedBrand, canDo } from "./store.js";
+import { getBrand, initStore, listBrands, listContent, listCampaigns, getSettings, appendBrandEvents, whenServerSynced, watchBrandScope, isBrandSalesReady, ensureBrandSales, isOwnBrand, isSharedBrand, canDo, kolAccess } from "./store.js";
 import { identityDone } from "./brand-progress.js";
 import { onAuthChange, logout, loginWithWepekaToken } from "./auth.js";
 import { auth, wipeLocalFirestore, claimLocalCache } from "./firebase.js";
@@ -229,6 +229,7 @@ function parseRoute(hash) {
   if ((m = h.match(/^\/brand\/([^/]+)\/guidelines\/([^/]+)\/?$/))) return { view: "guidelines", brandId: m[1], section: m[2] };
   if ((m = h.match(/^\/brand\/([^/]+)\/guidelines\/?$/))) return { view: "guidelines", brandId: m[1] };
   if ((m = h.match(/^\/brand\/([^/]+)\/sales\/?$/))) return { view: "sales", brandId: m[1] };
+  if ((m = h.match(/^\/brand\/([^/]+)\/kol\/?$/))) return { view: "kol", brandId: m[1] };
   // Report (one of the five apps, js/apps.js): the brand report + its PDF.
   if ((m = h.match(/^\/brand\/([^/]+)\/report\/?$/))) return { view: "report", brandId: m[1] };
   // Pre-22 Sep 2026 addresses: Copy Studio moved under Konten and the Tools
@@ -900,7 +901,8 @@ async function renderRoute() {
   // open (a typed address, an old link) sends them to the brand's Beranda —
   // the menus don't show it either.
   const needs = route.brandId ? VIEW_MODULE[route.view] : null;
-  if (needs && !canDo(route.brandId, needs, "view")) {
+  // KOL is Wepeka's own page (js/kol.js): for anyone else it isn't there.
+  if ((needs && !canDo(route.brandId, needs, "view")) || (route.view === "kol" && !kolAccess(route.brandId).open)) {
     toast(t("team.noAccess"), "error");
     location.replace(`#/brand/${route.brandId}`);
     return;
@@ -924,7 +926,7 @@ async function renderRoute() {
   // else (entering a brand, leaving it, switching mode, the Pemula tabs
   // unlocking after the identity is done) rebuilds the shell.
   const brandForShell = route.brandId ? getBrand(route.brandId) : null;
-  const shellKey = `${route.brandId || ""}|${getMode()}|${brandForShell && identityDone(brandForShell) ? 1 : 0}|${brandForShell ? Object.keys(VIEW_MODULE).filter((v) => canDo(brandForShell, VIEW_MODULE[v])).length : ""}`;
+  const shellKey = `${route.brandId || ""}|${getMode()}|${brandForShell && identityDone(brandForShell) ? 1 : 0}|${brandForShell ? Object.keys(VIEW_MODULE).filter((v) => canDo(brandForShell, VIEW_MODULE[v])).length : ""}|${brandForShell && kolAccess(route.brandId).open ? 1 : 0}`;
   let viewRoot = document.getElementById("view-root");
   if (viewRoot && app.dataset.shellKey === shellKey) {
     viewRoot.classList.add("view-leave");
@@ -965,6 +967,7 @@ async function renderRoute() {
         campaigns: () => import("./views/campaigns.js"),
         guidelines: () => import("./views/brand-guidelines.js"),
         sales: () => import("./views/sales.js"),
+        kol: () => import("./views/kol.js"),
         report: () => import("./views/report-page.js"),
         chat: () => import("./views/chat.js"),
         papan: () => import("./views/papan.js"),
@@ -1001,6 +1004,7 @@ async function renderRoute() {
       case "guidelines":
         cleanup = view.render(viewRoot, { brandId: route.brandId, section: route.section });
         break;
+      case "kol":
       case "sales":
         cleanup = view.render(viewRoot, { brandId: route.brandId });
         break;

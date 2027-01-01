@@ -425,6 +425,96 @@ service cloud.firestore {
         && request.resource.data.entries is list;
       allow delete: if isOwner(resource.data) && accountActive();
     }
+    // KOL (js/kol.js, js/views/kol.js, 2027-01-01): Wepeka's own page for the
+    // brands it runs, never a customer's. In step with js/kol.js:
+    //   3  prices, packages and who is on the list: the account, and Tim
+    //      Wepeka (members.{uid}.tim, set by api/team.js setTim) as Admin
+    //   2  status, group, demand, brief and note: Tim Wepeka who edit content
+    //   1  looks, without prices: the rest of Tim Wepeka
+    //   0  nothing: a client, a client's own staff whatever their role,
+    //      every customer's brand
+    // Worked out once per request (let): Firestore stops a request at 1,000
+    // expressions, and asking this per rule went over it.
+    function kolLevel(b) {
+      let me = memberOf(b);
+      return b.ownerId != 'iSwfTtIQm6VkYoHFbI6wl7BzBF53' ? 0
+        : b.ownerId == request.auth.uid ? 3
+        : !(me.get('role', '') in ['editor', 'viewer']) || me.get('tim', false) != true || me.get('klien', false) == true
+            || me.get('disabled', false) == true || me.get('seatPaused', false) == true ? 0
+        : me.get('preset', '') == 'admin' && me.get('custom', false) != true ? 3
+        : can(b, 'create', 'edit') ? 2 : 1;
+    }
+    // Every write: this brand, its owner's stamp, the writer's own uid.
+    function kolStamped(brandId, b) {
+      let d = request.resource.data;
+      return d.brandId == brandId && d.ownerId == b.ownerId && (resource == null || keepsOwner())
+        && d.updatedBy == request.auth.uid && d.updatedAt is number && ownerActive(b.ownerId);
+    }
+    function kolText(d, key, max) {
+      return d.get(key, '') is string && d.get(key, '').size() <= max;
+    }
+    function kolBrief(d) {
+      return kolText(d, 'brief', 1000) && d.get('brief', '').matches('(https?://.*)?');
+    }
+    // Where the finished video is, a link for each platform.
+    function kolLinks(m) {
+      return m is map && m.keys().hasOnly(['tiktok', 'instagram', 'threads'])
+        && m.get('tiktok', '').matches('(https://.{1,500})?') && m.get('instagram', '').matches('(https://.{1,500})?') && m.get('threads', '').matches('(https://.{1,500})?');
+    }
+    function kolNumber(d, key) {
+      return d.get(key, null) == null || (d[key] is int && d[key] >= 0);
+    }
+    function kolKeys(d, extra) {
+      return d.keys().hasOnly(['ownerId', 'brandId', 'updatedAt', 'updatedBy'].concat(extra));
+    }
+    function kolShape(d) {
+      return kolKeys(d, ['name', 'username', 'followers', 'followersOn', 'tier', 'paket', 'status', 'demand', 'brief', 'note', 'links', 'createdAt'])
+        && kolText(d, 'name', 120) && kolText(d, 'note', 1000) && kolBrief(d) && kolNumber(d, 'followers')
+        && d.get('username', '').matches('[a-z0-9._]{0,30}')
+        && d.get('followersOn', '') in ['', 'instagram', 'tiktok', 'youtube', 'threads']
+        && d.get('tier', '').matches('[A-Za-z0-9_-]{0,64}')
+        && d.get('paket', '').matches('[A-Za-z0-9_-]{0,64}')
+        && d.get('status', '') in ['', 'belum', 'dihubungi', 'nego', 'confirm', 'syuting', 'tayang', 'batal']
+        && d.get('demand', {}) is map
+        && d.get('demand', {}).keys().hasOnly(['reels', 'tiktok', 'threads', 'story', 'collab', 'lokasi', 'iklan'])
+        && kolLinks(d.get('links', {}));
+    }
+    // _brief: the brief link the whole brand shares. _paket: the names of its
+    // packages (their values: kolPrices). _kategori: its groups.
+    function kolWrites(brandId, kolId) {
+      let b = brandAt(brandId);
+      let level = kolLevel(b);
+      let d = request.resource.data;
+      return level >= 2 && kolStamped(brandId, b) && (
+        kolId == '_brief' ? kolKeys(d, ['brief']) && kolBrief(d)
+        : kolId == '_kategori' ? kolKeys(d, ['items']) && d.items is list && d.items.size() <= 200
+        : kolId == '_paket' ? level == 3 && kolKeys(d, ['items']) && d.items is list && d.items.size() <= 12
+        : kolId.matches('[A-Za-z0-9][A-Za-z0-9_-]{0,127}') && kolShape(d)
+          && (level == 3 || (resource != null && d.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'tier', 'demand', 'brief', 'note', 'links', 'updatedAt', 'updatedBy']))));
+    }
+    // _paket: what each of the brand's packages is worth.
+    function kolPriceWrites(brandId, kolId) {
+      let b = brandAt(brandId);
+      let d = request.resource.data;
+      return kolLevel(b) == 3 && kolStamped(brandId, b) && (
+        kolId == '_paket' ? kolKeys(d, ['values']) && d.values is map && d.values.size() <= 12
+        : kolId.matches('[A-Za-z0-9][A-Za-z0-9_-]{0,127}') && kolKeys(d, ['ask', 'deal', 'paid', 'note'])
+          && kolNumber(d, 'ask') && kolNumber(d, 'deal') && d.get('paid', false) is bool && kolText(d, 'note', 500));
+    }
+    function kolDeletes(brandId) {
+      return (kolLevel(brandAt(brandId)) == 3 && ownerActive(resource.data.ownerId)) || (isAdminUser() && isOwner(resource.data));
+    }
+    match /brands/{brandId}/kol/{kolId} {
+      allow read: if request.auth != null && (kolLevel(brandAt(brandId)) >= 1 || (isAdminUser() && isOwner(resource.data)));
+      allow create, update: if request.auth != null && kolWrites(brandId, kolId);
+      allow delete: if request.auth != null && kolDeletes(brandId);
+    }
+    match /brands/{brandId}/kolPrices/{kolId} {
+      allow read: if request.auth != null && (kolLevel(brandAt(brandId)) == 3 || (isAdminUser() && isOwner(resource.data)));
+      allow create, update: if request.auth != null && kolPriceWrites(brandId, kolId);
+      allow delete: if request.auth != null && kolDeletes(brandId);
+    }
     // Papan (whiteboard, js/views/papan.js + js/papan/bridge.js): a brand's
     // boards and, below each board, its objects / comments / versions /
     // recaps / decks. Same team model as the brand's other subcollections:

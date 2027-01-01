@@ -17,7 +17,8 @@ import { rememberLastBrand } from "./back-link.js";
 import { brandTintColor } from "./brand-tint.js";
 import { openModal, closeOverlay, confirmDialog } from "./modals.js";
 import { waTopbarHTML, wireWaTopbar } from "./community.js";
-import { APPS } from "./apps.js";
+import { APPS, KOL_APP, MORE } from "./apps.js";
+import { moreAppsFor, wireMore } from "./more-menu.js";
 
 // consultant-panel.js (142 KB) drags in ai.js (133 KB) — by far the heaviest
 // chunk in the app, and the whole reason the logged-out login/pricing
@@ -166,6 +167,16 @@ const TABS = [
   { key: "home", labelKey: "nav.home", icon: "grid", path: (id) => `#/brand/${id}`, tour: "tab-home", matches: ["home"] },
   ...APPS.filter((a) => a.tab !== false).map((a) => ({ key: a.key, module: a.module, labelKey: a.labelKey, icon: a.icon, color: a.color, color2: a.color2, path: a.path, tour: a.tour, matches: a.matches, gated: !!a.gated })),
 ];
+// Every tab a row can have, to find one again by its key.
+const ALL_TABS = [...TABS, KOL_APP, MORE];
+// This person's row on this brand. With KOL (Wepeka's own team, js/kol.js)
+// Board's place becomes More; everyone else's row is exactly TABS.
+function tabsFor(brand) {
+  const row = TABS.filter((tab) => !tab.module || canDo(brand, tab.module, "view"));
+  const more = moreAppsFor(brand.id);
+  if (!more.includes(KOL_APP)) return row;
+  return [...row.filter((tab) => tab.key !== "papan"), more.length > 1 ? MORE : KOL_APP];
+}
 
 function notifRowHTML({ content, brand }, tone) {
   return `
@@ -272,9 +283,11 @@ export function shellHTML({ brandId, active }) {
   // isn't open yet. Konten is open from the start.
   const lock = brand && modeConfig().lockTabs && !identityDone(brand);
   const tabsHTML = brand
-    ? TABS.filter((tab) => !tab.module || canDo(brand, tab.module, "view")).map((tab) => {
+    ? tabsFor(brand).map((tab) => {
         const locked = lock && tab.gated;
         const label = t(tab.labelKey);
+        const on = tab.matches.includes(active);
+        if (tab === MORE) return `<button type="button" class="tab ${on ? "active" : ""}" ${on ? `aria-current="page"` : ""} title="${escapeHtml(t("app.more.open"))}" aria-haspopup="menu" aria-expanded="false" data-more data-tour="${tab.tour}" data-tab-key="${tab.key}" style="--app:${tab.color};--app2:${tab.color2}">${icon(tab.icon, { size: 16 })}<span class="tab-label">${label}</span></button>`;
         return `<a class="tab ${tab.matches.includes(active) ? "active" : ""} ${locked ? "is-locked" : ""}" ${tab.matches.includes(active) ? `aria-current="page"` : ""} href="${locked ? "#" : tab.path(brand.id)}" title="${escapeHtml(locked ? t("nav.locked") : label)}" aria-label="${escapeHtml(label)}" ${locked ? `data-locked-tab` : ""} data-tour="${tab.tour}" data-tab-key="${tab.key}"${tab.color ? ` style="--app:${tab.color};--app2:${tab.color2 || tab.color}"` : ""}>${icon(locked ? "lock" : tab.icon, { size: 16 })}<span class="tab-label">${label}</span></a>`;
       }).join("")
     : "";
@@ -315,7 +328,7 @@ export function shellHTML({ brandId, active }) {
 // "← Kembali ke ..." chip without touching the rest of the topbar.
 export function updateShellForRoute({ active }) {
   const moveTabs = () => qsa(".topbar .tabs .tab, .bottom-nav .tab").forEach((a) => {
-    const tab = TABS.find((x) => x.key === a.dataset.tabKey);
+    const tab = ALL_TABS.find((x) => x.key === a.dataset.tabKey);
     const on = !!tab?.matches.includes(active);
     a.classList.toggle("active", on);
     if (on) a.setAttribute("aria-current", "page");
@@ -324,7 +337,7 @@ export function updateShellForRoute({ active }) {
   // The coloured pill slides from the old tab to the new one instead of
   // jumping (css: view-transition-name on .tab.active). Browsers without
   // View Transitions, or with reduced motion, just switch.
-  const tabChanges = qsa(".topbar .tabs .tab, .bottom-nav .tab").some((a) => a.classList.contains("active") !== !!TABS.find((x) => x.key === a.dataset.tabKey)?.matches.includes(active));
+  const tabChanges = qsa(".topbar .tabs .tab, .bottom-nav .tab").some((a) => a.classList.contains("active") !== !!ALL_TABS.find((x) => x.key === a.dataset.tabKey)?.matches.includes(active));
   if (tabChanges && typeof document.startViewTransition === "function" && document.visibilityState === "visible" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
     // A transition that never gets a frame (tab hidden mid-way) must not
     // leave the old tab lit: the switch happens anyway after 400ms.
@@ -558,6 +571,8 @@ export function wireShell({ brandId }) {
       explainIdentityGate(brandId);
     })
   );
+
+  qsa(".topbar .tabs, .bottom-nav").forEach((row) => wireMore(row, brandId));
 
   wireWaTopbar();
   if (brandId) mountConsultantPanel(brandId);

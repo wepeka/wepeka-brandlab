@@ -1,14 +1,14 @@
-// Pitch Deck (js/views/deck.js): why Brandlab exists, then Brandlab step by
+// About Brandlab, "Pitch Deck" until 2027-01-01 (js/views/deck.js): why Brandlab exists, then Brandlab step by
 // step — the sixth card on the Beranda launcher, next to Board (owner,
 // 2026-10-29; the story in front from his Founders Lifetime session brief,
 // 2026-10-30). Keys ending ".lt" are the Founders wording, shown to Lifetime
 // accounts and the team. dk.<key>.notes = the speaker notes of a slide.
 export default {
-  "app.deck.name": { en: "Pitch Deck", id: "Pitch Deck" },
+  "app.deck.name": { en: "About Brandlab", id: "About Brandlab" },
   "app.deck.sub": { en: "Why Brandlab, and how to use it", id: "Kenapa Brandlab, dan cara pakainya" },
   "lh.status.deck": { en: "{n} slides · full guide + Ask AI", id: "{n} slide · panduan lengkap + Tanya AI" },
 
-  "dk.title": { en: "Pitch Deck", id: "Pitch Deck" },
+  "dk.title": { en: "About Brandlab", id: "About Brandlab" },
   "dk.back": { en: "Beranda", id: "Beranda" },
   "dk.prev": { en: "Previous", id: "Sebelumnya" },
   "dk.next": { en: "Next", id: "Berikutnya" },
@@ -37,7 +37,7 @@ export default {
   "dk.ch.close": { en: "Closing", id: "Penutup" },
 
   // ---- Opening ----
-  "dk.cover.eyebrow": { en: "Pitch Deck · Meet Brandlab", id: "Pitch Deck · Kenalan sama Brandlab" },
+  "dk.cover.eyebrow": { en: "About Brandlab", id: "About Brandlab" },
   "dk.cover.eyebrow.lt": { en: "Founders Lifetime Session", id: "Founders Lifetime Session" },
   "dk.cover.tagline": { en: "Building better brands through better systems.", id: "Building better brands through better systems." },
   "dk.cover.lead": { en: "Why we built Brandlab, what makes it different, then the full guide to using it, chapter by chapter.", id: "Kenapa Brandlab dibangun, apa bedanya, lalu panduan lengkap cara pakainya, bab demi bab." },
@@ -450,7 +450,7 @@ export default {
   "dk.m.zoom": { en: "Enlarge picture: {title}", id: "Perbesar gambar: {title}" },
   "dk.m.close": { en: "Close", id: "Tutup" },
   "dk.m.loading": { en: "Opening the page…", id: "Membuka halamannya…" },
-  "dk.m.failed": { en: "This page couldn't load. Check your internet, then open the deck again.", id: "Halaman ini belum bisa dibuka. Cek internetmu, lalu buka lagi Pitch Deck-nya." },
+  "dk.m.failed": { en: "This page couldn't load. Check your internet, then open About Brandlab again.", id: "Halaman ini belum bisa dibuka. Cek internetmu, lalu buka lagi About Brandlab." },
   "dk.m.list": { en: "Chapters", id: "Daftar bab" },
   "dk.m.search": { en: "Search the pages", id: "Cari di semua halaman" },
   "dk.m.none": { en: "Nothing found for “{q}”.", id: "Tidak ketemu untuk “{q}”." },

@@ -23,7 +23,8 @@ import { analyticsSectionHTML, wireAnalyticsSection } from "./brand-home-analyti
 import { openReportModal, reportDue, snoozeReport } from "./report.js";
 import { helpButtonHTML, wireHelpButtons } from "../help.js";
 import { guideVideoButtonHTML, videoRefForGuide, canShowVideo, guideVideosReady } from "../guide-videos.js";
-import { APPS, appByKey, DECK_SLIDE_COUNT } from "../apps.js";
+import { APPS, appByKey, DECK_SLIDE_COUNT, KOL_APP, MORE } from "../apps.js";
+import { moreAppsFor, wireMore } from "../more-menu.js";
 import { appIconSVG } from "../app-icons.js";
 import { getTracker, periodSummary, periodRange } from "../sales-tracker.js";
 import { getUserFirstName } from "../auth.js";
@@ -1367,6 +1368,8 @@ function appStatus(app, { brand, campaigns, content, journey, locked, reportIsDu
     return month?.count ? { text: t("lh.status.salesMonth", { amount: `Rp ${formatNumber(month.revenue)}` }), tone: "good" } : { text: t("lh.status.salesLog"), tone: "" };
   }
   if (app.key === "deck") return { text: t("lh.status.deck", { n: DECK_SLIDE_COUNT }), tone: "" };
+  if (app === MORE) return { text: t("lh.status.more", { n: moreAppsFor(brand.id).length }), tone: "" };
+  if (app === KOL_APP) return { text: t("kol.title"), tone: "" };
   return { text: t("lh.status.boardNone"), tone: "" };
 }
 
@@ -1374,17 +1377,21 @@ function appStatus(app, { brand, campaigns, content, journey, locked, reportIsDu
 // stands, and its picture big in the corner, running off the edge in the
 // card's own colours (js/app-icons.js); under the mouse the card lifts and
 // glows and the picture plays its own little move.
+// More (js/apps.js) takes Board's block and opens the small apps behind it, so
+// it's a button; everything else about the block is the same.
 function appCardHTML(app, { brandId, status, current, locked, hereLabel }) {
   const name = t(app.labelKey);
-  const attrs = locked ? `href="#" data-locked-step` : `href="${app.path(brandId)}"`;
+  const more = app === MORE;
+  const tag = more ? "button" : "a";
+  const attrs = more ? `type="button" data-more aria-haspopup="menu" aria-expanded="false"` : locked ? `href="#" data-locked-step` : `href="${app.path(brandId)}"`;
   return `
-    <a class="lh-card${current ? " is-current" : ""}${locked ? " is-locked" : ""}" ${attrs} style="--app:${app.color};--app2:${app.color2 || app.color}" data-app="${app.key}" aria-label="${esc(`${name} — ${t(app.subKey)}`)}">
+    <${tag} class="lh-card${current ? " is-current" : ""}${locked ? " is-locked" : ""}" ${attrs} style="--app:${app.color};--app2:${app.color2 || app.color}" data-app="${more ? "papan" : app.key}" aria-label="${esc(`${name} — ${t(app.subKey)}`)}">
       <span class="lh-card-name">${esc(name)}</span>
       <span class="lh-card-sub">${esc(t(app.subKey))}</span>
       <span class="lh-card-status${status.tone ? ` is-${status.tone}` : ""}">${locked ? icon("lock", { size: 12 }) : status.tone === "good" ? icon("check", { size: 12 }) : status.tone === "do" ? icon("refresh", { size: 12 }) : ""}${esc(status.text)}</span>
       ${current ? `<span class="lh-card-here">${esc(hereLabel)}</span>` : `<span class="lh-card-go" aria-hidden="true">${icon("arrowRight", { size: 16 })}</span>`}
       <span class="lh-card-art" aria-hidden="true">${appIconSVG(app.key)}</span>
-    </a>`;
+    </${tag}>`;
 }
 
 function launcherHTML(ctx) {
@@ -1397,7 +1404,13 @@ function launcherHTML(ctx) {
   const lockGoals = !journey.identityDone;
   const hereLabel = t(journey.currentIndex !== -1 || !journey.identityDone ? "lh.here" : "lh.hereToday");
   // Only the apps this person's role opens (owner: all).
-  const cards = APPS.filter((app) => canDo(brand, app.module, "view")).map((app) => {
+  const small = moreAppsFor(brandId);
+  const apps = APPS.filter((app) => canDo(brand, app.module, "view"));
+  if (small.includes(KOL_APP)) {
+    const at = apps.findIndex((app) => app.key === "papan");
+    apps.splice(at === -1 ? apps.length : at, at === -1 ? 0 : 1, small.length > 1 ? MORE : KOL_APP);
+  }
+  const cards = apps.map((app) => {
     const locked = !!app.gated && lockGoals;
     return appCardHTML(app, { brandId, status: appStatus(app, { ...ctx, locked }), current: app.key === step.app && !locked, locked, hereLabel });
   }).join("");
@@ -1455,6 +1468,7 @@ function paintLauncher(root, ctx) {
   });
   setPageGuide(() => runSpotlightTour(LAUNCHER_TOUR));
   wireTugasHome(root, brandId, refresh);
+  wireMore(root, brandId);
 
   qs("[data-today-cta]", root)?.addEventListener("click", () => { if (top) runTodayAction(top, { brandId, brand, content, refresh }); });
   const dropEmptyNotices = () => { const box = qs(".home-notices", root); if (box && !box.children.length) box.remove(); };

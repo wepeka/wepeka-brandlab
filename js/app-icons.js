@@ -52,6 +52,17 @@ const DRAW = {
       <rect class="i-main i-round" x="14" y="38" width="86" height="64" rx="12"/>
       <path class="i-ink i-round i-play" d="M49 56 L73 70 L49 84 Z"/>
     </g>`,
+  // More (js/apps.js MORE): four small apps, one of them lit.
+  more: () => `
+    <rect class="i-main" x="12" y="12" width="44" height="44" rx="14"/>
+    <rect class="i-ink i-star" x="64" y="12" width="44" height="44" rx="14"/>
+    <rect class="i-main" x="12" y="64" width="44" height="44" rx="14"/>
+    <rect class="i-main" x="64" y="64" width="44" height="44" rx="14"/>`,
+  // KOL (js/apps.js KOL_APP): a person with a heart beside them.
+  kol: () => `
+    <circle class="i-main" cx="50" cy="38" r="24"/>
+    <path class="i-main" d="M8 110 V102 C8 82 26 70 50 70 C74 70 92 82 92 102 V110 Z"/>
+    <path class="i-ink i-round i-star" d="M90 66 C78 56 72 48 72 40 C72 32 78 27 84 27 C88 27 90 30 90 32 C90 30 93 27 97 27 C103 27 109 32 109 40 C109 48 102 56 90 66 Z"/>`,
   // The platform cards on Daftar Konten → Terbit (js/views/content-list.js).
   tiktok: () => {
     const note = "M12.53.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z";

@@ -15,6 +15,12 @@ export default {
   "lh.status.salesNone": { en: "Add what you sell", id: "Tambah produk yang kamu jual" },
   "lh.status.salesLog": { en: "Log today's sales", id: "Catat penjualan hari ini" },
   "lh.status.salesMonth": { en: "{amount} this month", id: "{amount} bulan ini" },
+  "app.kol.name": { en: "KOL", id: "KOL" },
+  "app.kol.sub": { en: "Who we ask and what they make", id: "Siapa yang kita ajak dan kontennya" },
+  "app.more.name": { en: "More", id: "More" },
+  "app.more.sub": { en: "Board and KOL", id: "Board dan KOL" },
+  "app.more.open": { en: "More apps", id: "Aplikasi lainnya" },
+  "lh.status.more": { en: "{n} apps", id: "{n} aplikasi" },
   "app.board.name": { en: "Board", id: "Board" },
   "app.board.sub": { en: "Ideas with your team", id: "Corat-coret ide bareng tim" },
 
@@ -60,6 +66,7 @@ export default {
 
   "tour.onb.home.bodyApps": { en: "Every brand's first page: your five apps, and the one step to do today. Not sure what to do next? Come back here.", id: "Halaman pertama tiap brand: lima aplikasi kamu, dan satu langkah yang perlu dikerjakan hari ini. Bingung harus ngapain? Balik ke sini." },
   "tour.onb.report.body": { en: "**Your results.** Your content's numbers (views, interactions, best posts) in one report, ready to download as a PDF.", id: "**Hasilnya.** Angka kontenmu (views, interaksi, konten terbaik) dalam satu report, tinggal unduh jadi PDF." },
+  "tour.onb.more.body": { en: "**The smaller apps.** Board for ideas with your team, and KOL for the people we ask to make content.", id: "**Aplikasi lainnya.** Ada Board buat corat-coret ide bareng tim, dan KOL buat orang yang kita ajak bikin konten." },
   "tour.onb.board.body": { en: "**Your whiteboard.** Sketch ideas, flowcharts and meeting notes with your team, right next to your brand's data.", id: "**Papan ide.** Corat-coret ide, flowchart, dan catatan rapat bareng tim, langsung di samping data brand kamu." },
 
 

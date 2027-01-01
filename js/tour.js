@@ -764,11 +764,12 @@ export function startOnboardingTour({ firstRun = false } = {}) {
       body: t("tour.onb.report.body"),
     },
     {
-      selector: ['[data-app="papan"]', '[data-tour="tab-papan"]'],
+      // Board, or More where Board is one of two (js/apps.js MORE).
+      selector: ['[data-app="papan"]', '[data-tour="tab-papan"]', '[data-tour="tab-more"]'],
       showIf: () => !!brandBase() || listBrands().length > 0,
       beforeStep: goBrandHome,
-      title: t("app.board.name"),
-      body: t("tour.onb.board.body"),
+      title: () => t(visible("[data-more]") ? "app.more.name" : "app.board.name"),
+      body: () => t(visible("[data-more]") ? "tour.onb.more.body" : "tour.onb.board.body"),
     },
     {
       // The two pills next to the page title — how every later question

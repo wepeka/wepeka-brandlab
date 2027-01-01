@@ -29,6 +29,22 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2027-01-01-about-brandlab",
+    kind: "feature",
+    title: "Pitch Deck ganti nama jadi About Brandlab",
+    body: "Panduan Brandlab sekarang namanya **About Brandlab**, supaya langsung kelihatan isinya: kenapa Brandlab dibuat, dan cara memakainya dari awal sampai konten tayang.\n\nIsinya tetap sama. Halaman terakhir yang kamu baca juga masih tersimpan.",
+    steps: [
+      "Di Beranda, cari kotak kuning **About Brandlab**.",
+      "Tekan kotaknya, lalu pilih **Mulai** atau **Daftar bab**.",
+      "Bingung sesuatu? Tulis pertanyaanmu di kotak **Bingung? Tanya AI**.",
+    ],
+    images: [
+      { src: "/assets/announcements/2027-01-01/about-brandlab-beranda.jpg", caption: "About Brandlab ada di Beranda, di kotak kuning yang dulu bernama Pitch Deck." },
+    ],
+    link: "#/go/deck",
+    linkLabel: "Buka About Brandlab",
+  },
+  {
     id: "2026-12-31-kamera-macet",
     kind: "fix",
     title: "Kamera Brandlab: tombolnya tidak macet lagi",
@@ -130,24 +146,24 @@ export const UPDATES = [
   {
     id: "2026-12-30-pitch-deck-panduan",
     kind: "feature",
-    title: "Pitch Deck sekarang jadi panduan lengkap, dan bisa ditanya",
-    body: "Bingung mau mulai dari mana? Buka **Pitch Deck**. Isinya sekarang bukan cuma perkenalan, tapi juga cara memakai Brandlab dari awal sampai konten tayang: 13 bab dengan gambar layar aslinya.\n\n- **Tanya AI**: tulis pertanyaanmu, jawabannya diambil dari panduan ini, lengkap dengan tombol ke halaman yang dimaksud\n- Bertanya soal cara pakai Brandlab tidak memakai kredit AI, sampai 40 pertanyaan sehari\n- **Daftar bab** bisa dicari, dan bisa disaring sesuai peranmu: pemilik, Admin, Content Creator, Editor & Sosmed, Sales, atau klien\n- Halaman terakhir yang kamu baca diingat, jadi besok tinggal lanjut\n- Ada tombol untuk langsung membuka bagian yang sedang dijelaskan",
+    title: "About Brandlab: panduan lengkap yang bisa ditanya",
+    body: "Bingung mau mulai dari mana? Buka **About Brandlab** (dulu namanya Pitch Deck). Isinya sekarang bukan cuma perkenalan, tapi juga cara memakai Brandlab dari awal sampai konten tayang: 13 bab dengan gambar layar aslinya.\n\n- **Tanya AI**: tulis pertanyaanmu, jawabannya diambil dari panduan ini, lengkap dengan tombol ke halaman yang dimaksud\n- Bertanya soal cara pakai Brandlab tidak memakai kredit AI, sampai 40 pertanyaan sehari\n- **Daftar bab** bisa dicari, dan bisa disaring sesuai peranmu: pemilik, Admin, Content Creator, Editor & Sosmed, Sales, atau klien\n- Halaman terakhir yang kamu baca diingat, jadi besok tinggal lanjut\n- Ada tombol untuk langsung membuka bagian yang sedang dijelaskan",
     steps: [
-      "Di Beranda, tekan **Pitch Deck**.",
+      "Di Beranda, tekan **About Brandlab**.",
       "Tulis pertanyaanmu di kotak **Bingung? Tanya AI**, misalnya \"gimana cara undang tim?\", lalu tekan tombol kirim.",
       "Baca jawabannya, lalu tekan **Lihat halamannya** untuk melihat gambarnya.",
       "Mau baca sendiri? Tekan **Daftar bab**, pilih peranmu di **Tampilkan untuk**, lalu pilih halamannya.",
       "Belum terjawab? Tekan **Tanya tim Wepeka di WhatsApp**.",
     ],
     images: [
-      { src: "/assets/announcements/2026-12-30/deck-pembuka.jpg", caption: "Halaman pertama Pitch Deck, dengan kotak Tanya AI." },
+      { src: "/assets/announcements/2026-12-30/deck-pembuka.jpg", caption: "Halaman pertama About Brandlab, dengan kotak Tanya AI." },
       { src: "/assets/announcements/2026-12-30/deck-tanya-ai.jpg", caption: "Jawabannya singkat, dengan tombol ke halaman panduan dan ke aplikasinya." },
       { src: "/assets/announcements/2026-12-30/deck-halaman.jpg", caption: "Tiap halaman: gambar layar aslinya dan langkahnya, nomornya sama." },
       { src: "/assets/announcements/2026-12-30/deck-daftar-bab.jpg", caption: "Daftar bab bisa dicari dan disaring sesuai peranmu." },
       { src: "/assets/announcements/2026-12-30/deck-hp.jpg", caption: "Di HP isinya sama." },
     ],
     link: "#/go/deck",
-    linkLabel: "Buka Pitch Deck",
+    linkLabel: "Buka About Brandlab",
   },
   {
     id: "2026-12-30-creator-satu-layar",
