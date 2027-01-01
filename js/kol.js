@@ -109,7 +109,7 @@ export const KOL_TIER_FROM = { makro: 100000, mikro: 10000 };
 export const tierFor = (followers) => (followers === null || followers === undefined ? "" : followers >= KOL_TIER_FROM.makro ? "makro" : followers >= KOL_TIER_FROM.mikro ? "mikro" : "biasa");
 // Where the number was read: next to an Instagram name it would pass for
 // Instagram's, and it often is TikTok's ("" = nobody said).
-export const KOL_FOLLOWERS_ON = ["instagram", "tiktok", "youtube", "threads"];
+export const KOL_FOLLOWERS_ON = ["instagram", "tiktok"]; // only these two (owner, 2027-01-02)
 
 // ---------- Cleaning what people type ----------
 const text = (v, max) => String(v ?? "").trim().slice(0, max);

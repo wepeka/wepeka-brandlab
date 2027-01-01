@@ -127,7 +127,6 @@ export default {
   "kol.followersOn": { en: "{n} {on} followers", id: "{n} pengikut {on}" },
   "kol.on.instagram": { en: "Instagram", id: "Instagram" },
   "kol.on.tiktok": { en: "TikTok", id: "TikTok" },
-  "kol.on.youtube": { en: "YouTube", id: "YouTube" },
   "kol.on.threads": { en: "Threads", id: "Threads" },
   "kol.noUsername": { en: "Instagram not filled in", id: "Instagram belum diisi" },
   "kol.openProfile": { en: "Open @{name} on Instagram", id: "Buka @{name} di Instagram" },

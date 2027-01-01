@@ -191,7 +191,7 @@ describe("writes", () => {
     assert.equal(kol.username, "aulia.n");
     assert.equal(kol.followers, 7800);
     assert.equal(kol.followersOn, "tiktok");
-    assert.equal(K.cleanKol({ followersOn: "myspace" }).followersOn, "", "only a platform we know");
+    for (const x of ["myspace", "youtube", "threads"]) assert.equal(K.cleanKol({ followersOn: x }).followersOn, "", "only Instagram and TikTok");
     assert.equal(kol.ownerId, W, "stamped with the brand's owner");
     for (const k of ["ask", "deal", "paid"]) assert.ok(!(k in kol), k);
     assert.equal(price.ask, 400000);

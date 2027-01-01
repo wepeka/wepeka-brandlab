@@ -102,6 +102,5 @@ export const giftIcon = (size = 16) => line('<rect x="3.5" y="8" width="17" heig
 // Where a follower count was read: the platform's own mark.
 export const kolPlatformIcon = (key, size = 15) =>
   key === "instagram" ? icon("instagram", { size })
-    : key === "youtube" ? line('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.3 9.2l4.9 2.8-4.9 2.8z" fill="currentColor"/>', size)
-      : DEMAND[key]?.(size) || icon("users", { size });
+    : DEMAND[key]?.(size) || icon("users", { size });
 export const kolDemandIcon = (key, size = 22) => DEMAND[key]?.(size) || "";
