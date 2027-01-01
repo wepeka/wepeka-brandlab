@@ -74,6 +74,72 @@ describe("reading", () => {
   });
 });
 
+// Two yeses per KOL (owner, 2027-01-02): brands/{id}/kolOk/{kolId}.
+describe("approval", () => {
+  const yes = (uid, x = {}) => ({ by: uid, name: uid, at: 5, ...x });
+  const tick = (uid, side, value, id = "k1") => setDoc(doc(as(uid), `brands/w1/kolOk/${id}`), { [side]: value, ownerId: W, brandId: "w1", updatedAt: 5, updatedBy: uid }, { merge: true });
+  const openTo = () => updateDoc(doc(as(W), "brands/w1"), { kolKlien: true });
+
+  test("only the account opens the list to the client", async () => {
+    for (const uid of ["nave", "staff", "klien"]) await assertFails(updateDoc(doc(as(uid), "brands/w1"), { kolKlien: true }));
+    await assertFails(list("klien", "kol"));
+    await assertFails(tick("klien", "klien", yes("klien")));
+    await assertSucceeds(openTo());
+    for (const sub of ["kol", "kolOk"]) await assertSucceeds(list("klien", sub));
+    await assertFails(list("klien", "kolPrices"));
+    await assertFails(getDoc(doc(as("klien"), "brands/w1/kolPrices/k1")));
+    for (const uid of ["staff", "paused", "off", "zed"]) for (const sub of ["kol", "kolOk", "kolPrices"]) await assertFails(list(uid, sub));
+  });
+  test("each ticks their own, signed with their own name", async () => {
+    await openTo();
+    await assertSucceeds(tick("klien", "klien", yes("klien")));
+    await assertSucceeds(tick("klien", "klien", null));
+    await assertSucceeds(tick("klien", "klien", yes("klien")));
+    await assertFails(tick("klien", "wepeka", yes("klien")));
+    for (const uid of [W, "nave"]) {
+      await assertSucceeds(tick(uid, "wepeka", yes(uid)));
+      await assertSucceeds(tick(uid, "wepeka", null));
+      await assertSucceeds(tick(uid, "wepeka", yes(uid)));
+      await assertFails(tick("klien", "wepeka", null));
+      await assertFails(tick(uid, "klien", null));
+      await assertFails(tick(uid, "klien", yes(uid)));
+    }
+    for (const uid of ["steffi", "rara", "custom", "staff", "paused", "off", "zed"]) for (const side of ["klien", "wepeka"]) await assertFails(tick(uid, side, yes(uid)));
+  });
+  test("an admin notes a client's yes and takes that note back; the client may too", async () => {
+    await assertSucceeds(tick("nave", "klien", yes("nave")));
+    await assertSucceeds(tick(W, "klien", null));
+    await assertSucceeds(tick(W, "klien", yes(W)));
+    await openTo();
+    await assertSucceeds(tick("klien", "klien", null));
+  });
+  test("nothing else on it: no other field, no one else's name, no KOL that isn't there", async () => {
+    await openTo();
+    for (const bad of [yes(W), yes("klien", { name: 5 }), yes("klien", { name: "x".repeat(121) }), yes("klien", { at: "x" }), yes("klien", { deal: 1 }), true, "ya"]) await assertFails(tick("klien", "klien", bad));
+    await assertFails(tick("klien", "klien", yes("klien"), "k77"));
+    await assertFails(setDoc(doc(as("klien"), "brands/w1/kolOk/k1"), { klien: yes("klien"), note: "x", ownerId: W, brandId: "w1", updatedAt: 5, updatedBy: "klien" }));
+    await assertFails(setDoc(doc(as("klien"), "brands/w1/kolOk/k1"), { klien: yes("klien"), ownerId: "klien", brandId: "w1", updatedAt: 5, updatedBy: "klien" }));
+  });
+  test("with the list open a client still changes nothing on it", async () => {
+    await openTo();
+    await assertFails(updateDoc(doc(as("klien"), "brands/w1/kol/k1"), { status: "batal", updatedAt: 2, updatedBy: "klien" }));
+    await assertFails(setDoc(doc(as("klien"), "brands/w1/kol/k9"), kol("klien")));
+    for (const id of ["_brief", "_pesan"]) await assertFails(setDoc(doc(as("klien"), `brands/w1/kol/${id}`), { ...(id === "_brief" ? { brief: "" } : { text: "x" }), ownerId: W, brandId: "w1", updatedAt: 2, updatedBy: "klien" }));
+    await assertFails(setDoc(doc(as("klien"), "brands/w1/kolPrices/k1"), price("klien")));
+    for (const sub of ["kol", "kolPrices", "kolOk"]) await assertFails(deleteDoc(doc(as("klien"), `brands/w1/${sub}/k1`)));
+  });
+  test("a KOL goes with its price and its yeses, also when nobody ticked", async () => {
+    await tick(W, "wepeka", yes(W));
+    const db = as("nave"), gone = writeBatch(db);
+    for (const sub of ["kol", "kolPrices", "kolOk"]) gone.delete(doc(db, `brands/w1/${sub}/k1`));
+    await assertSucceeds(gone.commit());
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "brands/w1/kol/k5"), kol(W)); });
+    const again = writeBatch(db);
+    for (const sub of ["kol", "kolPrices", "kolOk"]) again.delete(doc(db, `brands/w1/${sub}/k5`));
+    await assertSucceeds(again.commit());
+  });
+});
+
 describe("writing", () => {
   test("an Admin adds a KOL with its price, changes both and deletes both", async () => {
     for (const uid of [W, "nave"]) {

@@ -12,7 +12,7 @@ import CAMPAIGN_DICT from "./i18n/campaigns.js";
 import { db as fdb, auth, loadFirestore } from "./firebase.js";
 import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBlobs, dehydrateBlobs, hydrateBlobs, blobValues, mapBlobSlots } from "./brand-assets.js";
 import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
-import { canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PESAN_DOC, KOL_BRIEF_MAX, KOL_PESAN_MAX, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
+import { isKolClient, kolOkSides, cleanKolOk, canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PESAN_DOC, KOL_BRIEF_MAX, KOL_PESAN_MAX, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
 import { postingDiff, mergePosting } from "./collab/posting-diff.js";
@@ -1648,13 +1648,14 @@ export function ensureBrandSales(brandId, { strict = false } = {}) {
 // someone who may see it — nobody else's app ever requests or holds a price.
 const kolDocs = new Map(); // brandId → Map(id → doc)
 const kolPriceDocs = new Map();
+const kolOkDocs = new Map(); // who said yes to whom (js/kol.js KOL_OK)
 const kolFailed = new Set();
 const kolUnsubs = [];
 let kolListenFor = null;
 let kolLive = null;
 export const kolAccess = (brandId) => {
   const b = getBrand(brandId);
-  return { open: canOpenKol(b, ownerUid), prices: canSeeKolPrices(b, ownerUid), edit: canEditKol(b, ownerUid), manage: canManageKol(b, ownerUid) };
+  return { open: canOpenKol(b, ownerUid), prices: canSeeKolPrices(b, ownerUid), edit: canEditKol(b, ownerUid), manage: canManageKol(b, ownerUid), client: isKolClient(b, ownerUid), ok: kolOkSides(b, ownerUid) };
 };
 // `retry`: listen again after a failure (the page's "Coba lagi"); without it a
 // refused read stays refused instead of asking on every repaint.
@@ -1667,6 +1668,7 @@ export function ensureBrandKol(brandId, { retry = false } = {}) {
   kolUnsubs.splice(0).forEach((stop) => stop());
   kolDocs.clear();
   kolPriceDocs.clear();
+  kolOkDocs.clear();
   kolFailed.delete(brandId);
   kolListenFor = key;
   const current = () => scope.brandId === brandId && kolListenFor === key;
@@ -1688,11 +1690,11 @@ export function ensureBrandKol(brandId, { retry = false } = {}) {
     kolUnsubs.push(stop);
     scope.unsubs.push(stop);
   });
-  kolLive = ensureSdk().then(() => Promise.all([listen("kol", kolDocs), may.prices && listen("kolPrices", kolPriceDocs)])).then(() => {});
+  kolLive = ensureSdk().then(() => Promise.all([listen("kol", kolDocs), listen("kolOk", kolOkDocs), may.prices && listen("kolPrices", kolPriceDocs)])).then(() => {});
   return kolLive;
 }
 // "ready" | "loading" | "failed"
-export const kolState = (brandId) => (kolFailed.has(brandId) ? "failed" : kolDocs.has(brandId) && (!kolAccess(brandId).prices || kolPriceDocs.has(brandId)) ? "ready" : "loading");
+export const kolState = (brandId) => (kolFailed.has(brandId) ? "failed" : kolDocs.has(brandId) && kolOkDocs.has(brandId) && (!kolAccess(brandId).prices || kolPriceDocs.has(brandId)) ? "ready" : "loading");
 export function listKols(brandId) {
   if (!kolAccess(brandId).open) return [];
   // Something to trade or a group that isn't on the brand's list any more is none.
@@ -1700,7 +1702,7 @@ export function listKols(brandId) {
   const kats = new Set(kolKategoris(brandId).map((c) => c.id));
   return sortKols([...(kolDocs.get(brandId) || new Map())].filter(([id]) => !id.startsWith("_")).map(([id, d]) => {
     const k = cleanKol(d);
-    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tiers: k.tiers.filter((x) => kats.has(x)) };
+    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tiers: k.tiers.filter((x) => kats.has(x)), ok: cleanKolOk(kolOkDocs.get(brandId)?.get(id)) };
   }));
 }
 // The brand's packages: [{ id, name }] for the team, with `value` (null = not
@@ -1818,7 +1820,24 @@ export function deleteKol(brandId, id) {
   if (!kolAccess(brandId).manage) return;
   kolDocs.get(brandId)?.delete(id);
   kolPriceDocs.get(brandId)?.delete(id);
-  persist(() => commitInChunks([{ group: [{ type: "delete", ref: kolRef(brandId, "kol", id) }, { type: "delete", ref: kolRef(brandId, "kolPrices", id) }] }]));
+  kolOkDocs.get(brandId)?.delete(id);
+  persist(() => commitInChunks([{ group: ["kol", "kolPrices", "kolOk"].map((sub) => ({ type: "delete", ref: kolRef(brandId, sub, id) })) }]));
+}
+// One yes, given or taken back. A client's own isn't an admin's to take back.
+export const kolOkMine = (brandId, side, tick) => kolAccess(brandId).ok.includes(side) && !(side === "klien" && tick && !kolAccess(brandId).client && getBrand(brandId)?.members?.[tick.by]?.klien === true);
+export function setKolOk(brandId, id, side, on) {
+  const now = cleanKolOk(kolOkDocs.get(brandId)?.get(id))[side];
+  if (!kolDocs.get(brandId)?.has(id) || !kolOkMine(brandId, side, now) || !!now === !!on) return;
+  const b = getBrand(brandId), me = b.members?.[ownerUid];
+  const name = String(me?.name || me?.email || (isOwnBrand(b) && b.ownerName) || "").slice(0, 120);
+  const data = { [side]: on ? { by: ownerUid, name, at: Date.now() } : null, ...kolStamp(brandId) };
+  kolLocal(kolOkDocs, brandId, id, data);
+  persist(() => setDoc(kolRef(brandId, "kolOk", id), data, { merge: true }));
+}
+// Opens the brand's list to its client, or closes it (the account only).
+export function setKolClient(brandId, on) {
+  const b = getBrand(brandId);
+  if (b && isOwnBrand(b) && kolAccess(brandId).open) updateBrand(brandId, { kolKlien: !!on });
 }
 
 // The writes that store a Sales Tracker save. `prev` = the entries before
@@ -2866,8 +2885,8 @@ export function purgeBrand(id) {
 // brands/{id}/sales (js/sales-tracker.js) and, on Wepeka's own account only,
 // brands/{id}/kol + kolPrices (js/kol.js). No customer's brand has those two,
 // so no customer's "delete for good" asks the rules about them.
-const BRAND_SUBCOLLECTIONS = ["assets", "sales", "kol", "kolPrices"];
-const WEPEKA_SUBCOLLECTIONS = ["kol", "kolPrices"];
+const BRAND_SUBCOLLECTIONS = ["assets", "sales", "kol", "kolPrices", "kolOk"];
+const WEPEKA_SUBCOLLECTIONS = ["kol", "kolPrices", "kolOk"];
 async function brandSubDocRefs(brandId) {
   const refs = [];
   for (const sub of BRAND_SUBCOLLECTIONS.filter((x) => isAdmin(ownerUid) || !WEPEKA_SUBCOLLECTIONS.includes(x))) {

@@ -16,6 +16,7 @@
 //   brands/{id}/kol/_kategori      the brand's groups: name, description, picture, colour
 //   brands/{id}/kolPrices/{kolId}  ask, deal, paid, note (money only)
 //   brands/{id}/kolPrices/_paket   what each of those is worth
+//   brands/{id}/kolOk/{kolId}      klien, wepeka: who said yes to them, and when
 // Before 2027-01-02 a KOL had one group (`tier`) and one number (`followers`,
 // read on `followersOn`); cleanKol still reads those.
 import { isAdmin } from "./account.js";
@@ -32,10 +33,18 @@ function timMember(brand, uid) {
   const m = brand.members?.[uid];
   return m?.tim === true && !m.disabled && !m.seatPaused && !m.klien ? m : null;
 }
-// Opens the page and its Beranda card: Wepeka's account and its whole team.
+// The brand's client ("Klien", Kerja Tim), once the account has opened the
+// list to them (brand.kolKlien, owner only): looks without prices, and says
+// yes or not (owner, 2027-01-02: "ada approve-nya dari klien ya").
+export function isKolClient(brand, uid) {
+  const m = brand?.members?.[uid];
+  return !!brand && isAdmin(brand.ownerId) && brand.ownerId !== uid && brand.kolKlien === true && m?.klien === true && !m.tim && !m.disabled && !m.seatPaused;
+}
+export const kolClients = (brand) => Object.values(brand?.members || {}).filter((m) => m?.klien === true && !m.tim && !m.disabled);
+// Opens the page: Wepeka's account, its whole team, and that client.
 export function canOpenKol(brand, uid) {
   if (!brand || !uid || !isAdmin(brand.ownerId || uid)) return false;
-  return isOwnerOf(brand, uid) || !!timMember(brand, uid);
+  return isOwnerOf(brand, uid) || !!timMember(brand, uid) || isKolClient(brand, uid);
 }
 // Sees money (owner, 2027-01-01: "yang bisa lihat harga cuma admin aja"):
 // the account itself and team members whose role is Admin, unchanged.
@@ -43,16 +52,26 @@ export function canSeeKolPrices(brand, uid) {
   if (!canOpenKol(brand, uid)) return false;
   if (isOwnerOf(brand, uid)) return true;
   const m = timMember(brand, uid);
-  return m.preset === "admin" && m.custom !== true;
+  return m?.preset === "admin" && m.custom !== true;
 }
 // Changes status, group, demand, brief and note, and the brand's own groups:
 // whoever may edit content.
 export function canEditKol(brand, uid) {
   if (!canOpenKol(brand, uid)) return false;
-  return isOwnerOf(brand, uid) || (memberPerms(timMember(brand, uid)).create || []).includes("edit");
+  if (isOwnerOf(brand, uid)) return true;
+  const m = timMember(brand, uid);
+  return !!m && (memberPerms(m).create || []).includes("edit");
 }
 // Adds, renames and deletes a KOL: with the price doc that goes with it.
 export const canManageKol = (brand, uid) => canSeeKolPrices(brand, uid);
+// Two yeses per KOL, the client's and Wepeka's own. An admin also ticks the
+// client's for one who answered over WhatsApp: the name on it says who did.
+export const KOL_OK = ["klien", "wepeka"];
+export const kolOkSides = (brand, uid) => (canSeeKolPrices(brand, uid) ? KOL_OK : isKolClient(brand, uid) ? ["klien"] : []);
+export function cleanKolOk(d) {
+  const one = (v) => (v && typeof v === "object" && v.by ? { by: String(v.by), name: String(v.name || "").slice(0, 120), at: Number(v.at) || 0 } : null);
+  return Object.fromEntries(KOL_OK.map((side) => [side, one(d?.[side])]));
+}
 
 // ---------- Status & demand ----------
 export const KOL_STATUSES = ["belum", "dihubungi", "nego", "confirm", "syuting", "tayang", "batal"];

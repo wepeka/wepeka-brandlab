@@ -27,15 +27,15 @@
 // kontak, atau link DM … sudah jadi DM-nya"): Hubungi on every row opens the
 // message, written and filled in, with WhatsApp and the DM under it. A person
 // presses send in their own app; nothing here sends anything.
-import { getBrand, onChange, kolAccess, ensureBrandKol, kolState, listKols, kolPriceOf, kolBrandBrief, kolPakets, kolPesan, kolKategoris, saveKolKategori, deleteKolKategori, addKol, updateKol, setKolStatus, setKolDemand, updateKolPrice, setKolBrandBrief, setKolPesan, setKolPakets, deleteKol } from "../store.js";
-import { KOL_STATUSES, KOL_DEMANDS, KOL_FOLLOWERS_ON, KOL_POSTED_ON, postLink, KOL_PAKET_MAX, KOL_PICS, KOL_COLORS, KOL_KATEGORI_MAX, NO_KATEGORI, nextKategoriLook, KOL_CONFIRMED, kolContacted, KOL_NAME_ON, KOL_PESAN_MAX, KOL_BRIEF_MAX, tierFor, groupKols, filterKols, kolSummary, kolNameOn, topFollowers, shortCount, followerNumber, profileLink, waNumber, waLink, dmLink, fillPesan, openSlots, callName, briefLink, wholeNumber } from "../kol.js";
+import { getBrand, isOwnBrand, kolOkMine, setKolOk, setKolClient, onChange, kolAccess, ensureBrandKol, kolState, listKols, kolPriceOf, kolBrandBrief, kolPakets, kolPesan, kolKategoris, saveKolKategori, deleteKolKategori, addKol, updateKol, setKolStatus, setKolDemand, updateKolPrice, setKolBrandBrief, setKolPesan, setKolPakets, deleteKol } from "../store.js";
+import { KOL_OK, kolClients, KOL_STATUSES, KOL_DEMANDS, KOL_FOLLOWERS_ON, KOL_POSTED_ON, postLink, KOL_PAKET_MAX, KOL_PICS, KOL_COLORS, KOL_KATEGORI_MAX, NO_KATEGORI, nextKategoriLook, KOL_CONFIRMED, kolContacted, KOL_NAME_ON, KOL_PESAN_MAX, KOL_BRIEF_MAX, tierFor, groupKols, filterKols, kolSummary, kolNameOn, topFollowers, shortCount, followerNumber, profileLink, waNumber, waLink, dmLink, fillPesan, openSlots, callName, briefLink, wholeNumber } from "../kol.js";
 import { kolPic, kolLook, kolDemandIcon, kolPlatformIcon, giftIcon, waIcon } from "../kol-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { backLinkHTML } from "../back-link.js";
 import { icon } from "../icons.js";
 import { openModal, closeOverlay, confirmDialog } from "../modals.js";
 import { toast, formatNumber, qs, qsa, escapeHtml as esc, loadingHTML } from "../dom.js";
-import { t } from "../i18n.js";
+import { t, getLang } from "../i18n.js";
 
 const rp = (n) => `Rp ${formatNumber(n)}`;
 const ownLook = kolLook("kol"); // the page itself, and a list without groups
@@ -82,7 +82,7 @@ function paint(root, brandId, state, refresh) {
 
   const html = `
     <div class="page-eyebrow flex items-center gap-6">${backLinkHTML(`#/brand/${brandId}`, t("nav.home"))}</div>
-    <div class="kol">
+    <div class="kol${may.client ? " is-client" : ""}">
       ${headHTML(brandId, brand, kols, kats, may, state, load)}
       ${load === "loading" ? loadingHTML(t("app.loading"))
       : load === "failed" ? `<div class="card kol-empty"><p>${t("kol.failed")}</p><button type="button" class="btn btn-secondary" data-retry>${t("kol.retry")}</button></div>`
@@ -124,19 +124,21 @@ function headHTML(brandId, brand, kols, kats, may, state, load) {
   const sum = ready && kols.length ? kolSummary(kols, may.prices ? (id) => kolPriceOf(brandId, id) : null) : null;
   const brief = ready ? kolBrandBrief(brandId) : {};
   const briefed = brief.text || brief.link;
+  const acts = !ready ? "" : `
+          ${may.manage ? `<button type="button" class="lh-cta" data-k="add" data-add>${t("kol.add")}<span class="lh-cta-dot">${icon("plus", { size: 18 })}</span></button>` : ""}
+          ${briefed || may.edit ? `<button type="button" class="kol-link" data-k="brandbrief" data-brand-brief>${icon("book", { size: 16 })}${t(briefed ? "kol.brief.brand" : "kol.brief.set")}</button>` : ""}
+          ${may.edit ? `<button type="button" class="kol-link" data-k="pesan" data-pesan>${icon("send", { size: 16 })}${t("kol.pesan.set")}</button>` : ""}
+          ${isOwnBrand(brand) && kols.length ? `<button type="button" class="kol-link" data-k="klien" data-klien>${icon("users", { size: 16 })}${t(brand.kolKlien ? "kol.client.on" : "kol.client.open")}</button>` : ""}
+          ${kols.length ? "" : paketButton(may)}`.trim();
   return `
     <section class="kol-hero" style="${ownLook}">
       <div class="kol-hero-main">
         <h1>${t("kol.title")}</h1>
         <p class="kol-hero-brand">${esc(brand.name)}</p>
-        ${ready ? `<div class="kol-hero-acts">
-          ${may.manage ? `<button type="button" class="lh-cta" data-k="add" data-add>${t("kol.add")}<span class="lh-cta-dot">${icon("plus", { size: 18 })}</span></button>` : ""}
-          ${briefed || may.edit ? `<button type="button" class="kol-link" data-k="brandbrief" data-brand-brief>${icon("book", { size: 16 })}${t(briefed ? "kol.brief.brand" : "kol.brief.set")}</button>` : ""}
-          ${may.edit ? `<button type="button" class="kol-link" data-k="pesan" data-pesan>${icon("send", { size: 16 })}${t("kol.pesan.set")}</button>` : ""}
-          ${kols.length ? "" : paketButton(may)}
-        </div>` : ""}
+        ${acts ? `<div class="kol-hero-acts">${acts}</div>` : ""}
+        ${ready && may.client && kols.length ? `<p class="kol-hero-tip">${t("kol.ok.tip")}</p>` : ""}
       </div>
-      ${sum ? sumHTML(sum, may) : ""}
+      ${sum ? sumHTML({ ...sum, ...Object.fromEntries(KOL_OK.map((side) => [side, kols.filter((k) => k.ok[side]).length])) }, may) : ""}
     </section>
     ${ready && kols.length ? kategoriHTML(kols, kats, may, state) : ""}`;
 }
@@ -144,11 +146,13 @@ function headHTML(brandId, brand, kols, kats, may, state, load) {
 // How far the brand is: who has been spoken to, and what came of it.
 function sumHTML(sum, may) {
   const count = (n, word) => `<li><b>${formatNumber(n)}</b> ${t(word)}</li>`;
+  const main = may.client ? sum.klien : sum.contacted;
   return `
       <div class="kol-sum">
-        <p class="kol-sum-main"><b>${t("kol.sum.contacted", { n: sum.contacted, total: sum.total })}</b> ${t("kol.sum.contacted.word")}</p>
-        <span class="kol-sum-bar" aria-hidden="true"><i style="width:${Math.round((sum.contacted / sum.total) * 100)}%"></i></span>
+        <p class="kol-sum-main"><b>${t("kol.sum.contacted", { n: main, total: sum.total })}</b> ${t(may.client ? "kol.sum.ok.mine" : "kol.sum.contacted.word")}</p>
+        <span class="kol-sum-bar" aria-hidden="true"><i style="width:${Math.round((main / sum.total) * 100)}%"></i></span>
         <ul>${count(sum.total - sum.contacted, "kol.sum.todo")}${count(sum.confirmed, "kol.sum.confirmed")}${count(sum.live, "kol.sum.live")}</ul>
+        ${may.client ? "" : `<ul class="kol-sum-ok">${count(sum.klien, "kol.sum.ok.klien")}${count(sum.wepeka, "kol.sum.ok.wepeka")}</ul>`}
         ${may.prices && sum.dealCount ? `<p class="kol-sum-money">${t("kol.sum.deal")} <b>${rp(sum.deal)}</b>${sum.paid ? `<br>${t("kol.sum.paid")} <b>${rp(sum.paid)}</b>` : ""}</p>` : ""}
       </div>`;
 }
@@ -253,7 +257,8 @@ function cardHTML(k, ctx) {
         <span class="kol-face" aria-hidden="true">${esc(initials(k.name))}</span>
         <h3><button type="button" class="kol-open" data-k="o:${id}" data-open aria-expanded="${open}"${open ? ` aria-controls="kol-more-${id}"` : ""}>${esc(k.name)}</button></h3>
         <div class="kol-reach">${reachHTML(k)}</div>
-        ${may.edit ? `<button type="button" class="kol-chat" data-k="m:${id}" data-chat aria-label="${esc(t("kol.chat.name", { name: k.name }))}">${icon("send", { size: 15 })}<span>${t("kol.chat")}</span></button>` : "<span></span>"}
+        ${may.client ? okHTML(k, ctx, "klien", "kol-ok-main") : `<div class="kol-oks" role="group" aria-label="${esc(t("kol.ok.name", { name: k.name }))}">${KOL_OK.map((side) => okHTML(k, ctx, side)).join("")}</div>`}
+        ${may.client ? "" : may.edit ? `<button type="button" class="kol-chat" data-k="m:${id}" data-chat aria-label="${esc(t("kol.chat.name", { name: k.name }))}">${icon("send", { size: 15 })}<span>${t("kol.chat")}</span></button>` : "<span></span>"}
         <div class="kol-status" data-pop>${may.edit
           ? `<span aria-hidden="true">${t(`kol.status.${k.status || "none"}`)}</span><select data-k="s:${id}" data-status aria-label="${esc(`${t("kol.status")} ${k.name}`)}">${k.status ? "" : `<option value="" selected>${t("kol.status.none")}</option>`}${KOL_STATUSES.map((s) => `<option value="${s}"${s === k.status ? " selected" : ""}>${t(`kol.status.${s}`)}</option>`).join("")}</select>${icon("chevronDown", { size: 15 })}`
           : `<span>${t(`kol.status.${k.status || "none"}`)}</span>`}</div>
@@ -262,6 +267,24 @@ function cardHTML(k, ctx) {
       ${open ? detailHTML(k, ctx) : ""}
     </li>`;
 }
+
+// A yes: a box to tick for whoever may, its state in words for the rest. In
+// the opened row it also says who gave it and when.
+function okHTML(k, { brandId, may, at }, side, look = "") {
+  const tick = k.ok[side];
+  const mine = kolOkMine(brandId, side, tick);
+  const word = t(look === "kol-ok-main" ? "kol.ok.agree" : may.client && side === "klien" ? "kol.ok.you" : `kol.ok.${side}`);
+  const big = look === "kol-ok-big";
+  const noted = side === "klien" && tick && getBrand(brandId).members?.[tick.by]?.klien !== true;
+  const who = !big ? "" : `<small>${esc(tick ? t(noted ? "kol.ok.noted" : "kol.ok.by", { name: tick.name || word, date: okDate(tick.at) }) : t("kol.ok.notYet"))}</small>`;
+  const body = `<i aria-hidden="true">${tick ? icon("check", { size: big ? 16 : 13 }) : ""}</i><span>${word}${who}</span>`;
+  const cls = `kol-ok${look ? ` ${look}` : ""}${tick ? " is-on" : ""}`;
+  const say = t(side === "klien" ? "kol.ok.say.klien" : "kol.ok.say.wepeka", { name: k.name });
+  return mine
+    ? `<button type="button" class="${cls}" data-pop data-k="${side}${big ? "+" : ""}:${esc(at)}" data-ok="${side}" aria-pressed="${!!tick}" aria-label="${esc(say)}">${body}</button>`
+    : `<span class="${cls}" title="${esc(`${say}: ${tick ? tick.name || "✓" : t("kol.ok.notYet")}`)}">${body}<span class="sr-only">${tick ? "" : t("kol.ok.notYet")}</span></span>`;
+}
+const okDate = (at) => new Date(at).toLocaleDateString(getLang() === "id" ? "id-ID" : "en-GB", { day: "numeric", month: "short" });
 
 // Every platform they're on: its mark, the followers in short ("330K"), and a
 // press opens the profile there.
@@ -277,7 +300,8 @@ function reachHTML(k) {
   return all.join("") || `<span class="kol-blank">${t("kol.noUsername")}</span>`;
 }
 
-function detailHTML(k, { brandId, brief, may, pakets, state, at }) {
+function detailHTML(k, ctx) {
+  const { brandId, brief, may, pakets, state, at } = ctx;
   const price = may.prices ? kolPriceOf(brandId, k.id) : null;
   const wanted = KOL_DEMANDS.filter((d) => k.demand[d]);
   const done = STEPS.indexOf(k.status) + 1;
@@ -285,7 +309,7 @@ function detailHTML(k, { brandId, brief, may, pakets, state, at }) {
   const paket = pakets.find((p) => p.id === k.paket);
   const facts = [
     paket ? `<span>${giftIcon()}${esc(t("kol.paket.named", { name: paket.name }))}${price && paket.value !== null ? ` <b>${rp(paket.value)}</b>` : ""}</span>` : "",
-    k.wa ? `<span>${waIcon(15)}+${esc(k.wa)}</span>` : "",
+    k.wa && !may.client ? `<span>${waIcon(15)}+${esc(k.wa)}</span>` : "",
     ...(!price ? [] : price.ask === null && price.deal === null ? [`<span class="kol-blank">${icon("wallet", { size: 16 })}${t("kol.price.empty")}</span>`] : [
       price.ask === null ? "" : `<span>${icon("wallet", { size: 16 })}${t("kol.price.ask")} <b>${rp(price.ask)}</b></span>`,
       price.deal === null ? "" : `<span>${icon("check", { size: 16 })}${t("kol.price.deal")} <b>${rp(price.deal)}</b></span>`,
@@ -298,6 +322,7 @@ function detailHTML(k, { brandId, brief, may, pakets, state, at }) {
         ${KOL_ON(k).length ? `<ul class="kol-about">${KOL_ON(k).map((on) => { const name = kolNameOn(k, on), n = k.reach[on]; return `<li>${kolPlatformIcon(on)}${name ? `<a href="${esc(profileLink(on, name))}" target="_blank" rel="noopener noreferrer">@${esc(name)}</a>` : t(`kol.on.${on}`)}${n === undefined ? "" : ` <span>${t("kol.followers", { n: formatNumber(n) })}</span>`}</li>`; }).join("")}</ul>` : ""}
         ${may.edit ? `<button type="button" class="btn btn-primary kol-chat-wide" data-k="w:${esc(at)}" data-chat>${icon("send", { size: 16 })}${t("kol.chat")}</button>` : ""}
         ${k.note ? `<p class="kol-note">${esc(k.note)}</p>` : ""}
+        <div class="kol-yes" role="group" aria-label="${esc(t("kol.ok.name", { name: k.name }))}"><span class="kol-label">${t("kol.ok")}</span><div>${KOL_OK.map((side) => okHTML(k, ctx, side, "kol-ok-big")).join("")}</div></div>
         ${done ? `<ol class="kol-steps" aria-hidden="true">${STEPS.map((s, i) => `<li${i < done ? ' class="is-done"' : ""}>${t(`kol.status.${s}`)}</li>`).join("")}</ol>` : ""}
         ${askHTML(k, wanted, may, state.asks.has(at), at)}
         ${postedHTML(k, may, state.links.get(at), at)}
@@ -373,6 +398,8 @@ function wire(scope, root, brandId, brand, state, refresh) {
   on("[data-brand-brief]", "click", () => openBrandBrief(brandId, brand));
   on("[data-pakets]", "click", () => openPakets(brandId, brand));
   on("[data-pesan]", "click", () => openPesan(brandId, brand));
+  on("[data-klien]", "click", () => openToClient(brandId, brand));
+  on("[data-ok]", "click", (el, id) => { state.pop = el.dataset.k; setKolOk(brandId, id, el.dataset.ok, el.getAttribute("aria-pressed") !== "true"); });
   on("[data-chat]", "click", (_el, id) => openChat(brandId, brand, kolOf(id)));
   on("[data-open]", "click", (el, _id, _e, at) => { state.pop = el.dataset.k; if (!state.open.delete(at)) state.open.add(at); refresh(); });
   // Typing brings the list up under the field when it starts far down the
@@ -619,6 +646,19 @@ function openKategori(brandId, kat, after = () => {}) {
       });
     },
   });
+}
+
+// Whether the brand's client sees the list. Off until the account says so: the
+// notes on it were written for the team (owner, 2027-01-02).
+async function openToClient(brandId, brand) {
+  const on = !brand.kolKlien;
+  const names = kolClients(brand).map((m) => m.name || m.email).filter(Boolean);
+  const yes = await confirmDialog({
+    title: esc(t(on ? "kol.client.title" : "kol.client.closeTitle", { brand: brand.name })),
+    message: on ? `${t("kol.client.body")}<br><br>${esc(names.length ? t("kol.client.who", { names: names.join(", ") }) : t("kol.client.nobody"))}` : t("kol.client.closeBody"),
+    confirmLabel: t(on ? "kol.client.yes" : "kol.client.no"),
+  });
+  if (yes) setKolClient(brandId, on);
 }
 
 const closeFoot = (save = "btn-primary") => `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn ${save}" data-save>${t("common.save")}</button>`;

@@ -1,7 +1,8 @@
 // KOL (js/kol.js, js/store.js "KOL", js/views/kol.js), 2027-01-01: Wepeka's
 // own page. The list is for Wepeka's whole team; the money only for the
 // account itself and team members with the Admin role — whoever may not see a
-// price never even asks for one; a client and a client's own staff get nothing.
+// price never even asks for one. A client gets nothing until the account opens
+// the list to them (kolKlien): then they look, without prices, and say yes.
 import { test, describe, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -145,6 +146,94 @@ describe("the price gate in the data", () => {
     await flush();
     assert.equal(listens("kolPrices").length, 0);
     assert.equal(listens("kol").length, 1);
+  });
+});
+
+// Two yeses per KOL (owner, 2027-01-02): the client's and Wepeka's.
+describe("approval", () => {
+  const openTo = (on = true) => __docs.set("brands/b1", { ...BRAND, members: structuredClone(MEMBERS), kolKlien: on });
+  const ok = (id) => store.listKols("b1").find((k) => k.id === id).ok;
+  const okWrites = () => ops().filter((o) => o.path.includes("/kolOk/"));
+
+  test("who ticks what, and only on a list the account opened", () => {
+    const shared = { ...BRAND, kolKlien: true };
+    for (const [uid, sides] of [[W, ["klien", "wepeka"]], ["u-admin", ["klien", "wepeka"]], ["u-smm", []], ["u-view", []], ["u-custom", []], ["u-klien", ["klien"]], ["u-klien-tim", []], ["u-staff", []], ["u-editor", []], ["u-off", []], ["u-stranger", []]]) assert.deepEqual(K.kolOkSides(shared, uid), sides, uid);
+    assert.deepEqual(K.kolOkSides(BRAND, "u-klien"), []);
+    for (const uid of ["u-staff", "u-editor", "u-klien-tim"]) assert.equal(K.canOpenKol(shared, uid), false, uid);
+    assert.deepEqual([K.canOpenKol, K.canSeeKolPrices, K.canEditKol, K.canManageKol].map((f) => f(shared, "u-klien")), [true, false, false, false]);
+    for (const off of [{ disabled: true }, { seatPaused: true }]) assert.equal(K.canOpenKol({ ...shared, members: { "u-klien": { ...MEMBERS["u-klien"], ...off } } }, "u-klien"), false);
+    assert.equal(K.canOpenKol({ ...shared, ownerId: "u-owen" }, "u-klien"), false, "a customer's brand has no KOL");
+    assert.equal(K.kolClients(BRAND).length, 1);
+  });
+
+  test("the client sees the list without a price, ticks theirs and nothing else", async () => {
+    openTo();
+    await open("u-klien");
+    assert.equal(store.kolState("b1"), "ready");
+    assert.equal(store.listKols("b1").length, 2);
+    assert.equal(listens("kolPrices").length, 0);
+    assert.equal(store.kolPriceOf("b1", "k1"), null);
+    assert.ok(moreAppsFor("b1").includes(KOL_APP));
+    __writes.length = 0;
+    store.setKolOk("b1", "k1", "klien", true);
+    store.setKolOk("b1", "k1", "wepeka", true);
+    store.setKolOk("b1", "nobody", "klien", true);
+    store.setKolStatus("b1", "k1", "batal");
+    store.updateKol("b1", "k1", { note: "x" });
+    store.setKolDemand("b1", "k1", "story", true);
+    store.deleteKol("b1", "k1");
+    store.setKolClient("b1", false);
+    await flush();
+    assert.deepEqual(ops().map((o) => o.path), ["brands/b1/kolOk/k1"]);
+    assert.ok(!("wepeka" in ops()[0].data), "the other yes isn't touched, so two at once both count");
+    assert.deepEqual([ok("k1").klien.by, ok("k1").klien.name, ok("k1").wepeka], ["u-klien", "Klien", null]);
+    store.setKolOk("b1", "k1", "klien", false);
+    await flush();
+    assert.equal(ok("k1").klien, null);
+  });
+
+  test("an admin ticks Wepeka's, and the client's for one who answered elsewhere, but takes none of theirs back", async () => {
+    openTo();
+    __docs.set("brands/b1/kolOk/k1", { ownerId: W, brandId: "b1", klien: { by: "u-klien", name: "Klien", at: 5 } });
+    await open("u-admin");
+    __writes.length = 0;
+    store.setKolOk("b1", "k1", "klien", false);
+    await flush();
+    assert.equal(okWrites().length, 0);
+    store.setKolOk("b1", "k1", "wepeka", true);
+    store.setKolOk("b1", "k2", "klien", true);
+    await flush();
+    assert.deepEqual([ok("k1").klien.by, ok("k1").wepeka.by, ok("k2").klien.by, ok("k2").klien.name], ["u-klien", "u-admin", "u-admin", "Nave"]);
+    store.setKolOk("b1", "k2", "klien", false);
+    await flush();
+    assert.equal(ok("k2").klien, null, "what an admin noted, an admin takes back");
+  });
+
+  for (const uid of ["u-smm", "u-view", "u-custom"]) test(`${uid}: sees both yeses, ticks none`, async () => {
+    __docs.set("brands/b1/kolOk/k1", { ownerId: W, brandId: "b1", wepeka: { by: W, name: "Wepeka", at: 5 } });
+    await open(uid);
+    assert.equal(ok("k1").wepeka.name, "Wepeka");
+    __writes.length = 0;
+    for (const side of K.KOL_OK) store.setKolOk("b1", "k1", side, side === "klien");
+    await flush();
+    assert.equal(ops().length, 0);
+  });
+
+  test("only the account opens the list to a client, and a KOL that goes takes its yeses along", async () => {
+    await open("u-admin");
+    __writes.length = 0;
+    store.setKolClient("b1", true);
+    await flush();
+    assert.equal(ops().length, 0);
+    await open(W);
+    store.setKolClient("b1", true);
+    await flush();
+    assert.equal(__docs.get("brands/b1").kolKlien, true);
+    store.setKolOk("b1", "k1", "wepeka", true);
+    await flush();
+    store.deleteKol("b1", "k1");
+    await flush();
+    assert.ok(!__docs.has("brands/b1/kolOk/k1") && !__docs.has("brands/b1/kol/k1"));
   });
 });
 
@@ -491,7 +580,7 @@ describe("where it shows", () => {
   });
   test("the store's brand purge takes KOL along on Wepeka's account only", () => {
     const src = readFileSync(new URL("../js/store.js", import.meta.url), "utf8");
-    assert.match(src, /BRAND_SUBCOLLECTIONS = \["assets", "sales", "kol", "kolPrices"\]/);
+    assert.match(src, /BRAND_SUBCOLLECTIONS = \["assets", "sales", "kol", "kolPrices", "kolOk"\]/);
     assert.match(src, /BRAND_SUBCOLLECTIONS\.filter\(\(x\) => isAdmin\(ownerUid\) \|\| !WEPEKA_SUBCOLLECTIONS\.includes\(x\)\)/);
   });
 });
@@ -504,9 +593,11 @@ describe("firestore.rules", () => {
   const block = (path) => rules.slice(rules.indexOf(`match /brands/{brandId}/${path} {`)).split("\n    }")[0];
   const level = fn("kolLevel"), writes = fn("kolWrites"), prices = fn("kolPriceWrites"), shape = fn("kolShape");
 
-  test("who opens it: Wepeka's brands, its account and its marked team, no client", () => {
+  test("who opens it: Wepeka's brands, its account, its marked team, and a client the account opened it to", () => {
     assert.ok(level.includes(`b.ownerId != '${W}' ? 0`), "a customer's brand stops first");
-    assert.match(level, /get\('tim', false\) != true \|\| me\.get\('klien', false\) == true\s*\|\| me\.get\('disabled', false\) == true \|\| me\.get\('seatPaused', false\) == true \? 0/);
+    assert.match(level, /me\.get\('disabled', false\) == true \|\| me\.get\('seatPaused', false\) == true \? 0/);
+    assert.match(level, /me\.get\('klien', false\) == true \? \(me\.get\('tim', false\) != true && b\.get\('kolKlien', false\) == true \? -1 : 0\)\s*: me\.get\('tim', false\) != true \? 0/);
+    assert.match(rules.slice(rules.indexOf("function ownerOnlyKeys()")).split("}")[0], /'kolKlien'/, "only the account opens it to a client");
     assert.match(level, /get\('preset', ''\) == 'admin' && me\.get\('custom', false\) != true \? 3/);
     assert.match(level, /can\(b, 'create', 'edit'\) \? 2 : 1;/);
   });
@@ -516,7 +607,7 @@ describe("firestore.rules", () => {
     assert.match(at, /allow create, update: if request\.auth != null && kolPriceWrites\(brandId, kolId\);/);
     assert.match(at, /allow delete: if request\.auth != null && kolDeletes\(brandId\);/);
     assert.match(prices, /return kolLevel\(b\) == 3 && kolStamped\(brandId, b\) && \(/);
-    assert.match(fn("kolDeletes"), /kolLevel\(brandAt\(brandId\)\) == 3 && ownerActive/);
+    assert.match(fn("kolDeletes"), /kolLevel\(brandAt\(brandId\)\) == 3 && \(resource == null \|\| ownerActive/);
     assert.ok(!/>=/.test(at + prices.replace(/size\(\) <= \d+/g, "")));
   });
   test("the same words and fields as the app", () => {

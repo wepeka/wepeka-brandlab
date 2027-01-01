@@ -213,7 +213,7 @@ service cloud.firestore {
     // connections, the owner's own chats and the owner's rating settings.
     function ownerOnlyKeys() {
       return ['ownerId', 'members', 'memberIds', 'ownerName', 'archived', 'deletedAt', 'instagram', 'facebook', 'ads',
-        'chatSessions', 'companion', 'teamSettings', 'createdAt'];
+        'chatSessions', 'companion', 'teamSettings', 'createdAt', 'kolKlien'];
     }
     // A brand doc (content, campaign, series) a member may read: it sits in
     // a brand they're on and carries that brand's owner. Members query with
@@ -431,16 +431,19 @@ service cloud.firestore {
     //      Wepeka (members.{uid}.tim, set by api/team.js setTim) as Admin
     //   2  status, group, demand, brief and note: Tim Wepeka who edit content
     //   1  looks, without prices: the rest of Tim Wepeka
-    //   0  nothing: a client, a client's own staff whatever their role,
-    //      every customer's brand
+    //  -1  the brand's client, once the account opened the list to them
+    //      (kolKlien): looks without prices, and says yes (kolOk)
+    //   0  nothing: a client before that, a client's own staff whatever
+    //      their role, every customer's brand
     // Worked out once per request (let): Firestore stops a request at 1,000
     // expressions, and asking this per rule went over it.
     function kolLevel(b) {
       let me = memberOf(b);
       return b.ownerId != 'iSwfTtIQm6VkYoHFbI6wl7BzBF53' ? 0
         : b.ownerId == request.auth.uid ? 3
-        : !(me.get('role', '') in ['editor', 'viewer']) || me.get('tim', false) != true || me.get('klien', false) == true
-            || me.get('disabled', false) == true || me.get('seatPaused', false) == true ? 0
+        : !(me.get('role', '') in ['editor', 'viewer']) || me.get('disabled', false) == true || me.get('seatPaused', false) == true ? 0
+        : me.get('klien', false) == true ? (me.get('tim', false) != true && b.get('kolKlien', false) == true ? -1 : 0)
+        : me.get('tim', false) != true ? 0
         : me.get('preset', '') == 'admin' && me.get('custom', false) != true ? 3
         : can(b, 'create', 'edit') ? 2 : 1;
     }
@@ -510,12 +513,38 @@ service cloud.firestore {
         : kolId.matches('[A-Za-z0-9][A-Za-z0-9_-]{0,127}') && kolKeys(d, ['ask', 'deal', 'paid', 'note'])
           && kolNumber(d, 'ask') && kolNumber(d, 'deal') && d.get('paid', false) is bool && kolText(d, 'note', 500));
     }
+    // (A KOL nobody said yes to has no kolOk doc: deleting it still passes.)
     function kolDeletes(brandId) {
-      return (kolLevel(brandAt(brandId)) == 3 && ownerActive(resource.data.ownerId)) || (isAdminUser() && isOwner(resource.data));
+      return (kolLevel(brandAt(brandId)) == 3 && (resource == null || ownerActive(resource.data.ownerId))) || (isAdminUser() && isOwner(resource.data));
     }
     match /brands/{brandId}/kol/{kolId} {
-      allow read: if request.auth != null && (kolLevel(brandAt(brandId)) >= 1 || (isAdminUser() && isOwner(resource.data)));
+      allow read: if request.auth != null && (kolLevel(brandAt(brandId)) != 0 || (isAdminUser() && isOwner(resource.data)));
       allow create, update: if request.auth != null && kolWrites(brandId, kolId);
+      allow delete: if request.auth != null && kolDeletes(brandId);
+    }
+    // Who said yes: the client's and Wepeka's, each signed by whoever ticks it.
+    // A client writes theirs and nothing else; an admin writes Wepeka's, and
+    // the client's for one who answered elsewhere, but takes none of theirs back.
+    function kolOkWrites(brandId, kolId) {
+      let b = brandAt(brandId);
+      let level = kolLevel(b);
+      let d = request.resource.data;
+      let was = resource == null ? {} : resource.data;
+      let klien = was.get('klien', null);
+      return (level == 3 || level == -1) && kolStamped(brandId, b) && kolKeys(d, ['klien', 'wepeka'])
+        && (resource != null || exists(/databases/$(database)/documents/brands/$(brandId)/kol/$(kolId)))
+        && kolTick(d.get('klien', null), klien) && kolTick(d.get('wepeka', null), was.get('wepeka', null))
+        && (level == 3
+          ? d.get('klien', null) == klien || klien == null || b.members.get(klien.by, {}).get('klien', false) != true
+          : d.get('wepeka', null) == was.get('wepeka', null));
+    }
+    function kolTick(v, was) {
+      return v == was || v == null || (v.keys().hasOnly(['by', 'name', 'at']) && v.by == request.auth.uid
+        && v.name is string && v.name.size() <= 120 && v.at is number);
+    }
+    match /brands/{brandId}/kolOk/{kolId} {
+      allow read: if request.auth != null && (kolLevel(brandAt(brandId)) != 0 || (isAdminUser() && isOwner(resource.data)));
+      allow create, update: if request.auth != null && kolOkWrites(brandId, kolId);
       allow delete: if request.auth != null && kolDeletes(brandId);
     }
     match /brands/{brandId}/kolPrices/{kolId} {
