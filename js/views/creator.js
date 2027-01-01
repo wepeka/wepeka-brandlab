@@ -40,7 +40,7 @@ import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
 import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
-import { canSeePosting, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
+import { canSeePosting, waitsForMyCheck, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
@@ -911,6 +911,13 @@ function paint(root, brandId, state, refresh) {
   const selected = !overview && state.selectedId ? getContent(state.selectedId) : null;
   if (guided && selected) {
     const cur = currentStep(selected);
+    // A client opens a cut that waits for their answer on the cut itself,
+    // also when the team approved it first and the piece already stands at
+    // Upload: there they saw no video and no "Setujui" (2027-01-01).
+    if (!state.viewStep && cur === "upload" && !state.lastStep?.startsWith(`${selected.id}:`) && waitsForMyCheck(selected)) {
+      state.viewStep = "edit";
+      state.toVideo = true;
+    }
     // Only an earlier step opens to look back — and, on Wepeka's own
     // account, Edit (the video) any time, to drop in a cut early.
     // The video moved it on by itself (approved, or a first cut by someone
@@ -2619,7 +2626,7 @@ function workspaceHTML(c, step, { campaigns, series, state, docked }) {
       <div class="cw-card">
         <textarea class="cw-title" id="f-title" rows="1" maxlength="160" placeholder="${escapeHtml(t("cw.titlePh"))}" aria-label="${escapeHtml(t("cw.titleAria"))}">${escapeHtml(c.title || "")}</textarea>
         ${metaRowHTML(c, step)}
-        ${review ? `<div class="cw-review">${icon("info", { size: 14 })}<span>${t("cw.review", { step: stepLabel(step, c) })}</span><button type="button" class="btn btn-secondary btn-sm" id="cw-review-back">${t("cw.review.back", { step: stepLabel(cur, c) })}${icon("arrowRight", { size: 13 })}</button></div>` : ""}
+        ${review && !(step === "edit" && waitsForMyCheck(c)) ? `<div class="cw-review">${icon("info", { size: 14 })}<span>${t("cw.review", { step: stepLabel(step, c) })}</span><button type="button" class="btn btn-secondary btn-sm" id="cw-review-back">${t("cw.review.back", { step: stepLabel(cur, c) })}${icon("arrowRight", { size: 13 })}</button></div>` : ""}
         ${stepNoteHTML(c, step)}
         <div class="cw-body">${body}</div>
       </div>

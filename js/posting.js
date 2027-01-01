@@ -183,6 +183,9 @@ export function isClientView(x) {
   if (!b || isWepekaDesk() || isBrandEditor(b) || isTimOn(b)) return false;
   return isAdmin(b.ownerId) ? isClientMember(b) || brandRole(b) === "editor" : isClientMember(b);
 }
+// A cut sent to this client that waits for their answer: what they open the
+// piece for.
+export const waitsForMyCheck = (c) => isClientView(c) && postingState(c) === "client";
 export const canSeePosting = (x) => canUsePosting(x) || isClientView(x);
 // Who makes the videos, in the client's words: Wepeka on Wepeka's brands,
 // else the brand owner's name (any owner's Klien since 2026-11-24).

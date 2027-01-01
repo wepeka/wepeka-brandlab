@@ -169,3 +169,29 @@ test("the box that sends to the client is on Upload too, until the client approv
     assert.equal(P.clientOnUpload(c, p(), undefined), false);
   } finally { auth.currentUser = was; }
 });
+
+test("the client's piece waits for their check: so it opens on the video; the team's own view doesn't", async () => {
+  const was = auth.currentUser;
+  try {
+    const brand = {
+      id: "b-k", ownerId: "u-rina", name: "Rina Kopi", createdAt: 1, memberIds: ["u-klien"], ownerName: "Rina",
+      members: { "u-klien": { role: "viewer", klien: true, name: "Klien" } },
+    };
+    const v = { id: "a", n: 0, kind: "video", status: "approved", drive: { id: "d1", ext: "mp4" } };
+    const c = (status) => ({ id: "c3", brandId: "b-k", title: "Kopi", status: "editing", posting: { finalId: "a", versions: [v], notes: [], ...(status ? { client: { versionId: "a", status } } : {}) } });
+    __docs.set("brands/b-k", brand);
+    __docs.set("memberships/u-klien", { ownerIds: ["u-rina"], brands: { "b-k": { ownerId: "u-rina", role: "viewer", klien: true, brandName: "Rina Kopi", ownerName: "Rina" } } });
+    await store.initStore("u-klien");
+    await flush();
+    auth.currentUser = { uid: "u-klien", getIdToken: async () => "t" };
+    assert.equal(P.isClientView(c()), true);
+    assert.equal(P.waitsForMyCheck(c("waiting")), true);
+    for (const s of ["approved", "revision", null]) assert.equal(P.waitsForMyCheck(c(s)), false, String(s));
+    __reset();
+    __docs.set("brands/b-k", brand);
+    await store.initStore("u-rina");
+    await flush();
+    auth.currentUser = { uid: "u-rina", getIdToken: async () => "t" };
+    assert.equal(P.waitsForMyCheck(c("waiting")), false, "the owner keeps opening on Upload");
+  } finally { auth.currentUser = was; }
+});
