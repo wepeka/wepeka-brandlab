@@ -31,7 +31,7 @@ import { isAdmin, currentUid, currentName } from "./account.js";
 import { can, roleOfMember } from "./permissions.js";
 import { approvalsOf, approvalStand, approveCut, unapproveCut, dropApproval, canApproveCut, approversOf, approverChoices } from "./approvals.js";
 import { volumeHTML, wireVolume } from "./volume.js";
-import { setSoloCheck, stageOf } from "./stage-colors.js";
+import { setSoloCheck, stageOf, mayGoUp, cutMark, STATUS_STEP } from "./stage-colors.js";
 import { driveStatus, connectDrive, disconnectDrive, ensureFolders, uploadToDrive, driveVideoURL, driveImageURL, renameDriveFile } from "./drive.js";
 import { outboxSupported, restoreOutbox, connectOutbox, grantOutbox, outboxFileURL, outboxThumb, writeDecisions, addToOutbox, writeRootFile } from "./outbox.js";
 import { syncOutbox, versionIdOf, FORMAT_OF, editorVersionOf, editorVersionIndex, noteForEditor, writeEditorQueue, setDesk } from "./outbox-sync.js";
@@ -2423,6 +2423,86 @@ export function markPostedByHand(contentId, rawLink = "") {
   return true;
 }
 
+// ------------------------------------------------- moving between stages
+// Owner, 2027-01-02: "aku terlanjur klik selesai edit, ternyata itu salah
+// klik. Nah itu bisa aku balikin lagi ke edit, bisa nggak?"
+
+// What keeps a piece out of Upload, in words; "" when nothing does.
+export function uploadHold(c) {
+  if (mayGoUp(c)) return "";
+  const p = postingOf(c);
+  const v = latestOf(p);
+  if (v.status === "revision") return t("post.hold.revision");
+  const s = approvalStand(getBrand(c.brandId), p, v);
+  const names = s.need.length ? s.missing.map((x) => x.name).filter(Boolean).join(", ") : "";
+  return names ? t("post.hold.names", { names }) : t("post.hold.any");
+}
+
+// Brandlab put it on Instagram itself: it's up, whatever stage is picked here.
+const postedByBrandlab = (p) => p.ig?.state === "published" && !!(p.ig.auto || p.ig.mediaId);
+// May "Balikin ke Upload" show on a posted piece: one only marked as posted,
+// with no link to the post.
+export const canUnpost = (c) => { const p = postingOf(c); return !postedByBrandlab(p) && !p.ig?.permalink && !c.publishedUrl; };
+
+// A piece goes to the stage picked by hand ("Balikin ke …", ⋯ → Pindah ke
+// tahap lain). A day booked on Instagram is taken off first, after asking: it
+// would still go up at its hour. → true once it moved.
+export async function moveToStage(contentId, step) {
+  const c = getContent(contentId);
+  const status = Object.keys(STATUS_STEP).find((s) => STATUS_STEP[s] === step);
+  if (!c || !status || stageOf(c) === step) return false;
+  const p = postingOf(c);
+  if (step === "upload" && !mayGoUp(c)) { toast(uploadHold(c), "error"); return false; }
+  if (postedByBrandlab(p)) { toast(t("post.move.live"), "error"); return false; }
+  const booked = p.ig?.state === "scheduled" && (step !== "done" || p.ig.auto);
+  if (booked) {
+    const ok = await confirmDialog({
+      title: t("post.move.bookedTitle"),
+      message: t("post.move.bookedBody", { when: escapeHtml([dayLabel(c.scheduleDate), p.time].filter(Boolean).join(", ")), step: escapeHtml(stepName(step, c)) }),
+      confirmLabel: t("post.move.bookedGo"),
+    });
+    if (!ok) return false;
+    if (p.ig.auto) {
+      try { await cancelInstagramPost(contentId); } catch (e) { toast(t(e.code === "busy" ? "post.ig.err.busy" : "post.ig.err.server"), "error"); return false; }
+    }
+  }
+  const now = getContent(contentId);
+  if (!now) return false;
+  const patch = {
+    status,
+    ...(now.posting?.ig && (booked || step !== "done") ? { posting: { ...postingOf(now), ig: null, fb: null } } : {}),
+    ...(step === "done" ? (now.publishedDate ? {} : { publishedDate: localISODate() }) : now.status === "published" ? { publishedDate: "" } : {}),
+  };
+  // Where the video puts it anyway needs no mark; any other pick stands until
+  // the video changes (js/stage-colors.js stageOf).
+  patch.stageHand = stageOf({ ...now, ...patch, stageHand: "" }) === step ? "" : cutMark(now);
+  updateContent(contentId, patch);
+  return true;
+}
+
+// "Batalkan" on the toast right after a stage button: taken BEFORE the press,
+// it puts back everything that press changed.
+const STAGE_FIELDS = { status: "idea", stageHand: "", publishedDate: "", publishedUrl: "", platform: "", uploadedPlatforms: {} };
+export function stageUndo(contentId) {
+  const c = getContent(contentId);
+  const was = Object.fromEntries(Object.entries(STAGE_FIELDS).map(([k, none]) => [k, structuredClone(c?.[k] ?? none)]));
+  const ig = structuredClone(c?.posting?.ig ?? null), fb = structuredClone(c?.posting?.fb ?? null);
+  const at = c ? stageOf(c) : "idea";
+  return {
+    label: t("common.undo"),
+    run: () => {
+      const now = getContent(contentId);
+      if (!now) return;
+      // A booking that was taken off never comes back this way: the piece would
+      // say "terjadwal" and nothing would go up.
+      const unbooked = ig?.state === "scheduled" && !now.posting?.ig;
+      const igBack = !unbooked && JSON.stringify(now.posting?.ig ?? null) !== JSON.stringify(ig);
+      updateContent(contentId, { ...was, ...(igBack ? { posting: { ...postingOf(now), ig, fb } } : {}) });
+      toast(t("cw.back.done", { step: stepName(at, now) }));
+    },
+  };
+}
+
 // A phone or tablet: nothing to drag a file onto, the gallery instead.
 const isTouch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
@@ -3042,7 +3122,7 @@ async function cutChecked(c, v, { title, note = "", confirmLabel }) {
 // (posting.checked). Someone working alone is only asked when it's a double.
 async function finalChecked(c, v, words) {
   const p = postingOf(c);
-  if (!v || p.finalId !== v.id || p.checked?.[v.id] || isClientView(c) || !["ready", "scheduled", "failed"].includes(postingState(c))) return true;
+  if (!v || p.finalId !== v.id || p.checked?.[v.id] || isClientView(c) || !["ready", "client", "scheduled", "failed"].includes(postingState(c))) return true;
   if (!isWepekaDesk() && !teamOn(c) && !(await findTwins(c, v))?.length) return true;
   if (!(await cutChecked(c, v, words))) return false;
   const now = postingOf(getContent(c.id));
@@ -3217,8 +3297,11 @@ function postHTML(c, p, key, handle, posting = null) {
   }
   // Until a video is approved and the account is connected, this step is
   // one line saying what unlocks it — no greyed-out form to puzzle over.
+  // One approval opens it (owner, 2027-01-02: "kalau udah di approve salah 1
+  // baru bisa di upload"): the team's own is enough while the client still looks.
+  const open = key === "ready" || (key === "client" && mayGoUp(c));
   // Ready: the copy buttons sit by the caption box (it copies what's in it).
-  const capCopy = key === "ready" ? `<span class="pst-cap-copy">${kitCopyHTML(c, "caption", t("pqu.copyCaption"), "is-main")}${kitCopyHTML(c, "tags", t("pqu.copyTagsShort"))}</span>` : "";
+  const capCopy = open ? `<span class="pst-cap-copy">${kitCopyHTML(c, "caption", t("pqu.copyCaption"), "is-main")}${kitCopyHTML(c, "tags", t("pqu.copyTagsShort"))}</span>` : "";
   const caption = `<div class="field"><label for="pst-caption">${t("post.ig.caption")} <span class="pst-count" id="pst-count">${(c.caption || "").length}/2200</span>${capCopy}</label><textarea class="textarea" id="pst-caption" rows="4" maxlength="2200" placeholder="${escapeHtml(t("post.ig.captionPh"))}">${escapeHtml(c.caption || "")}</textarea></div>`;
   // The day and hour it goes up, settable from the start (the slot on
   // Instagram is only booked once a cut is approved).
@@ -3230,8 +3313,10 @@ function postHTML(c, p, key, handle, posting = null) {
   // before it was approved): "Sudah tayang" is always one click away
   // (owner, 2026-11-13).
   const byHand = `<div class="pst-decide pst-byhand"><button type="button" class="btn btn-secondary" id="pst-posted">${icon("check", { size: 15 })}${t("post.ig.alreadyPosted")}</button><small>${t("post.ig.byHandHint")}</small></div>`;
-  if (key !== "ready" || (!handle && !byHandOnly)) {
-    return `<section class="pst-block pst-post is-locked">${acct}${when}${caption}<p class="pst-hint">${icon("lock", { size: 13 })}${!handle && !byHandOnly ? t("post.ig.connectHint") : t("post.ig.needApproval")}</p>${byHand}</section>`;
+  // Not approved: nothing here takes it up, "Sudah tayang" included.
+  if (!open) return `<section class="pst-block pst-post is-locked">${acct}${when}${caption}<p class="pst-hint">${icon("lock", { size: 13 })}${escapeHtml(uploadHold(c) || t("post.ig.needApproval"))}</p></section>`;
+  if (!handle && !byHandOnly) {
+    return `<section class="pst-block pst-post is-locked">${acct}${when}${caption}<p class="pst-hint">${icon("lock", { size: 13 })}${t("post.ig.connectHint")}</p>${byHand}</section>`;
   }
   // Facebook too (owner, 2026-11-07): one switch, remembered for the brand.
   const brand = getBrand(c.brandId);
@@ -3242,6 +3327,7 @@ function postHTML(c, p, key, handle, posting = null) {
   return `
     <section class="pst-block pst-post">
       ${acct}
+      ${key === "client" ? `<p class="pst-hint">${icon("info", { size: 13 })}${t("post.hold.clientOpen")}</p>` : ""}
       ${uploadKitHTML(c)}
       ${when}
       ${caption}
@@ -3714,8 +3800,9 @@ function wire(root, contentId, ui, repaint) {
   qs("#pst-posted", root)?.addEventListener("click", () => {
     const link = readLink();
     if (link === null) return;
+    const undo = stageUndo(contentId);
     markPostedByHand(contentId, link);
-    toast(t("post.toast.posted"));
+    toast(t("post.toast.posted"), "success", { action: link ? null : undo });
     repaint();
   });
   qs("#pst-ig-save", root)?.addEventListener("click", () => {
@@ -3741,7 +3828,7 @@ function wire(root, contentId, ui, repaint) {
     if (postingOf(getContent(contentId)).ig?.auto) {
       try { await cancelInstagramPost(contentId); } catch (e) { toast(t(e.code === "busy" ? "post.ig.err.busy" : "post.ig.err.server"), "error"); return; }
     }
-    updateContent(contentId, { status: "editing", posting: { ...postingOf(getContent(contentId)), ig: null, fb: null } });
+    updateContent(contentId, { status: "editing", stageHand: "", posting: { ...postingOf(getContent(contentId)), ig: null, fb: null } });
     toast(t("post.toast.unscheduled"));
     repaint();
   });

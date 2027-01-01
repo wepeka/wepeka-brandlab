@@ -23,11 +23,29 @@ export function stageOf(c) {
   if (by === "done" || !p) return by;
   if (p.ig?.state === "published") return "done";
   const last = p.versions?.at?.(-1);
-  if (!last || (c.stageHand && c.stageHand === cutMark(c))) return by;
-  if (["scheduled", "failed"].includes(p.ig?.state)) return "upload";
+  if (!last) return by;
+  // Booked: it goes up at its hour, whatever stage was picked by hand
+  // (moving it back takes the booking off first, js/posting.js moveToStage).
+  if (p.ig?.state === "scheduled") return "upload";
+  const open = mayGoUp(c);
+  if (c.stageHand && c.stageHand === cutMark(c)) return by === "upload" && !open ? "edit" : by;
+  if (p.ig?.state === "failed" && open) return "upload";
   // Someone working alone doesn't approve their own cut (js/posting.js isSoloBrand).
-  if (last.status === "pending" ? solo(c) : p.finalId && p.versions.some((v) => v.id === p.finalId && v.status === "approved")) return "upload";
-  // Sent back for changes: it's being edited again, whatever was booked.
-  return by === "upload" && last.status !== "revision" ? "upload" : "edit";
+  if (last.status === "pending" ? solo(c) : isFinal(p)) return "upload";
+  // Sent back for changes, or nobody approved it yet: it's still at Edit,
+  // also when "Selesai editing" was pressed.
+  return by === "upload" && open && last.status !== "revision" ? "upload" : "edit";
+}
+const isFinal = (p) => !!p?.finalId && p.versions.some((v) => v.id === p.finalId && v.status === "approved");
+// May this piece go up (owner, 2027-01-02: "kalau udah di approve salah 1 baru
+// bisa di upload")? Its newest cut needs one approval, the team's or the
+// client's; a brand that named who approves needs all of them, and only then
+// is there a `finalId` (js/approvals.js). Someone working alone approves
+// nothing, and a piece whose video isn't in Brandlab has nothing to approve.
+export function mayGoUp(c) {
+  const p = c?.posting;
+  const last = p?.versions?.at?.(-1);
+  if (!last || solo(c)) return true;
+  return last.status !== "pending" && isFinal(p);
 }
 export const stageColor = (c) => STEP_COLOR[stageOf(c)];

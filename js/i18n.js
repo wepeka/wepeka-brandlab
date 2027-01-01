@@ -181,6 +181,7 @@ const CORE = {
   // Shared across views
   "common.untitled": { en: "Untitled", id: "Tanpa judul" },
   "common.cancel": { en: "Cancel", id: "Batal" },
+  "common.undo": { en: "Undo", id: "Batalkan" },
   "common.edit": { en: "Edit", id: "Edit" },
   "common.remove": { en: "Remove", id: "Hapus" },
   "common.scheduled": { en: "Scheduled", id: "Terjadwal" },

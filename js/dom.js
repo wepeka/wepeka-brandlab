@@ -204,24 +204,36 @@ export function revealStepTop(el, margin = 12) {
   window.scrollTo(0, Math.max(0, window.scrollY + top - offset));
 }
 
-export function toast(message, type = "success") {
+// `action` = { label, run }: one button on the toast ("Batalkan"), which then
+// stays long enough to reach. Only the newest one is ever up: the older one's
+// undo belongs to a press that isn't the last anymore.
+export function toast(message, type = "success", { action = null } = {}) {
   const root = document.getElementById("toast-root");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
   const glyph = type === "success"
     ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg>'
     : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/></svg>';
-  el.innerHTML = `${glyph}<span>${escapeHtml(message)}</span>`;
+  el.innerHTML = `${glyph}<span>${escapeHtml(message)}</span>${action ? `<button type="button" class="toast-act">${escapeHtml(action.label)}</button>` : ""}`;
   // An error is announced at once (role=alert, on top of #toast-root's
   // polite live region) and stays up twice as long — it usually says what
   // to do next, which takes longer to read than "Tersimpan".
   const isError = type === "error";
   if (isError) el.setAttribute("role", "alert");
+  if (action) {
+    root.querySelectorAll(".toast:not(.error)").forEach((old) => old.remove());
+  }
   root.appendChild(el);
-  setTimeout(() => {
+  const leave = () => {
+    if (action) globalThis.removeEventListener?.("hashchange", leave);
     el.classList.add("is-leaving");
     setTimeout(() => el.remove(), 220);
-  }, isError ? 6000 : 3200);
+  };
+  const timer = setTimeout(leave, action ? 7000 : isError ? 6000 : 3200);
+  if (!action) return;
+  // Another page: it would sit on that page's own buttons.
+  globalThis.addEventListener?.("hashchange", leave);
+  el.querySelector(".toast-act").addEventListener("click", () => { clearTimeout(timer); leave(); action.run(); });
 }
 
 // Full-screen black "welcome" bumper, shown once right after someone lands

@@ -685,6 +685,7 @@ export default {
         "Belum pernah mengedit? Ada **tutorial** CapCut dan Edits.",
         "**Pilih video** (MP4 atau MOV, posisi berdiri 9:16, maksimal 300 MB). Untuk carousel, pilih semua slidenya.",
         "Tidak menyimpan videonya di Brandlab? Tekan saja **Selesai editing**.",
+        "Salah menekan? Tekan **Batalkan** di bawah layar, atau **Balikin ke Edit** di bagian bawah tahap Upload.",
       ],
     },
     "cek-video-dan-minta-revisi": {

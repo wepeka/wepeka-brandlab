@@ -38,9 +38,9 @@ import { wireMic, attachMic } from "../voice-input.js";
 import { openHookTemplatePicker } from "../hook-template-picker.js";
 import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
-import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
+import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf } from "../stage-colors.js";
 import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
-import { canSeePosting, waitsForMyCheck, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts, thumbKitHTML, wireUploadKit } from "../posting.js";
+import { canSeePosting, waitsForMyCheck, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts, thumbKitHTML, wireUploadKit, uploadHold, canUnpost, moveToStage, stageUndo } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
@@ -70,8 +70,8 @@ function updateContent(id, patch) {
 // Best-effort desktop notification — always toasts too, since Notification
 // permission can be denied/unsupported and the in-app confirmation should
 // never depend on it.
-function notify(title, body) {
-  toast(`${title} — ${body}`);
+function notify(title, body, action = null) {
+  toast(`${title} — ${body}`, "success", { action });
   if (typeof Notification === "undefined") return;
   if (Notification.permission === "granted") {
     new Notification(title, { body });
@@ -1496,8 +1496,9 @@ function paint(root, brandId, state, refresh) {
   const markShotBig = qs("#mark-shot-big", root);
   if (markShotBig) {
     markShotBig.addEventListener("click", () => {
+      const undo = stageUndo(selected.id);
       updateContent(selected.id, { status: "editing" });
-      notify(t("cr.notify.toEditing"), t("cr.notify.toEditingBody", { title: selected.title || t("common.untitled") }));
+      notify(t("cr.notify.toEditing"), t("cr.notify.toEditingBody", { title: selected.title || t("common.untitled") }), undo);
     });
   }
   wirePostingMounts(root);
@@ -1513,8 +1514,13 @@ function paint(root, brandId, state, refresh) {
   const markEditedBig = qs("#mark-edited-big", root);
   if (markEditedBig) {
     markEditedBig.addEventListener("click", () => {
-      updateContent(selected.id, { status: "scheduled" });
-      notify(t("cr.notify.ready"), t("cr.notify.readyBody", { title: selected.title || t("common.untitled") }));
+      // Approved while this page stood open, or not: asked again at the press.
+      const hold = uploadHold(getContent(selected.id) || selected);
+      if (hold) { toast(hold, "error"); return; }
+      const undo = stageUndo(selected.id);
+      // No mark left from an earlier "Balikin ke Edit": it's really done now.
+      updateContent(selected.id, { status: "scheduled", stageHand: "" });
+      notify(t("cr.notify.ready"), t("cr.notify.readyBody", { title: selected.title || t("common.untitled") }), undo);
     });
   }
   // 6.3: the schedule date field moved here from the Content Editor drawer
@@ -1557,13 +1563,14 @@ function paint(root, brandId, state, refresh) {
       // uploaded to — campaign targets count content by platform, and an
       // untagged post used to count toward no Social Media Growth at all.
       const firstTicked = selected.platform ? null : uploadPlatformOptions(selected).find((p) => uploadedPlatforms[p.id]);
+      const undo = stageUndo(selected.id);
       updateContent(selected.id, {
         uploadedPlatforms,
         ...(firstTicked ? { platform: firstTicked.name } : {}),
         status: "published",
         publishedDate: selected.publishedDate || localISODate(),
       });
-      notify(t("cr.notify.published"), t("cr.notify.publishedBody", { title: selected.title || t("common.untitled") }));
+      notify(t("cr.notify.published"), t("cr.notify.publishedBody", { title: selected.title || t("common.untitled") }), undo);
     });
   }
 
@@ -2580,7 +2587,22 @@ function editStepHTML(c, { review }) {
   return `
     ${isDesigned(c) ? "" : clipsBoxHTML(c)}
     ${canSeePosting(c) ? `${editTipsToo(c) ? editAppsSimpleHTML() : ""}${postingMountHTML(c, "video")}` : editAppsSimpleHTML()}
-    ${review || isClientOnly(c) ? "" : nextBtnHTML("mark-edited-big", t("cr.doneEditing"), "upload", { check: true })}`;
+    ${review || isClientOnly(c) ? "" : holdHTML(c) || nextBtnHTML("mark-edited-big", t("cr.doneEditing"), "upload", { check: true })}`;
+}
+// A video nobody approved yet doesn't go on to Upload: the line says what
+// opens it, where the button would be (owner, 2027-01-02: "kalau udah di
+// approve salah 1 baru bisa di upload"). Approving moves it on by itself.
+function holdHTML(c) {
+  const hold = uploadHold(c);
+  return hold ? `<p class="cw-hold">${icon("lock", { size: 15 })}<span>${escapeHtml(hold)}</span></p>` : "";
+}
+
+// The stage before this one, one tap away at the foot of every step: pressed
+// "Selesai" by mistake (owner, 2027-01-02). Not on a post that is really up.
+function stepBackHTML(c, step) {
+  const prev = STEP_KEYS[STEP_KEYS.indexOf(step) - 1];
+  if (!prev || (step === "done" && !canUnpost(c))) return "";
+  return `<div class="cw-stepback"><button type="button" data-back-step="${prev}">${icon("chevronLeft", { size: 14 })}${t("cw.back.to", { step: stepLabel(prev, c) })}</button></div>`;
 }
 
 function uploadStepHTML(c, { review }) {
@@ -2630,9 +2652,9 @@ function workspaceHTML(c, step, { campaigns, series, state, docked }) {
       <div class="cw-card">
         <textarea class="cw-title" id="f-title" rows="1" maxlength="160" placeholder="${escapeHtml(t("cw.titlePh"))}" aria-label="${escapeHtml(t("cw.titleAria"))}">${escapeHtml(c.title || "")}</textarea>
         ${metaRowHTML(c, step)}
-        ${review && !(step === "edit" && waitsForMyCheck(c)) ? `<div class="cw-review">${icon("info", { size: 14 })}<span>${t("cw.review", { step: stepLabel(step, c) })}</span><button type="button" class="btn btn-secondary btn-sm" id="cw-review-back">${t("cw.review.back", { step: stepLabel(cur, c) })}${icon("arrowRight", { size: 13 })}</button></div>` : ""}
+        ${review && !(step === "edit" && waitsForMyCheck(c)) ? `<div class="cw-review">${icon("info", { size: 14 })}<span>${t("cw.review", { step: stepLabel(step, c), cur: stepLabel(cur, c) })}</span>${STEP_KEYS.indexOf(step) < STEP_KEYS.indexOf(cur) && (cur !== "done" || canUnpost(c)) ? `<button type="button" class="btn btn-secondary btn-sm" data-back-step="${step}">${icon("chevronLeft", { size: 13 })}${t("cw.back.to", { step: stepLabel(step, c) })}</button>` : ""}<button type="button" class="btn btn-secondary btn-sm" id="cw-review-back">${t("cw.review.back", { step: stepLabel(cur, c) })}${icon("arrowRight", { size: 13 })}</button></div>` : ""}
         ${stepNoteHTML(c, step)}
-        <div class="cw-body">${body}</div>
+        <div class="cw-body">${body}${review ? "" : stepBackHTML(c, step)}</div>
       </div>
     </div>`;
 }
@@ -2852,6 +2874,21 @@ function lookOnly(root) {
   qs(".cw-layout", root)?.classList.add("is-look");
 }
 
+// Moved by hand: the page opens on the stage it's at now, and the toast can
+// take it back. The look-back closes first: the save repaints at once.
+async function goToStage(state, selected, step) {
+  const undo = stageUndo(selected.id);
+  const was = state.viewStep;
+  const at = currentStep(selected);
+  const booked = selected.posting?.ig?.state === "scheduled";
+  state.viewStep = null;
+  if (!(await moveToStage(selected.id, step))) { state.viewStep = was; return; }
+  const back = STEP_KEYS.indexOf(step) < STEP_KEYS.indexOf(at);
+  // Its schedule is off Instagram for good (they were asked): no "Batalkan".
+  const unbooked = booked && !getContent(selected.id)?.posting?.ig;
+  toast(t(back ? "cw.back.done" : "cw.stage.moved", { step: stepLabel(step, selected) }), "success", { action: unbooked ? null : { ...undo, run: () => { state.lastStep = null; undo.run(); } } });
+}
+
 function openStageMenu(root, brandId, state, selected, btn) {
   const r = btn.getBoundingClientRect();
   const menu = openMenu(btn, { top: r.bottom + 6, left: Math.max(8, r.right - 240) });
@@ -2872,15 +2909,11 @@ function openStageMenu(root, brandId, state, selected, btn) {
     } else if (act === "stage") {
       const overlay = openModal({
         title: t("cw.stage.title"),
-        bodyHTML: `<div class="cw-stage-pick">${STEP_KEYS.map((k) => `<button type="button" class="cw-stage-opt${currentStep(selected) === k ? " is-on" : ""}" data-to-step="${k}" style="--sc:${STEP_COLOR[k]};"><span class="cw-step-dot">${STEP_KEYS.indexOf(k) + 1}</span>${stepLabel(k, selected)}</button>`).join("")}</div>`,
+        bodyHTML: `<div class="cw-stage-pick">${STEP_KEYS.map((k) => `<button type="button" class="cw-stage-opt${currentStep(selected) === k ? " is-on" : ""}" data-to-step="${k}" style="--sc:${STEP_COLOR[k]};"><span class="cw-step-dot">${STEP_KEYS.indexOf(k) + 1}</span>${stepLabel(k, selected)}${k === "upload" && uploadHold(selected) ? `<small>${icon("lock", { size: 12 })}${t("cw.stage.locked")}</small>` : ""}</button>`).join("")}</div>`,
       });
       overlay.querySelectorAll("[data-to-step]").forEach((b) => b.addEventListener("click", () => {
-        const status = Object.keys(STATUS_STEP).find((s) => STATUS_STEP[s] === b.dataset.toStep);
         closeOverlay(overlay);
-        if (!status || b.dataset.toStep === currentStep(selected)) return;
-        // Picked by hand: it stands until the video changes (js/stage-colors.js).
-        updateContent(selected.id, { status, stageHand: cutMark(selected), ...(status === "published" && !selected.publishedDate ? { publishedDate: localISODate() } : {}) });
-        state.viewStep = null;
+        goToStage(state, selected, b.dataset.toStep);
       }));
     } else if (act === "delete") {
       const ok = await confirmDialog({
@@ -2924,13 +2957,15 @@ function wireSimple(root, brandId, state, refresh, selected) {
     state.stepChanged = true;
     repaint();
   }));
+  qsa("[data-back-step]", root).forEach((btn) => btn.addEventListener("click", () => goToStage(state, selected, btn.dataset.backStep)));
   qs("#cw-review-back", root)?.addEventListener("click", () => { state.viewStep = null; state.stepChanged = true; repaint(); });
   qs("#cw-to-script", root)?.addEventListener("click", () => {
     updateContent(selected.id, { status: "draft" });
   });
   qs("#cw-to-shoot", root)?.addEventListener("click", () => {
+    const undo = stageUndo(selected.id);
     updateContent(selected.id, { status: "production" });
-    notify(t("cr.notify.toShooting"), t("cr.notify.toShootingBody", { title: selected.title || t("common.untitled") }));
+    notify(t("cr.notify.toShooting"), t("cr.notify.toShootingBody", { title: selected.title || t("common.untitled") }), undo);
   });
   qs("#cw-menu", root)?.addEventListener("click", (e) => openStageMenu(root, brandId, state, selected, e.currentTarget));
   qs("#cw-chat-open", root)?.addEventListener("click", () => {

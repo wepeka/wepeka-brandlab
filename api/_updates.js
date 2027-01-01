@@ -29,6 +29,25 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2027-01-02-balikin-tahap",
+    kind: "feature",
+    title: "Salah klik? Tahap konten bisa dibalikin",
+    body: "Terlanjur menekan **Selesai editing** padahal videonya belum beres? Sekarang kontennya bisa kamu balikin ke tahap sebelumnya.\n\n- Begitu tahapnya pindah, ada tombol **Batalkan** di bawah layar\n- Lewat dari itu, di bagian bawah tiap tahap ada **Balikin ke Edit**, **Balikin ke Syuting**, dan seterusnya\n- Konten yang sudah dijadwalkan juga bisa dibalikin. Brandlab bertanya dulu, karena jadwalnya ikut dibatalkan\n- Kalau kamu bekerja bareng tim atau klien, tahap **Upload** baru kebuka setelah videonya disetujui. Cukup satu orang, kecuali kamu sudah memilih siapa saja yang harus menyetujui",
+    steps: [
+      "Buka **Create**, lalu **Creator**, dan pilih kontennya.",
+      "Baru saja salah klik? Tekan **Batalkan** di pesan yang muncul di bawah layar.",
+      "Pesannya sudah hilang? Geser ke bagian paling bawah, lalu tekan **Balikin ke Edit**.",
+      "Videonya sudah siap? Tekan **Setujui**, dan tahap **Upload** langsung kebuka.",
+    ],
+    images: [
+      { src: "/assets/announcements/2027-01-02/batalkan.jpg", caption: "Setelah Selesai editing ditekan, tombol Batalkan muncul di bawah layar." },
+      { src: "/assets/announcements/2027-01-02/balikin-hp.jpg", caption: "Di HP juga bisa. Tekan Balikin ke Edit kalau videonya masih mau diubah." },
+      { src: "/assets/announcements/2027-01-02/upload-terkunci.jpg", caption: "Videonya belum disetujui, jadi Upload masih terkunci." },
+    ],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Creator",
+  },
+  {
     id: "2027-01-02-thumbnail",
     kind: "feature",
     title: "Thumbnail: pasang sendiri, lalu unduh waktu mau upload",

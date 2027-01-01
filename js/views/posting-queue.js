@@ -9,7 +9,7 @@ import { icon } from "../icons.js";
 import { qs, qsa, escapeHtml, toast } from "../dom.js";
 import { t } from "../i18n.js";
 import { createArtSVG } from "../create-art.js";
-import { canUsePosting, canSeePosting, postingState, openPosting, stateColor, stateLabelOf, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, ensureVideoCodes, isClientView } from "../posting.js";
+import { canUsePosting, canSeePosting, postingState, openPosting, stateColor, stateLabelOf, uploadKitHTML, uploadCopyHTML, wireUploadKit, markPostedByHand, stageUndo, ensureVideoCodes, isClientView } from "../posting.js";
 import { videoCode } from "../video-codes.js";
 import { matchesQuery } from "../search-text.js";
 import { stageOf } from "../stage-colors.js";
@@ -136,8 +136,9 @@ export function render(root, { brandId }) {
     qsa("[data-u-posted]", root).forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.uPosted;
       const link = qs(`[data-u-link="${CSS.escape(id)}"]`, root)?.value || "";
+      const undo = stageUndo(id);
       if (!markPostedByHand(id, link)) { toast(t("post.ig.linkBad"), "error"); return; }
-      toast(t("post.toast.posted"), "success");
+      toast(t("post.toast.posted"), "success", { action: link.trim() ? null : undo });
     }));
   };
 

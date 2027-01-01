@@ -2462,6 +2462,8 @@ body.tour-active .tour-pill, body.chat-page-open .tour-pill, body.script-focus-o
 .toast.success svg{ color: var(--health-good); }
 .toast.error svg{ color: var(--health-poor); }
 .toast svg{ width:16px; height:16px; }
+/* One button on a toast ("Batalkan", js/dom.js). */
+.toast-act{ flex:none; margin:-6px -8px -6px 4px; min-height:36px; padding:0 14px; border:0; border-radius:999px; background: var(--text); color: var(--bg-raised); font:inherit; font-weight:800; cursor:pointer; }
 
 /* "Brandlab sudah diperbarui · Muat ulang" (js/update-notice.js): a tab opened
    before the latest deploy. Top centre, stays until reloaded or closed. */
@@ -8068,6 +8070,14 @@ main.view.is-arriving > .cl{ animation:none; }
 .cw-stage-opt{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:16px; background: var(--surface-2); color: var(--text); font:inherit; font-size:14px; font-weight:800; cursor:pointer; text-align:left; }
 .cw-stage-opt .cw-step-dot{ background: var(--sc); color:#1b1a17; }
 .cw-stage-opt.is-on{ border-color: var(--text); }
+.cw-stage-opt small{ display:inline-flex; align-items:center; gap:4px; margin-left:auto; font-size:12px; font-weight:700; color: var(--text-muted); }
+/* What keeps the piece at Edit, where its button would be; and the way back
+   to the stage before, at the foot of every step. */
+.cw-hold{ display:flex; align-items:flex-start; gap:8px; margin:20px 0 0; font-size:14px; font-weight:700; line-height:1.45; }
+.cw-hold svg{ flex:none; margin-top:2px; }
+.cw-stepback{ margin-top:14px; }
+.cw-stepback button{ display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 10px 0 0; border:0; background:none; color: var(--text-muted); font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; }
+.cw-stepback button:hover{ color: var(--text); text-decoration:underline; text-underline-offset:3px; }
 
 /* The chat docked beside the piece (Tanya Brandlab, js/consultant-panel.js
    dockChat): placed over .cw-dock-slot by Creator. */

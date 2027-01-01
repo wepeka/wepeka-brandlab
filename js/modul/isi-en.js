@@ -683,6 +683,7 @@ export default {
         "Never edited before? There's a CapCut and Edits **tutorial**.",
         "**Choose video** (MP4 or MOV, upright 9:16, 300 MB at most). For a carousel, choose all the slides.",
         "Not keeping the video in Brandlab? Just press **Done editing**.",
+        "Pressed it by mistake? Press **Undo** at the bottom of the screen, or **Move back to Edit** at the foot of the Upload step.",
       ],
     },
     "cek-video-dan-minta-revisi": {
