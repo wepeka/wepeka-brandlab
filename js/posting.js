@@ -1627,7 +1627,7 @@ function paint(root, contentId, ui, repaint) {
 
   // Upload step: only the posting — the day, hour, caption, posted.
   if (ui.part === "post") {
-    root.innerHTML = postHTML(c, p, key, handle, POSTING.get(contentId));
+    root.innerHTML = `${clientOnUpload(c, p, v) ? clientHTML(c, p, v, key) : ""}${postHTML(c, p, key, handle, POSTING.get(contentId))}`;
     wire(root, contentId, ui, repaint);
     return;
   }
@@ -1808,12 +1808,13 @@ function wireClientFiles(root, c) {
 // tombol download video di brandlab di antreannya?"): the cut straight from
 // the Mac folder (or Wepeka's own Drive), saved under its code like the
 // client's copy ("QKC-36 · Revisi 11.mp4", "QKC-36 · FINAL.mp4").
-function ownFiles(c, cut) {
+// fromFolder false: its copy in Drive, also on the laptop that holds the file.
+function ownFiles(c, cut, fromFolder = null) {
   const v = playCut(c, cut);
   const base = videoCode(c) || String(c.title || "video").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40);
   const tag = v.status === "approved" ? "FINAL" : versionLabel(v);
   let files = [];
-  if (readsFromMac(v, OUT.connected, c)) {
+  if (fromFolder ?? readsFromMac(v, OUT.connected, c)) {
     files = (v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file]).filter(Boolean).map((f) => ({ local: f, from: f }));
   } else if (v.driveFiles?.length) {
     files = v.driveFiles.map((f) => ({ id: f.id, from: f.name || "" }));
@@ -2643,6 +2644,17 @@ export function clientDriveLine(brand) {
 // The client's way in: the brand's Antrean Video in Brandlab.
 export const clientQueueURL = (brandId) => `${location.origin}/#/brand/${brandId}/content/creator`;
 
+// An approved cut opens on Upload (js/stage-colors.js stageOf), and the box
+// that sends it to the client was only on Edit: people who had always sent
+// it from here found no button (2027-01-01). So Upload shows the same box,
+// for the same people, until the client has approved that cut.
+export function clientOnUpload(c, p, v) {
+  const brand = getBrand(c.brandId);
+  if (!v || !(clientsOf(brand).length || p.client)) return false;
+  if (!teamOn(brand) && (isBrandEditor(brand) || !clientsOf(brand).length)) return false;
+  return !(p.client?.status === "approved" && p.client.versionId === v.id);
+}
+
 function clientHTML(c, p, v, key) {
   if (["scheduled", "published", "failed"].includes(key) && !p.client) return "";
   const cl = p.client;
@@ -2772,12 +2784,44 @@ async function freshFile(contentId, files) {
   return !twins.length || askTwinUpload({ twins, code: videoCode });
 }
 
+// The cut as files for the client's Drive: { files, poster }. From the folder
+// whenever this laptop holds it, whoever is signed in. Until 2027-01-01 only
+// Wepeka's Mac did that: a teammate's laptop went for the copy in Drive as
+// soon as there was one, asked Drive for a file without an id (ownFiles gave
+// the folder's names) and every send ended in "Gagal mengirim ke klien". It
+// reached laptops without a Drive of their own on 2026-12-30, when their cuts
+// began to be copied into Wepeka's (copyTargets).
+export async function cutFilesToSend(c, v) {
+  const p = postingOf(c);
+  const copied = !!(v.drive?.id || v.driveFiles?.length);
+  if (v.local && p.local?.key && OUT.connected && holdsHere(c, v)) {
+    try {
+      const files = await Promise.all(localNames(v).map((n) => outboxFile(p.local.key, n)));
+      return { files, poster: v.kind === "set" ? null : await posterBlob(p, v) };
+    } catch (e) {
+      // Moved or renamed in the folder: its copy in Drive is the same cut.
+      if (!copied) throw e;
+      console.warn("[posting] not in the folder any more, sending the Drive copy", e);
+    }
+  }
+  // The same copy the player uses, in the owner's own Drive or a teammate's.
+  const key = deskDriveKey(c, v);
+  const files = [];
+  for (const f of ownFiles(c, v, false)) {
+    const blob = await (await fetch(await driveVideoURL(f.id, { key }))).blob();
+    files.push(new File([blob], f.name, { type: blob.type || "video/mp4" }));
+  }
+  const poster = v.kind !== "set" && v.drive?.poster
+    ? await driveImageURL(v.drive.poster, { key }).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null) : null;
+  return { files, poster };
+}
+
 async function sendCut(contentId, versionId, repaint) {
   const c = getContent(contentId);
   const p = postingOf(c);
   const v = p.versions.find((x) => x.id === versionId);
   const here = !!(v?.local && p.local?.key && OUT.connected && holdsHere(c, v));
-  const fromDrive = (!isWepekaDesk() || !here) && !!(v?.drive?.id || v?.driveFiles?.length);
+  const fromDrive = !here && !!(v?.drive?.id || v?.driveFiles?.length);
   if (!fromDrive && !here) { toast(t("post.client.needFolder"), "error"); return; }
   if (!teamOn(c) && !deskOn(c) && v.status !== "approved") { toast(t("post.client.needApproval"), "error"); return; }
   if (clientDriveLine(getBrand(c.brandId)).tone !== "on") { toast(t("post.client.driveOff"), "error"); return; }
@@ -2793,21 +2837,7 @@ async function sendCut(contentId, versionId, repaint) {
     // editor's cut showed here, the server had no version, four "Gagal
     // mengirim" in a row): let it get there first.
     if (!(await flushPendingWrites(UNSAVED_WAIT))) throw Object.assign(new Error("unsaved"), { code: "unsaved" });
-    let files;
-    let poster = null;
-    if (fromDrive) {
-      // The cut read back from the owner's own Drive (the same copy the player uses).
-      files = [];
-      for (const f of ownFiles(c, v)) {
-        const blob = await (await fetch(await driveVideoURL(f.id, { key: deskDriveKey(c, v) }))).blob();
-        files.push(new File([blob], f.name, { type: blob.type || "video/mp4" }));
-      }
-      if (v.kind !== "set" && v.drive?.poster) poster = await driveImageURL(v.drive.poster, { key: deskDriveKey(c, v) }).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null);
-    } else {
-      const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
-      files = await Promise.all(names.map((n) => outboxFile(p.local.key, n)));
-      poster = v.kind === "set" ? null : await posterBlob(p, v);
-    }
+    const { files, poster } = await cutFilesToSend(c, v);
     const send = () => sendToClient({
       contentId, versionId, kind: v.kind || "video", code: videoCode(c), files, poster,
       onProgress: (f) => {
