@@ -18,6 +18,7 @@
 //     fb: { state: "scheduled"|"waiting"|"sent"|"done"|"failed"|"skipped", page, permalink, error },  // the brand's Facebook Page, after Instagram
 //     editor: { status: "requested"|"done"|"cancelled", requestedAt, version, message, noteIds },  // "Send to editor"
 //     thumb: { status: "requested"|"done"|"cancelled", requestedAt, version, at, message, had, file },  // "Ask editor to make thumbnail"
+//     cover, covers, thumbFrom, coverFile, coverOff, coverAt,  // the thumbnail (js/thumbnail.js)
 //   }
 // The files live in the person's OWN Google Drive (js/drive.js), in
 // Brandlab / brand / month / piece folders — Brandlab keeps no copy (owner
@@ -25,7 +26,7 @@
 // Scheduling still only marks the piece until the server worker exists; that
 // worker will copy the final cut to a short-lived spot for Instagram to
 // fetch (.claude/social-hub/ARSITEKTUR.md).
-import { listBrands, getBrand, updateBrand, listContent, getContent, createContent, updateContent, changePosting, setContentQuiet, localISODate, onChange as onStoreChange, isClientMember, brandRole, canEditBrand, scopeBrandId, isTimOn } from "./store.js";
+import { listBrands, getBrand, updateBrand, listContent, getContent, createContent, updateContent, changePosting, setContentQuiet, setPostingQuiet, localISODate, onChange as onStoreChange, isClientMember, brandRole, canEditBrand, scopeBrandId, isTimOn } from "./store.js";
 import { isAdmin, currentUid, currentName } from "./account.js";
 import { can, roleOfMember } from "./permissions.js";
 import { approvalsOf, approvalStand, approveCut, unapproveCut, dropApproval, canApproveCut, approversOf, approverChoices } from "./approvals.js";
@@ -42,6 +43,7 @@ import { askCutCheck, askTwinUpload, twinsOf, twinMap } from "./cut-check.js";
 import { sendToClient, cleanPreviews, keepFinalOnly, clientDecide, clientViewKey, editorViewKey } from "./review-share.js";
 import { flushPendingWrites } from "./firebase.js";
 import { postToInstagram, shareToFacebook, cancelInstagramPost } from "./ig-post.js";
+import { THUMB_ACCEPT, THUMB_MAX_BYTES, isThumbFile, isImageSrc, thumbExt, thumbType, coverNameFor, thumbFileName, coverInDrive, thumbAlone, withThumb, withCover, withoutThumb, coverMissingHere, smallInstead, newerThanSent, toJpeg } from "./thumbnail.js";
 import { icon } from "./icons.js";
 import { qs, qsa, toast, escapeHtml, openMenu, closeMenu, resizeImageFile } from "./dom.js";
 import { confirmDialog, openModal, closeOverlay } from "./modals.js";
@@ -1051,19 +1053,24 @@ export function wireEditStepVideo(root, { onChange } = {}) {
     const show = (src) => { if (src && el.isConnected) { el.style.backgroundImage = `url("${src}")`; el.classList.add("has-img"); } };
     // The client: the cover of the cut sent to them, from their Drive.
     if (isClientView(c)) {
-      const poster = !clientDriveGap(c) ? clientPosterOf(c) : "";
+      const newer = newerThanSent(c);
+      const poster = !newer && !clientDriveGap(c) ? clientPosterOf(c) : "";
+      if (newer) show(newer);
       if (poster) clientVideoURL(c, poster).then(show).catch(() => {});
       return;
     }
     const key = c.posting?.local?.key;
     const last = latestOf(postingOf(c));
     if (key && last?.local && OUT.connected && holdsHere(c, last)) {
-      outboxThumb(key, last, c.posting.cover).then(show).catch(() => {});
+      const small = smallInstead(c);
+      if (small) show(small);
+      else outboxThumb(key, last, c.posting.cover).then(show).catch(() => {});
     } else if (usesOutbox(c) && key && !OUT.checked) {
       ensureOutbox().then(() => { if (OUT.connected && el.isConnected) wireEditStepVideo(root, { onChange }); });
     } else {
-      // Everyone else: the still saved next to the cut in Drive.
-      posterURL(c)?.then(show).catch(() => {});
+      // Everyone else: its thumbnail, or the still saved next to the cut in Drive.
+      if (isImageSrc(c.thumbnail)) show(c.thumbnail);
+      else posterURL(c)?.then(show).catch(() => {});
     }
   });
 }
@@ -1291,21 +1298,215 @@ async function addLocalVersion(contentId, file, onChange) {
   }
 }
 
-// A cover picked from the video or from an image: into the post's folder,
-// then chosen.
-async function addCover(contentId, blob, name, repaint) {
-  const key = postingOf(getContent(contentId)).local?.key;
-  if (!key) return;
-  const [brandFolder, folder] = key.split("/");
+// ---------------------------------------------------------------- thumbnail
+// One thumbnail per piece (js/thumbnail.js), set from the Edit step or the
+// Upload step, on a phone or a laptop. It shows at once (the small one in the
+// piece); the image as it was picked goes into the piece's folder when this
+// laptop has it, and into Google Drive, so it can be taken along in full size
+// from any device.
+
+// Who may change it: whoever may write the piece (firestore.rules: `thumbnail`
+// needs "create · edit").
+export const mayThumb = (c) => !!c && !isClientOnly(c) && canEditBrand(getBrand(c.brandId));
+// The piece's folder is open on this laptop.
+const coverFolderHere = (c) => !!c?.posting?.local?.key && OUT.connected && holdsHere(c, null);
+const SAVING_THUMB = new Map(); // contentId → the cover whose full size is on its way to Drive
+// The one shown: { local } from the folder, { src } the small one, null = none.
+export function thumbShown(c) {
+  const p = postingOf(c);
+  if (p.cover && (p.covers || []).includes(p.cover) && coverFolderHere(c)) return { local: p.cover };
+  return isImageSrc(c?.thumbnail) ? { src: c.thumbnail } : null;
+}
+
+// The full-size image into Drive, next to the piece's cuts. Only on brands
+// whose Drive the others can read back (canUsePosting); elsewhere, and with
+// no Drive connected, the small one is what there is.
+async function keepFullThumb(contentId, file, name) {
+  const c = getContent(contentId);
+  if (!c || isClientView(c) || !canUsePosting(c)) return true;
+  await checkDrive().catch(() => {});
+  const targets = copyTargets(c);
+  if (!targets.length) return true;
+  const ext = thumbExt(file);
+  const typed = new File([file], name, { type: thumbType(ext) });
+  for (const { by, key } of targets) {
+    try {
+      const folderId = await ensureFolders(driveFolderPath(getBrand(c.brandId), c), { key });
+      const up = await uploadToDrive(typed, { name: thumbFileName({ code: videoCode(c), title: c.title, ext }), folderId, key });
+      const p = postingOf(getContent(contentId));
+      // Another one was picked, or it was taken off, while this went up.
+      if (p.cover === name) setPostingQuiet(contentId, "coverFile", { id: up.id, of: name, ...(by ? { by } : {}) });
+      return true;
+    } catch (e) {
+      console.warn("[posting] full-size thumbnail not saved in Drive", e);
+    }
+  }
+  return false;
+}
+async function keepFullSoon(contentId, file, name, onChange) {
+  SAVING_THUMB.set(contentId, name);
+  tellWatchers(contentId, true);
+  const kept = await keepFullThumb(contentId, file, name);
+  if (SAVING_THUMB.get(contentId) === name) SAVING_THUMB.delete(contentId);
+  // In the folder it's there in full anyway, and tried again later (coversUp).
+  if (!kept && !(postingOf(getContent(contentId)).covers || []).includes(name)) toast(t("post.tn.smallOnly"), "error");
+  // The page may have been painted anew meanwhile: every open panel hears it.
+  tellWatchers(contentId, true);
+  onChange?.();
+}
+
+// A new thumbnail: an image somebody picked or dropped, or a frame of the video.
+export async function setThumbnail(contentId, file, onChange) {
+  const c = getContent(contentId);
+  if (!file || !mayThumb(c)) return false;
+  if (!isThumbFile(file)) { toast(t("pqu.thumbNotImage"), "error"); return false; }
+  if (file.size > THUMB_MAX_BYTES) { toast(t("post.tn.tooBig"), "error"); return false; }
+  let small;
   try {
-    await addToOutbox({ brandFolder, folder, file: blob, name });
-    const p = postingOf(getContent(contentId));
-    updateContent(contentId, { posting: { ...p, covers: [...new Set([...(p.covers || []), name])], cover: name } });
-    toast(t("post.cover.saved"));
-    repaint();
+    small = await thumbDataURL(file);
   } catch (e) {
-    console.warn("[posting] cover not saved", e);
-    toast(t("post.toast.uploadFailed"), "error");
+    console.warn("[posting] thumbnail not read", e);
+    toast(t("pqu.thumbFailed"), "error");
+    return false;
+  }
+  const name = coverNameFor(file);
+  let folder = false;
+  if (coverFolderHere(c)) {
+    const [brandFolder, dir] = postingOf(c).local.key.split("/");
+    try {
+      await addToOutbox({ brandFolder, folder: dir, file, name });
+      folder = true;
+    } catch (e) {
+      console.warn("[posting] thumbnail not in the folder", e);
+    }
+  }
+  const fresh = getContent(contentId);
+  if (!fresh || !updateContent(contentId, { thumbnail: small, posting: withThumb(postingOf(fresh), name, { folder }) })) return false;
+  toast(t("pqu.thumbSaved"), "success");
+  onChange?.();
+  keepFullSoon(contentId, file, name, onChange);
+  return true;
+}
+
+// Another cover from the piece's folder.
+async function pickCover(contentId, name, onChange) {
+  const c = getContent(contentId);
+  if (!c) return;
+  updateContent(contentId, { posting: withCover(postingOf(c), name) });
+  onChange?.();
+  if (!mayThumb(c) || !coverFolderHere(c)) return;
+  try {
+    const file = await outboxFile(postingOf(c).local.key, name);
+    const small = await thumbDataURL(file);
+    const p = postingOf(getContent(contentId));
+    if (p.cover !== name) return;
+    updateContent(contentId, { thumbnail: small, posting: { ...p, thumbFrom: name } });
+    onChange?.();
+    if (!coverInDrive(p)) keepFullSoon(contentId, file, name, onChange);
+  } catch (e) {
+    console.warn("[posting] cover as thumbnail failed", e);
+  }
+}
+
+// Taken off. Images in the folder or in Drive stay where they are.
+async function removeThumbnail(contentId, onChange) {
+  const c = getContent(contentId);
+  if (!mayThumb(c)) return;
+  if (!(await confirmDialog({ title: t("post.tn.removeTitle"), message: t("post.tn.removeBody"), confirmLabel: t("common.remove") }))) return;
+  updateContent(contentId, { thumbnail: "", posting: withoutThumb(postingOf(getContent(contentId))) });
+  toast(t("post.tn.removed"));
+  onChange?.();
+}
+
+function pickThumb(contentId, onChange) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = THUMB_ACCEPT;
+  input.addEventListener("change", () => { if (input.files[0]) setThumbnail(contentId, input.files[0], onChange); });
+  input.click();
+}
+
+// Whose Drive has the full-size one: undefined = this account can't read it.
+function coverKey(c) {
+  const by = c.posting?.coverFile?.by || brandOfC(c)?.ownerId;
+  if (!by || by === currentUid()) return null;
+  return teamOn(c) ? keyFrom(`${c.brandId}|${by}`, () => editorViewKey(c.brandId, by)) : undefined;
+}
+const blobOf = async (src) => (await fetch(src)).blob();
+// The cover picked, in full: from the folder on this laptop, else from Drive.
+async function coverBlob(c) {
+  const p = postingOf(c);
+  if (!p.cover) return null;
+  if (coverFolderHere(c)) {
+    try { return await outboxFile(p.local.key, p.cover); } catch { /* not in the folder: Drive */ }
+  }
+  const full = coverInDrive(p);
+  const key = full ? coverKey(c) : undefined;
+  if (key === undefined) return null;
+  try { return await blobOf(await driveImageURL(full.id, { key })); } catch (e) { console.warn("[posting] full-size thumbnail not read", e); return null; }
+}
+const smallBlob = async (c) => (isImageSrc(c?.thumbnail) ? blobOf(c.thumbnail) : null);
+// A client reads only their own Drive: the cover that went along with the
+// cut, as long as it's still the one (coverAt: set before that cut was sent).
+async function clientCoverBlob(c) {
+  const p = postingOf(c);
+  const pv = p.previews?.[p.client?.versionId] || p.previews?.[p.finalId];
+  if (!pv?.poster || !p.cover || !p.coverAt || !(pv.at > p.coverAt) || clientDriveGap(c)) return null;
+  try { return await blobOf(await clientVideoURL(c, pv.poster)); } catch { return null; }
+}
+// The thumbnail to take along, as big as there is.
+export async function thumbBlob(c) {
+  if (isClientView(c)) return (await clientCoverBlob(c)) || smallBlob(c);
+  return (thumbAlone(c) ? null : await coverBlob(c)) || smallBlob(c);
+}
+// The cover that goes out with the video (Instagram, the client): the one
+// picked, else the thumbnail. null = none, a frame then.
+async function coverToSend(c) {
+  const blob = (await coverBlob(c)) || (await smallBlob(c).catch(() => null));
+  return blob?.size ? toJpeg(blob) : null;
+}
+
+// On the laptop with the folder: a thumbnail set on a phone comes into the
+// piece's folder, so the folder stays the one place (and the next cut made
+// there sees it); one from the folder goes to Drive, so the phone and the
+// team take it along in full size.
+const COVER_UP_DAYS = 30 * 24 * 60 * 60 * 1000;
+export function coverUpWanted(c, now = Date.now()) {
+  const p = postingOf(c);
+  if (!p.local?.key || isOut(c) || !p.cover || p.thumbFrom !== p.cover || !(p.covers || []).includes(p.cover) || coverInDrive(p)) return null;
+  const last = latestOf(p);
+  return Math.max(p.coverAt || 0, last?.at || 0) > now - COVER_UP_DAYS ? p.cover : null;
+}
+async function coversHome() {
+  for (const b of listBrands()) {
+    for (const c of listContent(b.id)) {
+      const p = postingOf(c);
+      if (!coverMissingHere(p) || isOut(c) || !editsHere(c) || !coverFolderHere(c) || phoneFailed(`home:${c.id}:${p.cover}`)) continue;
+      try {
+        const full = coverInDrive(p) ? await coverBlob(c) : null;
+        const blob = full || (await smallBlob(c));
+        if (!blob?.size) continue;
+        // Only the small one left: that's a JPEG, whatever was picked.
+        const name = full ? p.cover : p.cover.replace(/\.\w+$/, ".jpg");
+        const [brandFolder, folder] = p.local.key.split("/");
+        await addToOutbox({ brandFolder, folder, file: blob, name });
+        const fp = postingOf(getContent(c.id));
+        if (fp.cover === p.cover) updateContent(c.id, { posting: { ...fp, covers: [...new Set([...(fp.covers || []), name])], ...(name !== p.cover ? { cover: name, thumbFrom: name } : {}) } });
+      } catch (e) {
+        PHONE.failed.set(`home:${c.id}:${p.cover}`, Date.now());
+        console.warn("[posting] thumbnail not brought into the folder", e);
+      }
+    }
+  }
+}
+async function coversUp() {
+  for (const b of listBrands()) {
+    for (const c of listContent(b.id)) {
+      const cover = editsHere(c) && coverFolderHere(c) ? coverUpWanted(c) : null;
+      if (!cover || SAVING_THUMB.has(c.id) || phoneFailed(`up:${c.id}:${cover}`) || !copyTargets(c).length) continue;
+      const ok = await outboxFile(postingOf(c).local.key, cover).then((f) => keepFullThumb(c.id, f, cover)).catch(() => false);
+      if (!ok) PHONE.failed.set(`up:${c.id}:${cover}`, Date.now());
+    }
   }
 }
 
@@ -1573,7 +1774,7 @@ function mountPosting(root, { contentId, part = "video", onChange } = {}) {
   uploadWatchers.add(watch);
   // A decision from elsewhere (the client's link, Claude's next cut, another
   // device) shows up here — unless the person is typing.
-  const sig = () => { const c = getContent(contentId); const p = postingOf(c); return JSON.stringify([p.client, Object.keys(p.previews || {}), p.versions.map((v) => [v.id, v.status, v.changeNote]), (p.notes || []).map((n) => [n.id, n.done]), p.ig?.state, p.ig?.permalink, p.fb?.state, p.fb?.permalink, p.finalId, p.approvals, getBrand(c?.brandId)?.approvers?.uids, p.editor?.status, p.thumb?.status, p.cover, (p.covers || []).length, p.time, c?.scheduleDate, c?.caption]); };
+  const sig = () => { const c = getContent(contentId); const p = postingOf(c); return JSON.stringify([p.client, Object.keys(p.previews || {}), p.versions.map((v) => [v.id, v.status, v.changeNote]), (p.notes || []).map((n) => [n.id, n.done]), p.ig?.state, p.ig?.permalink, p.fb?.state, p.fb?.permalink, p.finalId, p.approvals, getBrand(c?.brandId)?.approvers?.uids, p.editor?.status, p.thumb?.status, p.cover, (p.covers || []).length, p.coverFile?.id, (c?.thumbnail || "").length, p.time, c?.scheduleDate, c?.caption]); };
   let seen = sig();
   const offStore = onStoreChange(() => {
     if (!root.isConnected) { offStore(); return; }
@@ -1671,10 +1872,11 @@ function paint(root, contentId, ui, repaint) {
 
     <div class="pst-side">
     ${v ? decideHTML(c, p, v, prev, ui, v.id === latestOf(p).id ? editorBlockHTML(c, ui) : "", isVideo && !needSource) : ""}
+    ${thumbSectionHTML(c, p, v, ui, { frame: isVideo && !needSource && watchesCut(c, v) })}
     ${v && !needSource ? `<section class="pst-block pst-more">
       ${versionsHTML(p, v, up, { sent: !!(p.client || clientsOf(brand).length) })}
       ${ownDownloadHTML(c, v)}
-      ${extrasHTML(p, v, c, ui)}
+      ${extrasHTML(p, v, c)}
       ${v.drive ? whereHTML(brand, c, v) : v.local ? localWhereHTML(p, v) : ""}
     </section>` : ""}
     ${v && (teamOn(brand) || (!isBrandEditor(brand) && clientsOf(brand).length)) ? clientHTML(c, p, v, key) : ""}
@@ -1919,9 +2121,12 @@ export async function copyCutsForPhone() {
   if (PHONE.running || !hasDesk() || !OUT.connected) return;
   PHONE.running = true;
   try {
-    await coversToThumbs();
     await checkDrive();
     for (;;) {
+      // Between two cuts too: a thumbnail doesn't wait for a row of videos.
+      await coversHome();
+      await coversToThumbs();
+      await coversUp();
       let job = null;
       for (const b of listBrands()) {
         for (const c of listContent(b.id)) {
@@ -2140,23 +2345,53 @@ export async function shareUpload(c) {
   }
 }
 
-// The piece's own cover from Creator (a designed thumbnail), saved under
-// its code; a link that won't download opens in a new tab instead.
-export async function downloadCover(c, btn) {
-  const src = String(c?.thumbnail || "");
-  if (!/^(https:|data:image\/)/.test(src) || btn?.disabled) return;
-  const base = videoCode(c) || String(c.title || "cover").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40);
-  const ext = (/^data:image\/(\w+)/.exec(src)?.[1] || /\.(jpe?g|png|webp)(\?|$)/i.exec(src)?.[1] || "jpg").replace("jpeg", "jpg");
-  if (btn) btn.disabled = true;
+// The thumbnail as a file, in full size, named by its code and title
+// ("KP-12 · 5 menu favorit · thumbnail.jpg").
+export async function thumbFile(c) {
+  const blob = await thumbBlob(c);
+  if (!blob?.size) throw new Error("no thumbnail");
+  const ext = thumbExt(blob);
+  return new File([blob], thumbFileName({ code: videoCode(c), title: c.title, ext }), { type: thumbType(ext) });
+}
+// Read and waiting for the tap that opens the phone's share sheet.
+const READY_THUMB = new Map(); // contentId → { file, of }
+const thumbSig = (c) => `${postingOf(c).cover || ""}|${postingOf(c).coverFile?.id || ""}|${(c?.thumbnail || "").length}`;
+const thumbReady = (c) => { const r = READY_THUMB.get(c.id); return r?.of === thumbSig(c) ? r.file : null; };
+// A computer saves it; a phone hands it to the share sheet ("Simpan Gambar"
+// → gallery), where a plain download would hide it in Files. The sheet only
+// opens from a fresh tap: when reading the image took too long, it's the
+// next tap that opens it.
+export async function downloadCover(c, btn, { repaint } = {}) {
+  if (!c || btn?.disabled) return;
+  const label = btn?.innerHTML;
+  const busy = (on) => { if (!btn?.isConnected) return; btn.disabled = on; btn.innerHTML = on ? `<span class="spinner" style="width:14px;height:14px;"></span><span>${t("post.cl.dlMaking")}</span>` : label; };
   try {
-    const blob = await (await fetch(src)).blob();
-    const href = URL.createObjectURL(blob);
-    saveFile(href, `${base} · thumbnail.${ext}`);
-    setTimeout(() => URL.revokeObjectURL(href), 60000);
-  } catch {
-    window.open(src, "_blank", "noopener");
+    let file = thumbReady(c);
+    if (!file) { busy(true); file = await thumbFile(c); }
+    if (!canShareFiles() || !navigator.canShare({ files: [file] })) {
+      const href = URL.createObjectURL(file);
+      saveFile(href, file.name);
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+      return;
+    }
+    READY_THUMB.clear();
+    READY_THUMB.set(c.id, { file, of: thumbSig(c) });
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+      if (e?.name !== "NotAllowedError") throw e;
+      toast(t("pqu.coverReady"), "success");
+      repaint?.();
+    }
+  } catch (e) {
+    console.warn("[upload] thumbnail", e);
+    // An image on somebody else's site (an old post's, from Instagram) can't
+    // be read from here: open it, and say how to keep it.
+    if (thumbAlone(c) && /^https:/.test(c.thumbnail)) { window.open(c.thumbnail, "_blank", "noopener"); toast(t("pqu.coverTab")); }
+    else toast(t("post.dl.failed"), "error");
   } finally {
-    if (btn?.isConnected) btn.disabled = false;
+    busy(false);
   }
 }
 
@@ -2210,22 +2445,37 @@ export function uploadTakeHTML(c) {
   const pct = PREPARING.get(c.id);
   return `<button type="button" class="cl-cta pqu-take" data-u-prep="${escapeHtml(c.id)}" ${pct !== undefined ? "disabled" : ""}><span>${pct !== undefined ? t("pqu.preparing", { pct: Math.round(pct * 100) }) : t("pqu.prepare")}</span><span class="cl-cta-dot pst-dot-drive">${pct !== undefined ? `<span class="spinner" style="width:14px;height:14px;"></span>` : icon("download", { size: 15 })}</span></button>`;
 }
-// The file to take, the cover, the title; `captionCopy` adds the caption and
-// hashtag buttons where the caption isn't shown with its own.
+// The thumbnail's own line (owner, 2026-11-24: "bisa download dan upload
+// thumbnail juga"; 2027-01-02: "di siap upload orang bisa download thumbnail
+// juga"): the image, a button to take it along, one to change it for whoever
+// may. None yet: says so and gives the button that adds one; a client who
+// only reads gets nothing then. A carousel's cover is its first slide, so
+// there it's only offered.
+export function thumbKitHTML(c) {
+  const shown = thumbAlone(c) ? { src: c.thumbnail } : thumbShown(c);
+  const may = mayThumb(c);
+  if (!shown && !may) return "";
+  const pick = (cls, label) => `<label class="${cls} pqu-thumb-pick">${icon("upload", { size: 13 })}${label}<input type="file" accept="${THUMB_ACCEPT}" data-u-thumb="${escapeHtml(c.id)}"></label>`;
+  if (!shown) {
+    return `<div class="pqu-tn is-none">${takesSlides(c) ? "" : `<span>${t("pqu.thumbNone")}</span>`}${pick("btn btn-secondary btn-sm", t("pqu.thumbUpload"))}</div>`;
+  }
+  const label = !canShareFiles() ? "pqu.cover" : thumbReady(c) ? "pqu.coverShare" : "pqu.coverPhone";
+  return `<div class="pqu-tn">
+      ${thumbPicHTML(shown, "pqu-thumb")}
+      <button type="button" class="btn btn-secondary pqu-tn-dl" data-u-cover="${escapeHtml(c.id)}">${icon("download", { size: 15 })}<span>${t(label)}</span></button>
+      ${may ? pick("pqu-tn-change", t("pqu.thumbChange")) : ""}
+    </div>`;
+}
+// The file to take, the thumbnail, the title; `captionCopy` adds the caption
+// and hashtag buttons where the caption isn't shown with its own.
 export function uploadKitHTML(c, { captionCopy = false } = {}) {
   const cut = uploadCutOf(c);
   const share = canShareFiles();
-  // The thumbnail (owner, 2026-11-24: "bisa download dan upload thumbnail
-  // juga"): the piece's own `thumbnail`, set here or in Creator — download
-  // it, or upload / swap it for whoever may edit the brand.
-  const has = /^(https:|data:image\/)/.test(c.thumbnail || "");
-  const mayEdit = !isClientOnly(c) && canEditBrand(getBrand(c.brandId));
-  const pick = (label) => `<label class="pqu-copy pqu-thumb-pick">${icon("upload", { size: 13 })}${label}<input type="file" accept="image/*" data-u-thumb="${escapeHtml(c.id)}" hidden></label>`;
-  const cover = `${has ? `<span class="pqu-thumb" style="background-image:url('${escapeHtml(c.thumbnail.replace(/'/g, "%27"))}')" aria-hidden="true"></span><button type="button" class="pqu-copy" data-u-cover="${escapeHtml(c.id)}">${icon("download", { size: 13 })}${t("pqu.cover")}</button>` : ""}${mayEdit ? pick(t(has ? "pqu.thumbChange" : "pqu.thumbUpload")) : ""}`;
   return `<div class="pqu-kit">
       <div class="pqu-actions">
         ${uploadTakeHTML(c)}
-        <div class="pqu-more">${cover}${uploadCopyHTML(c, "title")}${captionCopy ? `${uploadCopyHTML(c, "caption")}${uploadCopyHTML(c, "tags")}` : ""}</div>
+        ${thumbKitHTML(c)}
+        <div class="pqu-more">${uploadCopyHTML(c, "title")}${captionCopy ? `${uploadCopyHTML(c, "caption")}${uploadCopyHTML(c, "tags")}` : ""}</div>
       </div>
       ${cut && share ? `<small class="pqu-file">${icon("film", { size: 12 })}${escapeHtml(cut.label)}</small>` : ""}
       ${cut && share && READY_FILES.has(c.id) ? `<p class="pqu-hint">${icon("info", { size: 12 })}${t("pqu.shareHint")}</p>` : ""}
@@ -2265,22 +2515,16 @@ export function wireUploadKit(root, { repaint } = {}) {
     if (root.isConnected) repaint?.();
   }));
   qsa("[data-u-share]", root).forEach((b) => b.addEventListener("click", () => shareUpload(getContent(b.dataset.uShare))));
-  qsa("[data-u-cover]", root).forEach((b) => b.addEventListener("click", () => downloadCover(getContent(b.dataset.uCover), b)));
-  qsa("[data-u-thumb]", root).forEach((input) => input.addEventListener("change", async () => {
+  qsa("[data-u-cover]", root).forEach((b) => b.addEventListener("click", () => downloadCover(getContent(b.dataset.uCover), b, { repaint })));
+  qsa("[data-u-thumb]", root).forEach((input) => input.addEventListener("change", () => {
     const file = input.files?.[0];
-    const c = getContent(input.dataset.uThumb);
     input.value = "";
-    if (!file || !c) return;
-    if (!/^image\//.test(file.type)) { toast(t("pqu.thumbNotImage"), "error"); return; }
-    try {
-      updateContent(c.id, { thumbnail: await thumbDataURL(file) });
-      toast(t("pqu.thumbSaved"), "success");
-      repaint?.();
-    } catch (e) {
-      console.error("[upload] thumbnail", e);
-      toast(t("pqu.thumbFailed"), "error");
-    }
+    if (file) setThumbnail(input.dataset.uThumb, file, () => { if (root.isConnected) repaint?.(); });
   }));
+  qsa(".pqu-tn img[data-local-img]", root).forEach((img) => {
+    const key = getContent(img.closest(".pqu-tn").querySelector("[data-u-cover]")?.dataset.uCover)?.posting?.local?.key;
+    if (key) outboxFileURL(key, img.dataset.localImg).then((url) => { img.src = url; }).catch(() => {});
+  });
   qsa("[data-u-copy]", root).forEach((b) => b.addEventListener("click", () => {
     const c = getContent(b.dataset.id);
     if (!c) return;
@@ -2375,26 +2619,50 @@ function formatLineHTML(v) {
   return `<p class="pst-ok">${icon("check", { size: 13 })}${t("post.check.ok")}${v.dur ? ` · ${clock(v.dur)}` : ""}${v.w ? " · 9:16" : ""}</p>`;
 }
 
-// The post's kind and, for a video, its cover — both picked here and
-// written back to the folder for Claude.
+// The post's kind, picked here and written back to the folder for Claude.
 const TYPES = ["reels", "carousel", "foto", "story"];
-function extrasHTML(p, v, c, ui = {}) {
-  const covers = p.covers || [];
-  const videoPost = (v?.kind === "video" || !v?.local) && ["reels", "story", ""].includes(p.type || "");
-  // New covers go into the folder, so only with the folder at hand.
-  const canAdd = !!(v?.local && p.local?.key && OUT.connected && holdsHere(c, v));
-  const thumb = videoPost ? thumbBlockHTML(c, ui) : "";
-  const showCovers = videoPost && (covers.length || canAdd || thumb);
-  const fromEditor = (f) => p.thumb?.file === f ? `<em class="pst-cover-ed">${t("post.thumb.done")}</em>` : "";
+function extrasHTML(p, v, c) {
   return `
     <div class="pst-types" role="group" aria-label="${escapeHtml(t("post.type.label"))}">
       ${TYPES.map((k) => `<button type="button" class="pst-type ${(p.type || "reels") === k ? "is-on" : ""}" data-type="${k}" aria-pressed="${(p.type || "reels") === k}">${icon(k === "carousel" ? "layers" : k === "foto" ? "image" : k === "story" ? "clock" : "play", { size: 13 })}${t(`post.type.${k}`)}</button>`).join("")}
     </div>
-    ${(p.type || "reels") === "reels" && teamOn(c) ? `<label class="pst-switch"><input type="checkbox" id="pst-trialreel" ${p.trialReel ? "checked" : ""}><span><b>${t("post.trialReel.label")}</b><small>${t("post.trialReel.hint")}</small></span></label>` : ""}
-    ${showCovers ? `<div class="pst-covers"><span class="pst-sub">${t("post.cover.label")}</span><div class="pst-cover-row">${covers.map((f) => `<button type="button" class="pst-cover ${p.cover === f ? "is-on" : ""}" data-cover="${escapeHtml(f)}" aria-pressed="${p.cover === f}" title="${escapeHtml(f)}"><img data-local-img="${escapeHtml(f)}" alt="">${fromEditor(f)}</button>`).join("")}
-      ${canAdd && v?.kind === "video" ? `<button type="button" class="pst-cover is-add" id="pst-cover-frame">${icon("image", { size: 16 })}<span>${t("post.cover.frame")}</span></button>` : ""}
-      ${canAdd ? `<button type="button" class="pst-cover is-add" id="pst-cover-file">${icon("upload", { size: 16 })}<span>${t("post.cover.file")}</span></button>` : ""}
-    </div>${thumb}</div>` : ""}`;
+    ${(p.type || "reels") === "reels" && teamOn(c) ? `<label class="pst-switch"><input type="checkbox" id="pst-trialreel" ${p.trialReel ? "checked" : ""}><span><b>${t("post.trialReel.label")}</b><small>${t("post.trialReel.hint")}</small></span></label>` : ""}`;
+}
+
+// The piece's thumbnail, in the Edit step (owner, 2027-01-02: "orang bisa
+// masukkan thumbnail yang dengan gampang juga di edit"): pick an image (or
+// drop it here), or take the frame on screen; it's the one used right away.
+// A video only: a carousel's cover is its first slide. On the laptop with
+// the piece's folder also every cover in it, one tap each.
+const thumbPicHTML = (shown, cls) => (shown.local
+  ? `<span class="${cls}"><img data-local-img="${escapeHtml(shown.local)}" alt=""></span>`
+  : `<span class="${cls}"><img src="${escapeHtml(shown.src)}" alt=""></span>`);
+export function thumbSectionHTML(c, p, v, ui = {}, { frame = false } = {}) {
+  if (takesSlides(c) || (v?.kind && v.kind !== "video")) return "";
+  const may = mayThumb(c);
+  const shown = thumbShown(c);
+  const ask = thumbBlockHTML(c, ui);
+  if (!may && !shown && !ask) return "";
+  const covers = coverFolderHere(c) ? p.covers || [] : [];
+  const fromEditor = (f) => (p.thumb?.file === f ? `<em class="pst-cover-ed">${t("post.thumb.done")}</em>` : "");
+  const hint = SAVING_THUMB.has(c.id) ? `<span class="spinner" style="width:12px;height:12px;"></span>${t("post.tn.saving")}`
+    : shown ? t("post.tn.used") : may ? t(isTouch() ? "post.tn.nonePhone" : "post.tn.none") : "";
+  return `<section class="pst-block pst-tn ${shown ? "has-tn" : ""}" ${may ? "data-tn-drop" : ""}>
+      <div class="pst-tn-top">
+        ${shown ? thumbPicHTML(shown, "pst-tn-pic") : may ? `<button type="button" class="pst-tn-pic is-empty" data-tn-pick aria-label="${escapeHtml(t("post.tn.pick"))}">${icon("image", { size: 22 })}</button>` : ""}
+        <div class="pst-tn-side">
+          <b>${t("post.tn.title")}</b>
+          ${hint ? `<small>${hint}</small>` : ""}
+          ${may ? `<div class="pst-tn-btns">
+            <button type="button" class="btn ${shown ? "btn-secondary" : "btn-primary"} btn-sm" data-tn-pick id="pst-cover-file">${icon("upload", { size: 14 })}${t(shown ? "post.tn.change" : "post.tn.pick")}</button>
+            ${frame ? `<button type="button" class="btn btn-secondary btn-sm" id="pst-cover-frame">${icon("film", { size: 14 })}${t("post.tn.frame")}</button>` : ""}
+            ${shown ? `<button type="button" class="btn btn-ghost btn-sm" id="pst-tn-remove">${icon("trash", { size: 14 })}${t("common.remove")}</button>` : ""}
+          </div>` : ""}
+        </div>
+      </div>
+      ${covers.length > 1 || (covers.length && !p.cover) ? `<div class="pst-covers"><span class="pst-sub">${t("post.tn.folder")}</span><div class="pst-cover-row">${covers.map((f) => `<button type="button" class="pst-cover ${p.cover === f ? "is-on" : ""}" data-cover="${escapeHtml(f)}" aria-pressed="${p.cover === f}" title="${escapeHtml(f)}"><img data-local-img="${escapeHtml(f)}" alt="">${fromEditor(f)}</button>`).join("")}</div></div>` : ""}
+      ${ask}
+    </section>`;
 }
 
 function localWhereHTML(p, v) {
@@ -2706,9 +2974,12 @@ function clientHTML(c, p, v, key) {
 }
 
 // The gallery still for the client's Antrean: the chosen cover, or a frame.
-async function posterBlob(p, v) {
+async function posterBlob(c, v) {
+  const p = postingOf(c);
+  const chosen = await coverToSend(c).catch(() => null);
+  if (chosen) return chosen;
   try {
-    const src = await outboxThumb(p.local.key, v, p.cover);
+    const src = await outboxThumb(p.local.key, v);
     return src ? await (await fetch(src)).blob() : null;
   } catch {
     return null;
@@ -2800,7 +3071,7 @@ export async function cutFilesToSend(c, v) {
   if (v.local && p.local?.key && OUT.connected && holdsHere(c, v)) {
     try {
       const files = await Promise.all(localNames(v).map((n) => outboxFile(p.local.key, n)));
-      return { files, poster: v.kind === "set" ? null : await posterBlob(p, v) };
+      return { files, poster: v.kind === "set" ? null : await posterBlob(c, v) };
     } catch (e) {
       // Moved or renamed in the folder: its copy in Drive is the same cut.
       if (!copied) throw e;
@@ -2814,8 +3085,8 @@ export async function cutFilesToSend(c, v) {
     const blob = await (await fetch(await driveVideoURL(f.id, { key }))).blob();
     files.push(new File([blob], f.name, { type: blob.type || "video/mp4" }));
   }
-  const poster = v.kind !== "set" && v.drive?.poster
-    ? await driveImageURL(v.drive.poster, { key }).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null) : null;
+  const poster = v.kind === "set" ? null : (await coverToSend(c).catch(() => null)) || (v.drive?.poster
+    ? await driveImageURL(v.drive.poster, { key }).then((u) => fetch(u)).then((r) => r.blob()).catch(() => null) : null);
   return { files, poster };
 }
 
@@ -2985,10 +3256,8 @@ function postHTML(c, p, key, handle, posting = null) {
     </section>`;
 }
 
-// The files of a cut to post, and the reel's cover: from the Mac folder
-// (Wepeka's desk) or from the owner's Google Drive — the cover then is the
-// piece's own thumbnail from Creator, when it's a JPEG (Instagram takes
-// only that).
+// The files of a cut to post, from the Mac folder (Wepeka's desk) or from the
+// owner's Google Drive, and the reel's cover: the piece's thumbnail.
 // onProgress: how far the copy from Drive is (0–1). A 100 MB cut takes
 // minutes on a home line, and the bar sat at 0% the whole time (owner,
 // 2026-12-14: "ga jalan loading barnya"). Nothing is reported for the Mac
@@ -2999,8 +3268,7 @@ async function cutFiles(c, v, onProgress) {
   if (readsFromMac(v, OUT.connected, c)) {
     const names = v.kind === "set" ? (v.local.slides || []).map((f) => (v.local.file === "slides" ? f : `${v.local.file}/${f}`)) : [v.local.file];
     const files = await Promise.all(names.map((n) => outboxFile(cp.local.key, n)));
-    const cover = isReel && /\.jpe?g$/i.test(cp.cover || "") ? await outboxFile(cp.local.key, cp.cover).catch(() => null) : null;
-    return { files, cover };
+    return { files, cover: isReel ? await reelCover(c) : null };
   }
   const files = [];
   const own = ownFiles(c, v);
@@ -3010,16 +3278,14 @@ async function cutFiles(c, v, onProgress) {
     const blob = await (await fetch(url)).blob();
     files.push(new File([blob], f.name, { type: blob.type || "" }));
   }
-  let cover = null;
-  if (isReel && /^(data:image\/jpe?g|https:)/.test(String(c.thumbnail || ""))) {
-    try {
-      const b = await (await fetch(c.thumbnail)).blob();
-      if (/jpe?g/.test(b.type)) cover = new File([b], "cover.jpg", { type: "image/jpeg" });
-    } catch {
-      // No cover: Instagram picks a frame.
-    }
-  }
-  return { files, cover };
+  return { files, cover: isReel ? await reelCover(c) : null };
+}
+// The piece's thumbnail as Instagram takes it, a JPEG (a PNG from Canva used
+// to be left out without a word). None, or it can't be read: no cover, and
+// Instagram picks a frame.
+async function reelCover(c) {
+  const blob = await coverToSend(c).catch(() => null);
+  return blob ? new File([blob], "cover.jpg", { type: "image/jpeg" }) : null;
 }
 
 function wire(root, contentId, ui, repaint) {
@@ -3133,25 +3399,28 @@ function wire(root, contentId, ui, repaint) {
     updateContent(contentId, { format: FORMAT_OF[b.dataset.type], posting: { ...postingOf(getContent(contentId)), type: b.dataset.type } });
     repaint();
   }));
-  qsa("[data-cover]", root).forEach((b) => b.addEventListener("click", () => { save({ cover: b.dataset.cover }); repaint(); }));
+  qsa("[data-cover]", root).forEach((b) => b.addEventListener("click", () => pickCover(contentId, b.dataset.cover, repaint)));
+  qsa("[data-tn-pick]", root).forEach((b) => b.addEventListener("click", () => pickThumb(contentId, repaint)));
+  qs("#pst-tn-remove", root)?.addEventListener("click", () => removeThumbnail(contentId, repaint));
   qs("#pst-cover-frame", root)?.addEventListener("click", async () => {
     if (!main?.videoWidth) { toast(t("post.cover.notReady"), "error"); return; }
     const cv = document.createElement("canvas");
     cv.width = main.videoWidth;
     cv.height = main.videoHeight;
     cv.getContext("2d").drawImage(main, 0, 0);
-    const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.9));
-    if (blob) addCover(contentId, blob, `cover-frame-${clock(main.currentTime).replace(":", "m")}s.jpg`, repaint);
+    const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.92));
+    if (blob) setThumbnail(contentId, blob, repaint);
   });
-  qs("#pst-cover-file", root)?.addEventListener("click", () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp";
-    input.addEventListener("change", () => {
-      const f = input.files[0];
-      if (f) addCover(contentId, f, `cover-${Date.now().toString(36).slice(-4)}.${extOf(f.name) === "mp4" ? "jpg" : extOf(f.name)}`, repaint);
-    });
-    input.click();
+  // An image dropped on the thumbnail (never a new cut: that's the video's box).
+  const tn = qs("[data-tn-drop]", root);
+  tn?.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); tn.classList.add("is-over"); } });
+  tn?.addEventListener("dragleave", (e) => { if (!tn.contains(e.relatedTarget)) tn.classList.remove("is-over"); });
+  tn?.addEventListener("drop", (e) => {
+    tn.classList.remove("is-over");
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    setThumbnail(contentId, files.find(isThumbFile) || files[0], repaint);
   });
   qs("#pst-trialreel", root)?.addEventListener("change", (e) => { save({ trialReel: e.target.checked }); repaint(); });
   qsa("[data-copy-code]", root).forEach((b) => b.addEventListener("click", () => copyCode(b.dataset.copyCode)));

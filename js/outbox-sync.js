@@ -74,6 +74,8 @@ export function noteForEditor(p, n) {
 // thumbnail-N.jpg in the post folder. Only those count as the answer — a
 // cover he takes from a frame himself ("cover-…") never closes the request.
 export const THUMB_RE = /^thumb(nail)?[-_ .]/i;
+// posting.thumbFrom of a thumbnail from before it said which cover it is.
+const OLD_THUMB = "-";
 export const nextThumbName = (covers = []) => `thumbnail-${covers.filter((f) => THUMB_RE.test(f)).length + 1}.jpg`;
 
 // permintaan-editor.json: every piece, across brands, sent to the editor and
@@ -176,11 +178,13 @@ export function planSync(posts, brands, find, picks = {}, by = "") {
     const thumb = p.thumb?.status === "requested" ? post.covers.find((f) => THUMB_RE.test(f) && !(p.thumb.had || []).includes(f)) : null;
     if (!linking && !fresh.length && !coversChanged && !noteChanged && !fixed.size && !delivered && !thumb && (c.caption || !post.caption)) continue;
     const versions = p.versions.map((v) => (changes[v.local?.file] && changes[v.local.file] !== v.changeNote ? { ...v, changeNote: changes[v.local.file] } : v));
-    const patch = { posting: { ...p, versions: [...versions, ...fresh.map((v, i) => toVersion(v, p.versions.length + i, changes, by))], covers: post.covers, cover: p.cover || post.covers[0] || "" } };
+    const patch = { posting: { ...p, versions: [...versions, ...fresh.map((v, i) => toVersion(v, p.versions.length + i, changes, by))], covers: post.covers, cover: p.cover || (p.coverOff ? "" : post.covers[0]) || "" } };
     if (fixed.size) patch.posting.notes = p.notes.map((n) => (fixed.has(n.id) ? { ...n, done: true, doneBy: "editor" } : n));
     if (delivered) patch.posting.editor = { ...p.editor, status: "done", doneAt: new Date().toISOString() };
-    // The editor's thumbnail becomes the chosen cover right away.
-    if (thumb) Object.assign(patch.posting, { thumb: { ...p.thumb, status: "done", doneAt: new Date().toISOString(), file: thumb }, cover: thumb });
+    // The editor's thumbnail becomes the chosen cover right away, and the
+    // piece's thumbnail follows it (js/posting.js coversToThumbs), also where
+    // an older one was put there by hand: this one was asked for after that.
+    if (thumb) Object.assign(patch.posting, { thumb: { ...p.thumb, status: "done", doneAt: new Date().toISOString(), file: thumb }, cover: thumb, coverOff: false, coverFile: null, coverAt: Date.now(), ...(c.thumbnail && !p.thumbFrom ? { thumbFrom: OLD_THUMB } : {}) });
     // A piece from Creator meets its folder for the first time.
     // A folder of slides makes it a carousel, whatever it was planned as.
     if (linking) Object.assign(patch.posting, { local: local(post.key), type: post.type === "carousel" ? "carousel" : p.type || post.type, time: p.time || post.time || "" });

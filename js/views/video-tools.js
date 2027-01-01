@@ -11,6 +11,7 @@ import { t, getLang } from "../i18n.js";
 import { addDays } from "../goal-roadmap.js";
 import { canSeePosting, isWepekaDesk, teamOn, isBrandEditor, brandEditorOf, holdsHere, deskDriveKey, watchesCut, playCut, elsewhereText, posterURL, isClientView, clientPosterOf, clientsOf, clientQueueURL, driveInfo, ensureDrive, connectOwnDrive, clientDriveGap, clientVideoURL, usesOutbox, ensureOutbox, outboxInfo, linkOutbox, versionLabelOf, latestVersion, stateColor, decide, copyCode, editorChip, clientDriveLine, clientSendMark, openNoteCount, readCutSizes, canSetApprovers, openApprovers, isSoloBrand, approvedToast, canDownloadCut, downloadCutOf, ownDownloadLabel, downloadCut, copyCutsForPhone } from "../posting.js";
 import { outboxThumb, outboxFileURL } from "../outbox.js";
+import { smallInstead, newerThanSent } from "../thumbnail.js";
 import { syncOutbox, pickBrand } from "../outbox-sync.js";
 import { videoCode } from "../video-codes.js";
 import { driveVideoURL, driveImageURL } from "../drive.js";
@@ -230,7 +231,9 @@ export function loadThumbs(root, brandId) {
     if (!c) return;
     if (client) {
       // The cover of the cut sent last, from the client's Drive.
-      const poster = clientPosterOf(c);
+      const newer = newerThanSent(c);
+      const poster = newer ? "" : clientPosterOf(c);
+      if (newer) put(el, newer);
       if (poster) clientVideoURL(c, poster).then((src) => put(el, src)).catch(() => {});
       return;
     }
@@ -243,7 +246,11 @@ export function loadThumbs(root, brandId) {
       else posterURL(c)?.then((src) => put(el, src)).catch(() => {});
       return;
     }
-    outboxThumb(key, last, c.posting.cover).then((src) => put(el, src)).catch(() => {});
+    // The cover picked; one set on a phone isn't in the folder yet, and a
+    // thumbnail can be there without any cover: the small one then.
+    const small = smallInstead(c);
+    if (small) put(el, small);
+    else outboxThumb(key, last, c.posting.cover).then((src) => put(el, src)).catch(() => {});
   };
   const els = qsa("[data-thumb]", root);
   if (typeof IntersectionObserver !== "function") { els.forEach(load); return; }

@@ -3111,6 +3111,15 @@ export function setContentQuiet(id, patch) {
   persist(() => updateFields("content", item.id, item, Object.keys(patch)));
   return item;
 }
+// One field of the video side, the same way (js/posting.js: where the
+// full-size thumbnail is in Drive). Only that field is written.
+export function setPostingQuiet(id, key, value) {
+  const item = getContent(id);
+  if (!item || !writableBrand(item.brandId, canDo(item.brandId, "create", "edit") ? "create" : "video")) return null;
+  item.posting = { ...(item.posting || {}), [key]: value };
+  persist(() => updateDoc(doc(fdb, "content", item.id), { [`posting.${key}`]: value }));
+  return item;
+}
 export function archiveContent(id, archived = true) {
   return updateContent(id, { archived });
 }

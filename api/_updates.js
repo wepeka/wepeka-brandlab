@@ -29,6 +29,26 @@ const IMG = (name, caption) => ({ src: `/assets/announcements/2026-11-24/${name}
 
 export const UPDATES = [
   {
+    id: "2027-01-02-thumbnail",
+    kind: "feature",
+    title: "Thumbnail: pasang sendiri, lalu unduh waktu mau upload",
+    body: "Sekarang kamu bisa memasang thumbnail sendiri di langkah **Edit**, lalu mengunduhnya bareng videonya waktu mau upload.\n\n- Pilih gambar dari HP atau laptop. Di laptop, gambarnya juga bisa ditarik langsung ke kotaknya\n- Gambarnya langsung tampil dan langsung jadi thumbnail konten itu. Mau ganti atau hapus, tombolnya ada di sebelahnya\n- Tidak punya gambar? Berhentikan videonya di bagian yang bagus, lalu tekan **Pakai frame ini**\n- Di langkah **Upload** dan di **Siap Upload** ada tombol untuk mengunduh thumbnail. Nama filenya sudah pakai judul kontenmu\n- Kalau Google Drive kamu terhubung, gambar aslinya disimpan di sana, jadi yang diunduh tetap ukuran penuh. Tanpa Google Drive, ukurannya lebih kecil",
+    steps: [
+      "Buka **Create**, lalu **Creator**, dan pilih kontennya.",
+      "Di langkah **Edit**, cari kotak **Thumbnail**, lalu tekan **Pilih gambar**.",
+      "Mau diubah? Tekan **Ganti gambar**, **Pakai frame ini**, atau **Hapus**.",
+      "Buka langkah **Upload**. Di bawah tombol video, tekan **Unduh thumbnail**. Di HP tombolnya bernama **Simpan thumbnail ke HP**.",
+      "Waktu posting di Instagram, TikTok, atau YouTube, pakai gambar itu sebagai covernya.",
+    ],
+    images: [
+      { src: "/assets/announcements/2027-01-02/thumbnail-edit.jpg", caption: "Kotak Thumbnail di langkah Edit." },
+      { src: "/assets/announcements/2027-01-02/thumbnail-upload.jpg", caption: "Di langkah Upload, thumbnail diunduh di bawah videonya." },
+      { src: "/assets/announcements/2027-01-02/thumbnail-hp.jpg", caption: "Di HP, tekan Simpan thumbnail ke HP." },
+    ],
+    link: "#/go/content/creator",
+    linkLabel: "Buka Creator",
+  },
+  {
     id: "2027-01-01-about-brandlab",
     kind: "feature",
     title: "Pitch Deck ganti nama jadi About Brandlab",

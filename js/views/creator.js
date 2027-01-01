@@ -40,7 +40,7 @@ import { createArtSVG } from "../create-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { STEP_KEYS, STEP_COLOR, STEP_COLOR2, STATUS_STEP, stageOf, cutMark } from "../stage-colors.js";
 import { rowOf, rowAt, replaceAddress } from "../view-memory.js";
-import { canSeePosting, waitsForMyCheck, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts } from "../posting.js";
+import { canSeePosting, waitsForMyCheck, stepName, stageWord, isClientOnly, editTipsToo, editStepVideoHTML, postingMountHTML, wirePostingMounts, thumbKitHTML, wireUploadKit } from "../posting.js";
 import { canSeePlan, shootPlanHTML, wireShootPlan } from "./rencana.js";
 import { stepNoteHTML } from "../tugas-ui.js";
 import { footageBoxHTML, wireFootage } from "../footage.js";
@@ -1501,6 +1501,9 @@ function paint(root, brandId, state, refresh) {
     });
   }
   wirePostingMounts(root);
+  // The thumbnail on the Upload step of a piece with no video here.
+  const tnBox = qs(".cw-tn", root);
+  if (tnBox) wireUploadKit(tnBox, { repaint: refresh });
   // Arrived for the video (Antrean, Kalender): the page opens on it, not on
   // the header above it.
   if (state.toVideo) {
@@ -2585,8 +2588,9 @@ function uploadStepHTML(c, { review }) {
   // "posted" in one place, the same panel as its video.
   if (canSeePosting(c) && c.posting?.versions?.length) return postingMountHTML(c, "post");
   const up = c.uploadedPlatforms || {};
+  const tn = thumbKitHTML(c);
   return `
-    ${c.thumbnail ? `<img class="thumb-preview" src="${c.thumbnail}" alt="" />` : ""}
+    ${tn ? `<div class="pqu-kit cw-tn">${tn}</div>` : ""}
     ${captionFieldHTML(c)}
     <div class="row-2">
       <div class="field">
