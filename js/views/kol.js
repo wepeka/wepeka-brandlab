@@ -19,13 +19,19 @@
 // A list, not cards (owner, same day: "list kecil-kecil pendek-pendek …
 // dibuka baru dia kebuka … bisa di-close … bisa di-search juga namanya"): one
 // short row per KOL, its status to change right there; pressing the row opens
-// the rest under it, pressing it again closes it.
-import { getBrand, onChange, kolAccess, ensureBrandKol, kolState, listKols, kolPriceOf, kolBrandBrief, kolPakets, kolKategoris, saveKolKategori, deleteKolKategori, addKol, updateKol, setKolStatus, setKolDemand, updateKolPrice, setKolBrandBrief, setKolPakets, deleteKol } from "../store.js";
-import { KOL_STATUSES, KOL_DEMANDS, KOL_FOLLOWERS_ON, KOL_POSTED_ON, postLink, KOL_PAKET_MAX, KOL_PICS, KOL_COLORS, KOL_KATEGORI_MAX, NO_KATEGORI, nextKategoriLook, tierFor, groupKols, filterKols, kolSummary, igUsername, briefLink, wholeNumber } from "../kol.js";
-import { kolPic, kolLook, kolDemandIcon, kolPlatformIcon, giftIcon } from "../kol-art.js";
+// the rest under it, pressing it again closes it. A KOL can be in several
+// groups (owner, 2027-01-02) and then has a row in each, so what's open or
+// being typed is kept per row (`at`), not per KOL.
+//
+// Contacting somebody (owner, 2027-01-02: "link WA juga, jadi bisa langsung
+// kontak, atau link DM … sudah jadi DM-nya"): Hubungi on every row opens the
+// message, written and filled in, with WhatsApp and the DM under it. A person
+// presses send in their own app; nothing here sends anything.
+import { getBrand, onChange, kolAccess, ensureBrandKol, kolState, listKols, kolPriceOf, kolBrandBrief, kolPakets, kolPesan, kolKategoris, saveKolKategori, deleteKolKategori, addKol, updateKol, setKolStatus, setKolDemand, updateKolPrice, setKolBrandBrief, setKolPesan, setKolPakets, deleteKol } from "../store.js";
+import { KOL_STATUSES, KOL_DEMANDS, KOL_FOLLOWERS_ON, KOL_POSTED_ON, postLink, KOL_PAKET_MAX, KOL_PICS, KOL_COLORS, KOL_KATEGORI_MAX, NO_KATEGORI, nextKategoriLook, KOL_CONFIRMED, kolContacted, KOL_NAME_ON, KOL_PESAN_MAX, KOL_BRIEF_MAX, tierFor, groupKols, filterKols, kolSummary, kolNameOn, topFollowers, shortCount, followerNumber, profileLink, waNumber, waLink, dmLink, fillPesan, openSlots, callName, briefLink, wholeNumber } from "../kol.js";
+import { kolPic, kolLook, kolDemandIcon, kolPlatformIcon, giftIcon, waIcon } from "../kol-art.js";
 import { appIconSVG } from "../app-icons.js";
 import { backLinkHTML } from "../back-link.js";
-import { instagramUrl } from "../site-links.js";
 import { icon } from "../icons.js";
 import { openModal, closeOverlay, confirmDialog } from "../modals.js";
 import { toast, formatNumber, qs, qsa, escapeHtml as esc, loadingHTML } from "../dom.js";
@@ -35,6 +41,9 @@ const rp = (n) => `Rp ${formatNumber(n)}`;
 const ownLook = kolLook("kol"); // the page itself, and a list without groups
 // The road to a post: how many of its steps a status has behind it.
 const STEPS = ["dihubungi", "nego", "confirm", "syuting", "tayang"];
+// "330K", "14,5K", "7,6 jt": short in the row, in full where it's opened.
+const short = (n) => { const [x, unit] = shortCount(n); return unit ? t(`kol.short.${unit}`, { n: formatNumber(x) }) : formatNumber(x); };
+const KOL_ON = (k) => KOL_FOLLOWERS_ON.filter((on) => kolNameOn(k, on) || k.reach[on] !== undefined);
 const initials = (name) => { const w = name.trim().split(/\s+/); return ((w[0]?.[0] || "") + (w.length > 1 ? w.at(-1)[0] : "")).toUpperCase(); };
 // A name people type can be long: the longer its longest word, the smaller.
 const nameSize = (name) => { const n = Math.max(...name.split(/\s+/).map((w) => w.length), name.length / 2.4); return n > 13 ? " is-small" : n > 8 ? " is-medium" : ""; };
@@ -113,7 +122,8 @@ const paketButton = (may) => (may.manage ? `<button type="button" class="kol-lin
 function headHTML(brandId, brand, kols, kats, may, state, load) {
   const ready = load === "ready";
   const sum = ready && kols.length ? kolSummary(kols, may.prices ? (id) => kolPriceOf(brandId, id) : null) : null;
-  const brief = ready ? kolBrandBrief(brandId) : "";
+  const brief = ready ? kolBrandBrief(brandId) : {};
+  const briefed = brief.text || brief.link;
   return `
     <section class="kol-hero" style="${ownLook}">
       <div class="kol-hero-main">
@@ -121,14 +131,26 @@ function headHTML(brandId, brand, kols, kats, may, state, load) {
         <p class="kol-hero-brand">${esc(brand.name)}</p>
         ${ready ? `<div class="kol-hero-acts">
           ${may.manage ? `<button type="button" class="lh-cta" data-k="add" data-add>${t("kol.add")}<span class="lh-cta-dot">${icon("plus", { size: 18 })}</span></button>` : ""}
-          ${brief ? `<a class="kol-link" href="${esc(brief)}" target="_blank" rel="noopener noreferrer">${icon("book", { size: 16 })}${esc(t("kol.brief.brand", { brand: brand.name }))}</a>` : ""}
-          ${may.edit ? `<button type="button" class="kol-link" data-k="brandbrief" data-brand-brief>${brief ? "" : icon("book", { size: 16 })}${t(brief ? "kol.brief.change" : "kol.brief.set")}</button>` : ""}
+          ${briefed || may.edit ? `<button type="button" class="kol-link" data-k="brandbrief" data-brand-brief>${icon("book", { size: 16 })}${t(briefed ? "kol.brief.brand" : "kol.brief.set")}</button>` : ""}
+          ${may.edit ? `<button type="button" class="kol-link" data-k="pesan" data-pesan>${icon("send", { size: 16 })}${t("kol.pesan.set")}</button>` : ""}
           ${kols.length ? "" : paketButton(may)}
         </div>` : ""}
       </div>
-      ${sum ? `<p class="kol-sum"><b>${t("kol.sum.contacted", { n: sum.contacted, total: sum.total })}</b>${sum.confirmed ? `<span>${t("kol.sum.confirmed", { n: sum.confirmed })}</span>` : ""}${may.prices ? `${sum.dealCount ? `<span>${t("kol.sum.deal")} <b>${rp(sum.deal)}</b></span>` : ""}${sum.paid ? `<span>${t("kol.sum.paid")} <b>${rp(sum.paid)}</b></span>` : ""}` : ""}</p>` : ""}
+      ${sum ? sumHTML(sum, may) : ""}
     </section>
     ${ready && kols.length ? kategoriHTML(kols, kats, may, state) : ""}`;
+}
+
+// How far the brand is: who has been spoken to, and what came of it.
+function sumHTML(sum, may) {
+  const count = (n, word) => `<li><b>${formatNumber(n)}</b> ${t(word)}</li>`;
+  return `
+      <div class="kol-sum">
+        <p class="kol-sum-main"><b>${t("kol.sum.contacted", { n: sum.contacted, total: sum.total })}</b> ${t("kol.sum.contacted.word")}</p>
+        <span class="kol-sum-bar" aria-hidden="true"><i style="width:${Math.round((sum.contacted / sum.total) * 100)}%"></i></span>
+        <ul>${count(sum.total - sum.contacted, "kol.sum.todo")}${count(sum.confirmed, "kol.sum.confirmed")}${count(sum.live, "kol.sum.live")}</ul>
+        ${may.prices && sum.dealCount ? `<p class="kol-sum-money">${t("kol.sum.deal")} <b>${rp(sum.deal)}</b>${sum.paid ? `<br>${t("kol.sum.paid")} <b>${rp(sum.paid)}</b>` : ""}</p>` : ""}
+      </div>`;
 }
 
 // The groups as a row of small icons, as many as the brand has, with the way
@@ -194,7 +216,7 @@ function roomHTML({ kat, kols }, ctx) {
           <div>${title}</div>
           ${edit}
         </header></div>` : ""}
-        <ul class="kol-cards">${kols.map((k) => cardHTML(k, { ...ctx, look })).join("")}</ul>
+        <ul class="kol-cards">${kols.map((k) => cardHTML(k, { ...ctx, look, at: kat ? `${k.id}@${kat.id}` : k.id })).join("")}</ul>
       </section>`;
 }
 
@@ -223,56 +245,69 @@ function filtersHTML(kols, pakets, state, may) {
 // One KOL: the row, and under it the rest while it's open.
 function cardHTML(k, ctx) {
   const { may, state, look } = ctx;
-  const id = esc(k.id);
-  const open = state.open.has(k.id);
-  const profile = k.username ? `<a href="${esc(instagramUrl(k.username))}" target="_blank" rel="noopener noreferrer" title="${esc(t("kol.openProfile", { name: k.username }))}">${icon("instagram", { size: 15 })}<span>@${esc(k.username)}</span></a>` : "";
-  const blank = `<span class="kol-blank">${icon("instagram", { size: 15 })}<span>${t("kol.noUsername")}</span></span>`;
-  const many = k.followers === null ? "" : t(k.followersOn ? "kol.followersOn" : "kol.followers", { n: formatNumber(k.followers), on: k.followersOn ? t(`kol.on.${k.followersOn}`) : "" });
+  const id = esc(ctx.at);
+  const open = state.open.has(ctx.at);
   return `
-    <li class="kol-card st-${k.status || "none"}${open ? " is-open" : ""}" style="${look}" data-kol="${id}" data-pop>
+    <li class="kol-card st-${k.status || "none"}${open ? " is-open" : ""}" style="${look}" data-kol="${esc(k.id)}" data-at="${id}" data-pop>
       <div class="kol-row">
         <span class="kol-face" aria-hidden="true">${esc(initials(k.name))}</span>
         <h3><button type="button" class="kol-open" data-k="o:${id}" data-open aria-expanded="${open}"${open ? ` aria-controls="kol-more-${id}"` : ""}>${esc(k.name)}</button></h3>
-        <span class="kol-user">${profile || blank}</span>
-        <span class="kol-many"${many ? ` title="${esc(many)}"` : ""}>${many ? `${kolPlatformIcon(k.followersOn)}${formatNumber(k.followers)}` : ""}</span>
+        <div class="kol-reach">${reachHTML(k)}</div>
+        ${may.edit ? `<button type="button" class="kol-chat" data-k="m:${id}" data-chat aria-label="${esc(t("kol.chat.name", { name: k.name }))}">${icon("send", { size: 15 })}<span>${t("kol.chat")}</span></button>` : "<span></span>"}
         <div class="kol-status" data-pop>${may.edit
           ? `<span aria-hidden="true">${t(`kol.status.${k.status || "none"}`)}</span><select data-k="s:${id}" data-status aria-label="${esc(`${t("kol.status")} ${k.name}`)}">${k.status ? "" : `<option value="" selected>${t("kol.status.none")}</option>`}${KOL_STATUSES.map((s) => `<option value="${s}"${s === k.status ? " selected" : ""}>${t(`kol.status.${s}`)}</option>`).join("")}</select>${icon("chevronDown", { size: 15 })}`
           : `<span>${t(`kol.status.${k.status || "none"}`)}</span>`}</div>
         <span class="kol-turn" aria-hidden="true"><span>${t(open ? "kol.close" : "kol.open")}</span>${icon("chevronDown", { size: 17 })}</span>
       </div>
-      ${open ? detailHTML(k, ctx, { profile: profile || blank, many }) : ""}
+      ${open ? detailHTML(k, ctx) : ""}
     </li>`;
 }
 
-function detailHTML(k, { brandId, brief, may, pakets, state }, { profile, many }) {
+// Every platform they're on: its mark, the followers in short ("330K"), and a
+// press opens the profile there.
+function reachHTML(k) {
+  const one = (on) => {
+    const n = k.reach[on], name = kolNameOn(k, on);
+    const words = `${kolPlatformIcon(on)}<span>${n === undefined ? t("kol.profile") : short(n)}</span>`;
+    const say = [name ? t("kol.openProfile", { name, on: t(`kol.on.${on}`) }) : "", n === undefined ? "" : t("kol.followersOn", { n: formatNumber(n), on: t(`kol.on.${on}`) })].filter(Boolean).join(", ");
+    return name ? `<a href="${esc(profileLink(on, name))}" target="_blank" rel="noopener noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${words}</a>` : `<span title="${esc(say)}">${words}</span>`;
+  };
+  const all = KOL_ON(k).map(one);
+  if (k.followers !== null) all.push(`<span title="${esc(t("kol.followers", { n: formatNumber(k.followers) }))}">${icon("users", { size: 15 })}<span>${short(k.followers)}</span></span>`);
+  return all.join("") || `<span class="kol-blank">${t("kol.noUsername")}</span>`;
+}
+
+function detailHTML(k, { brandId, brief, may, pakets, state, at }) {
   const price = may.prices ? kolPriceOf(brandId, k.id) : null;
-  const own = k.brief || brief;
   const wanted = KOL_DEMANDS.filter((d) => k.demand[d]);
   const done = STEPS.indexOf(k.status) + 1;
   // What they get: by name for the team, with its worth for admins.
   const paket = pakets.find((p) => p.id === k.paket);
   const facts = [
     paket ? `<span>${giftIcon()}${esc(t("kol.paket.named", { name: paket.name }))}${price && paket.value !== null ? ` <b>${rp(paket.value)}</b>` : ""}</span>` : "",
+    k.wa ? `<span>${waIcon(15)}+${esc(k.wa)}</span>` : "",
     ...(!price ? [] : price.ask === null && price.deal === null ? [`<span class="kol-blank">${icon("wallet", { size: 16 })}${t("kol.price.empty")}</span>`] : [
       price.ask === null ? "" : `<span>${icon("wallet", { size: 16 })}${t("kol.price.ask")} <b>${rp(price.ask)}</b></span>`,
       price.deal === null ? "" : `<span>${icon("check", { size: 16 })}${t("kol.price.deal")} <b>${rp(price.deal)}</b></span>`,
-      price.deal === null ? "" : `<button type="button" class="kol-paid" data-k="p:${esc(k.id)}" data-paid aria-pressed="${price.paid}">${t(price.paid ? "kol.price.paid" : "kol.price.unpaid")}</button>`,
+      price.deal === null ? "" : `<button type="button" class="kol-paid" data-k="p:${esc(at)}" data-paid aria-pressed="${price.paid}">${t(price.paid ? "kol.price.paid" : "kol.price.unpaid")}</button>`,
     ]),
     price?.note ? `<span class="kol-pnote">${esc(price.note)}</span>` : "",
   ].join("");
   return `
-      <div class="kol-detail" id="kol-more-${esc(k.id)}">
-        <p class="kol-about">${profile}${many ? `<span>${kolPlatformIcon(k.followersOn)}${many}</span>` : ""}</p>
+      <div class="kol-detail" id="kol-more-${esc(at)}">
+        ${KOL_ON(k).length ? `<ul class="kol-about">${KOL_ON(k).map((on) => { const name = kolNameOn(k, on), n = k.reach[on]; return `<li>${kolPlatformIcon(on)}${name ? `<a href="${esc(profileLink(on, name))}" target="_blank" rel="noopener noreferrer">@${esc(name)}</a>` : t(`kol.on.${on}`)}${n === undefined ? "" : ` <span>${t("kol.followers", { n: formatNumber(n) })}</span>`}</li>`; }).join("")}</ul>` : ""}
+        ${may.edit ? `<button type="button" class="btn btn-primary kol-chat-wide" data-k="w:${esc(at)}" data-chat>${icon("send", { size: 16 })}${t("kol.chat")}</button>` : ""}
         ${k.note ? `<p class="kol-note">${esc(k.note)}</p>` : ""}
         ${done ? `<ol class="kol-steps" aria-hidden="true">${STEPS.map((s, i) => `<li${i < done ? ' class="is-done"' : ""}>${t(`kol.status.${s}`)}</li>`).join("")}</ol>` : ""}
-        ${askHTML(k, wanted, may, state.asks.has(k.id))}
-        ${postedHTML(k, may, state.links.get(k.id))}
+        ${askHTML(k, wanted, may, state.asks.has(at), at)}
+        ${postedHTML(k, may, state.links.get(at), at)}
         <div class="kol-foot">
           <div class="kol-facts">${facts}</div>
           <div class="kol-acts">
-            ${own ? `<a class="btn btn-secondary btn-sm" href="${esc(own)}" target="_blank" rel="noopener noreferrer">${icon("book", { size: 15 })}${t("kol.brief.open")}</a>` : ""}
+            ${k.brief ? `<a class="btn btn-secondary btn-sm" href="${esc(k.brief)}" target="_blank" rel="noopener noreferrer">${icon("book", { size: 15 })}${t("kol.brief.open")}</a>`
+              : brief.text || brief.link ? `<button type="button" class="btn btn-secondary btn-sm" data-k="b:${esc(at)}" data-brand-brief>${icon("book", { size: 15 })}${t("kol.brief.open")}</button>` : ""}
             ${may.manage ? `<button type="button" class="btn btn-secondary btn-sm kol-gone" data-del-kol aria-label="${esc(t("kol.deleteName", { name: k.name }))}">${icon("trash", { size: 15 })}${t("kol.delete")}</button>` : ""}
-            ${may.edit ? `<button type="button" class="btn btn-secondary btn-sm" data-k="e:${esc(k.id)}" data-edit aria-label="${esc(t("kol.editName", { name: k.name }))}">${icon("edit", { size: 15 })}${t("kol.edit")}</button>` : ""}
+            ${may.edit ? `<button type="button" class="btn btn-secondary btn-sm" data-k="e:${esc(at)}" data-edit aria-label="${esc(t("kol.editName", { name: k.name }))}">${icon("edit", { size: 15 })}${t("kol.edit")}</button>` : ""}
           </div>
         </div>
       </div>`;
@@ -280,8 +315,8 @@ function detailHTML(k, { brandId, brief, may, pakets, state }, { profile, many }
 
 // What we ask for: what was chosen, as one button that opens the seven to
 // choose from. Open, each one switches on or off by itself.
-function askHTML(k, wanted, may, open) {
-  const id = esc(k.id);
+function askHTML(k, wanted, may, open, at) {
+  const id = esc(at);
   const word = (d) => t(`kol.demand.${d}`);
   if (open && may.edit) return `
       <div class="kol-ask is-open" role="group" aria-label="${esc(`${t("kol.demand")} ${k.name}`)}">
@@ -302,8 +337,8 @@ function askHTML(k, wanted, may, open) {
 // Posted: ticking it opens a place for the links, and Confirm saves them (owner,
 // 2027-01-01: "kalau udah dimasukin link videonya baru confirm"). `draft` is
 // what somebody is typing, kept here so a change elsewhere doesn't wipe it.
-function postedHTML(k, may, draft) {
-  const id = esc(k.id);
+function postedHTML(k, may, draft, at) {
+  const id = esc(at);
   const has = KOL_POSTED_ON.filter((on) => k.links[on]);
   if (!may.edit && !has.length) return "";
   const tick = may.edit
@@ -332,12 +367,14 @@ function postedHTML(k, may, draft) {
 }
 
 function wire(scope, root, brandId, brand, state, refresh) {
-  const on = (sel, type, fn) => qsa(sel, scope).forEach((el) => el.addEventListener(type, (e) => fn(el, el.closest("[data-kol]")?.dataset.kol, e)));
+  const on = (sel, type, fn) => qsa(sel, scope).forEach((el) => el.addEventListener(type, (e) => fn(el, el.closest("[data-kol]")?.dataset.kol, e, el.closest("[data-at]")?.dataset.at)));
   on("[data-add]", "click", (el) => openKolForm(brandId, null, el.dataset.add));
   on("[data-retry]", "click", () => { ensureBrandKol(brandId, { retry: true }); refresh(); });
   on("[data-brand-brief]", "click", () => openBrandBrief(brandId, brand));
   on("[data-pakets]", "click", () => openPakets(brandId, brand));
-  on("[data-open]", "click", (el, id) => { state.pop = el.dataset.k; if (!state.open.delete(id)) state.open.add(id); refresh(); });
+  on("[data-pesan]", "click", () => openPesan(brandId, brand));
+  on("[data-chat]", "click", (_el, id) => openChat(brandId, brand, kolOf(id)));
+  on("[data-open]", "click", (el, _id, _e, at) => { state.pop = el.dataset.k; if (!state.open.delete(at)) state.open.add(at); refresh(); });
   // Typing brings the list up under the field when it starts far down the
   // screen: on a phone the keyboard would lie over it.
   on("[data-search]", "input", (el) => {
@@ -347,7 +384,7 @@ function wire(scope, root, brandId, brand, state, refresh) {
     if (state.q && qs(".kol-list", root).getBoundingClientRect().top > innerHeight * 0.45) el.parentElement.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
   on("[data-everywhere]", "click", () => pick({ status: "", tier: "", paket: "" }));
-  on("[data-asks]", "click", (_el, id) => { if (!state.asks.delete(id)) state.asks.add(id); refresh(); });
+  on("[data-asks]", "click", (_el, _id, _e, at) => { if (!state.asks.delete(at)) state.asks.add(at); refresh(); });
   // A group just added is brought into view, whatever was filtered before.
   const show = (id) => {
     Object.assign(state, { status: "", tier: "", paket: "", q: "" });
@@ -363,11 +400,11 @@ function wire(scope, root, brandId, brand, state, refresh) {
   on("[data-clear]", "click", () => pick({ status: "", tier: "", paket: "", q: "" }));
   const kolOf = (id) => listKols(brandId).find((k) => k.id === id);
   // The links are typed right in the row, which is opened for it.
-  const askLinks = (id) => {
-    if (!state.open.has(id)) { state.open.add(id); state.pop = `o:${id}`; }
-    state.links.set(id, { ...kolOf(id).links, ...state.links.get(id) });
+  const askLinks = (id, at) => {
+    if (!state.open.has(at)) { state.open.add(at); state.pop = `o:${at}`; }
+    state.links.set(at, { ...kolOf(id).links, ...state.links.get(at) });
     refresh();
-    const first = qs(`[data-kol="${CSS.escape(id)}"] [data-link]`, root);
+    const first = qs(`[data-at="${CSS.escape(at)}"] [data-link]`, root);
     first?.focus({ preventScroll: true });
     first?.closest(".kol-up").scrollIntoView({ block: "nearest" });
   };
@@ -375,62 +412,69 @@ function wire(scope, root, brandId, brand, state, refresh) {
   // goes too. The keyboard carries on at the next one.
   on("[data-del-kol]", "click", async (el, id) => {
     const row = el.closest("[data-kol]");
-    const next = (row.nextElementSibling || row.previousElementSibling)?.dataset.kol;
+    const next = (row.nextElementSibling || row.previousElementSibling)?.dataset.at;
     if (!(await confirmDialog({ title: esc(t("kol.deleteTitle", { name: kolOf(id).name })), message: t("kol.deleteBody"), confirmLabel: t("kol.delete"), cancelLabel: t("kol.deleteNo"), danger: true }))) return;
-    [state.open, state.asks, state.links].forEach((kept) => kept.delete(id));
+    [state.open, state.asks, state.links].forEach((kept) => [...kept.keys()].forEach((at) => { if (at.split("@")[0] === id) kept.delete(at); }));
     deleteKol(brandId, id);
     refresh();
-    (next ? qs(`[data-kol="${CSS.escape(next)}"] [data-open]`, root) : null)?.focus({ preventScroll: true });
+    (next ? qs(`[data-at="${CSS.escape(next)}"] [data-open]`, root) : null)?.focus({ preventScroll: true });
     toast(t("kol.deleted"));
   });
-  on("[data-status]", "change", (el, id) => {
+  on("[data-status]", "change", (el, id, _e, at) => {
     const k = kolOf(id);
     // "Tayang" comes with a link: it's set once that is confirmed.
-    if (el.value === "tayang" && !Object.keys(k.links).length) { el.value = k.status; askLinks(id); return; }
+    if (el.value === "tayang" && !Object.keys(k.links).length) { el.value = k.status; askLinks(id, at); return; }
     state.pop = el.dataset.k;
     setKolStatus(brandId, id, el.value);
   });
-  on("[data-posted]", "change", async (el, id) => {
+  on("[data-posted]", "change", async (el, id, _e, at) => {
     const k = kolOf(id);
-    if (el.checked) return askLinks(id);
-    if (!Object.keys(k.links).length) { state.links.delete(id); refresh(); return; }
+    if (el.checked) return askLinks(id, at);
+    if (!Object.keys(k.links).length) { state.links.delete(at); refresh(); return; }
     el.checked = true; // until it's sure
     const back = k.status === "tayang";
     if (!(await confirmDialog({ title: esc(t("kol.up.removeTitle", { name: k.name })), message: t(back ? "kol.up.removeBody.back" : "kol.up.removeBody"), confirmLabel: t("kol.up.remove"), danger: true }))) return;
-    state.links.delete(id);
+    state.links.delete(at);
     updateKol(brandId, id, { links: {}, ...(back ? { status: "syuting" } : {}) });
   });
-  on("[data-post-edit]", "click", (_el, id) => askLinks(id));
-  on("[data-post-cancel]", "click", (_el, id) => { state.links.delete(id); refresh(); });
-  on("[data-link]", "input", (el, id) => {
-    const draft = state.links.get(id);
+  on("[data-post-edit]", "click", (_el, id, _e, at) => askLinks(id, at));
+  on("[data-post-cancel]", "click", (_el, _id, _e, at) => { state.links.delete(at); refresh(); });
+  on("[data-link]", "input", (el, _id, _e, at) => {
+    const draft = state.links.get(at);
     draft[el.dataset.link] = el.value;
     qs(`[data-err="${CSS.escape(el.id)}"]`, root).hidden = true;
     qs("[data-post-save]", el.form).disabled = !Object.values(draft).some((v) => v.trim());
   });
-  on("[data-post]", "submit", (el, id, e) => {
+  on("[data-post]", "submit", (el, id, e, at) => {
     e.preventDefault();
-    const draft = state.links.get(id);
+    const draft = state.links.get(at);
     const wrong = KOL_POSTED_ON.find((on) => draft[on]?.trim() && !postLink(on, draft[on]));
-    if (wrong) return showError(el, `kol-up-${wrong}-${id}`, t("kol.up.bad", { on: t(`kol.on.${wrong}`) }));
+    if (wrong) return showError(el, `kol-up-${wrong}-${at}`, t("kol.up.bad", { on: t(`kol.on.${wrong}`) }));
     const links = Object.fromEntries(KOL_POSTED_ON.map((on) => [on, postLink(on, draft[on])]).filter(([, link]) => link));
     if (!Object.keys(links).length) return;
     const first = !Object.keys(kolOf(id).links).length;
-    state.links.delete(id);
-    state.pop = `s:${id}`;
+    state.links.delete(at);
+    state.pop = `s:${at}`;
     updateKol(brandId, id, { links, ...(first ? { status: "tayang" } : {}) });
     toast(t("kol.up.saved"));
   });
   on("[data-demand]", "click", (el, id) => { state.pop = el.dataset.k; setKolDemand(brandId, id, el.dataset.demand, el.getAttribute("aria-pressed") !== "true"); });
   on("[data-paid]", "click", (el, id) => updateKolPrice(brandId, id, { paid: el.getAttribute("aria-pressed") !== "true" }));
-  on("[data-edit]", "click", (_el, id) => openKolForm(brandId, kolOf(id)));
+  // Somebody given other groups moves to other rows: the first one is open.
+  on("[data-edit]", "click", (_el, id, _e, at) => openKolForm(brandId, kolOf(id), "", () => {
+    const { tiers } = kolOf(id), rows = tiers.length ? tiers.map((x) => `${id}@${x}`) : kolKategoris(brandId).length ? [`${id}@none`, id] : [id];
+    if (rows.includes(at)) return;
+    state.open.delete(at);
+    rows.slice(0, tiers.length ? 1 : 2).forEach((x) => state.open.add(x));
+    refresh();
+  }));
 }
 
 const field = (id, label, control, hint = "") => `<div class="field"><label for="${id}">${t(label)}</label>${control}${hint ? `<p class="hint">${t(hint)}</p>` : ""}<p class="kol-err" data-err="${id}" role="alert" hidden></p></div>`;
 const grouped = (n) => (n === null || n === undefined ? "" : formatNumber(n));
 function showError(overlay, id, message) {
   qsa("[data-err]", overlay).forEach((el) => { el.hidden = el.dataset.err !== id; if (!el.hidden) el.textContent = message; });
-  const el = qs(`#${id}`, overlay);
+  const el = qs(`#${CSS.escape(id)}`, overlay);
   if (el?.closest("details")) el.closest("details").open = true;
   el?.focus();
 }
@@ -443,14 +487,32 @@ function groupWhileTyping(input) {
 // asks for who it is; the rest is folded away, for it can wait. Someone
 // without prices edits the group, the brief and the note here; the money part
 // isn't drawn, so it isn't in the page either.
-function openKolForm(brandId, kol, tier = "") {
+function openKolForm(brandId, kol, tier = "", after = () => {}) {
   const may = kolAccess(brandId);
   if (!may.edit || (!kol && !may.manage)) return;
   const price = may.prices ? (kol ? kolPriceOf(brandId, kol.id) : { ask: null, deal: null, paid: false, note: "" }) : null;
   const pakets = kolPakets(brandId);
   const kats = kolKategoris(brandId);
   const options = (list, now) => list.map(([value, label]) => `<option value="${esc(value)}"${value === now ? " selected" : ""}>${esc(label)}</option>`).join("");
-  const kategori = field("kol-tier", "kol.tier", `<select class="select" id="kol-tier">${options([["", t("kol.tier.none")], ...kats.map((c) => [c.id, c.name])], kol ? kol.tier : tier)}</select>`);
+  const on = kol ? kol.tiers : [tier];
+  const kategori = kats.length ? `
+      <fieldset class="kol-in"><legend>${t("kol.tier")}</legend>
+        <div>${kats.map((c) => `<label style="${kolLook(c.color)}"><input type="checkbox" name="kol-tier" value="${esc(c.id)}"${on.includes(c.id) ? " checked" : ""} /><span class="kol-pic">${kolPic(c.pic)}</span>${esc(c.name)}</label>`).join("")}</div>
+        <p class="hint">${t("kol.tier.many")}</p>
+      </fieldset>` : "";
+  const wa = field("kol-wa", "kol.f.wa", `<input class="input" id="kol-wa" type="tel" inputmode="tel" autocomplete="off" placeholder="${esc(t("kol.f.wa.ph"))}" value="${kol?.wa ? `+${esc(kol.wa)}` : ""}" />`);
+  // Who they are on each platform, and how many follow them there.
+  const accounts = may.manage ? `
+      <fieldset class="kol-accounts"><legend>${t("kol.f.accounts")}</legend>
+        ${KOL_FOLLOWERS_ON.map((x) => `
+        <div class="kol-account">
+          <span>${kolPlatformIcon(x, 18)}${t(`kol.on.${x}`)}</span>
+          <input class="input" id="kol-u-${x}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${esc(t("kol.f.account.of", { on: t(`kol.on.${x}`) }))}" placeholder="${esc(t("kol.f.account.ph"))}" value="${kol && kolNameOn(kol, x) ? `@${esc(kolNameOn(kol, x))}` : ""}" />
+          <input class="input" id="kol-n-${x}" autocomplete="off" aria-label="${esc(t("kol.f.followers.of", { on: t(`kol.on.${x}`) }))}" placeholder="${esc(t("kol.f.followers"))}" value="${grouped(kol?.reach[x])}" />
+          <p class="kol-err" data-err="kol-u-${x}" role="alert" hidden></p>
+        </div>`).join("")}
+        <p class="hint">${t("kol.f.accounts.hint")}</p>
+      </fieldset>` : "";
   const rest = `
       ${may.manage && pakets.length ? field("kol-paket", "kol.paket", `<select class="select" id="kol-paket">${options([["", t("kol.paket.none")], ...pakets.map((p) => [p.id, p.name])], kol?.paket || "")}</select>`) : ""}
       ${price ? `
@@ -467,32 +529,37 @@ function openKolForm(brandId, kol, tier = "") {
     bodyHTML: `
       ${may.manage ? `
         ${field("kol-name", "kol.f.name", `<input class="input" id="kol-name" maxlength="120" autocomplete="off" value="${esc(kol?.name || "")}" />`)}
-        <div class="kol-two">
-          ${field("kol-user", "kol.f.username", `<input class="input" id="kol-user" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t("kol.f.username.ph"))}" value="${kol?.username ? `@${esc(kol.username)}` : ""}" />`)}
-          ${kategori}
-          ${field("kol-foll", "kol.f.followers", `<input class="input" id="kol-foll" inputmode="numeric" autocomplete="off" value="${grouped(kol?.followers)}" />`, "kol.f.followers.hint")}
-          ${field("kol-on", "kol.f.followersOn", `<select class="select" id="kol-on">${options([["", t("kol.f.followersOn.none")], ...KOL_FOLLOWERS_ON.map((x) => [x, t(`kol.on.${x}`)])], kol?.followersOn || "")}</select>`)}
-        </div>` : kategori}
+        ${accounts}` : ""}
+      ${kategori}${wa}
       ${kol ? rest : `<details class="kol-later"><summary>${t("kol.f.more")}${icon("chevronDown", { size: 16 })}</summary>${rest}</details>`}`,
     footHTML: `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn btn-primary" data-save>${t("common.save")}</button>`,
     onMount: (overlay) => {
       const val = (id) => qs(`#${id}`, overlay)?.value ?? "";
-      ["kol-foll", "kol-askp", "kol-deal"].forEach((id) => { const el = qs(`#${id}`, overlay); if (el) groupWhileTyping(el); });
+      ["kol-askp", "kol-deal"].forEach((id) => { const el = qs(`#${id}`, overlay); if (el) groupWhileTyping(el); });
       // Until somebody picks a group, the followers propose one: only while
       // its description still says how many followers belong in it.
-      const pick = qs("#kol-tier", overlay);
-      let picked = !!pick.value;
-      pick.addEventListener("change", () => { picked = true; });
-      qs("#kol-foll", overlay)?.addEventListener("input", () => {
-        const id = tierFor(wholeNumber(val("kol-foll")));
-        if (!picked) pick.value = kats.some((c) => c.id === id && c.desc === t(`kol.tier.${id}.sub`)) ? id : "";
+      const picks = qsa('[name="kol-tier"]', overlay);
+      let picked = picks.some((el) => el.checked);
+      picks.forEach((el) => el.addEventListener("change", () => { picked = true; }));
+      const reach = () => Object.fromEntries(KOL_FOLLOWERS_ON.map((x) => [x, followerNumber(val(`kol-n-${x}`))]).filter(([, n]) => n !== null));
+      KOL_FOLLOWERS_ON.forEach((x) => {
+        const el = qs(`#kol-n-${x}`, overlay);
+        el?.addEventListener("input", () => {
+          const id = tierFor(topFollowers({ reach: reach() }));
+          if (!picked) picks.forEach((c) => { c.checked = c.value === id && kats.some((k) => k.id === id && k.desc === t(`kol.tier.${id}.sub`)); });
+        });
+        // "330K" becomes the whole number once they move on.
+        el?.addEventListener("change", () => { el.value = grouped(followerNumber(el.value)); });
       });
       qs("[data-cancel]", overlay).addEventListener("click", () => closeOverlay(overlay));
       qs("[data-save]", overlay).addEventListener("click", () => {
         if (may.manage && !val("kol-name").trim()) return showError(overlay, "kol-name", t("kol.f.name.need"));
-        if (may.manage && val("kol-user").trim() && !igUsername(val("kol-user"))) return showError(overlay, "kol-user", t("kol.f.username.bad"));
+        const names = Object.fromEntries(KOL_FOLLOWERS_ON.map((x) => [x, val(`kol-u-${x}`).trim()]));
+        const wrong = KOL_FOLLOWERS_ON.find((x) => names[x] && !KOL_NAME_ON[x](names[x]));
+        if (wrong) return showError(overlay, `kol-u-${wrong}`, t("kol.f.account.bad", { on: t(`kol.on.${wrong}`) }));
+        if (val("kol-wa").trim() && !waNumber(val("kol-wa"))) return showError(overlay, "kol-wa", t("kol.f.wa.bad"));
         if (val("kol-brief").trim() && !briefLink(val("kol-brief"))) return showError(overlay, "kol-brief", t("kol.brief.bad"));
-        const fields = { ...(may.manage ? { name: val("kol-name"), username: val("kol-user"), followers: val("kol-foll"), followersOn: val("kol-on"), ...(pakets.length ? { paket: val("kol-paket") } : {}) } : {}), tier: val("kol-tier"), brief: val("kol-brief"), note: val("kol-note") };
+        const fields = { ...(may.manage ? { name: val("kol-name"), username: names.instagram, tiktok: names.tiktok, youtube: names.youtube, ...(kol?.followers != null && !Object.keys(reach()).length ? {} : { reach: reach() }), ...(pakets.length ? { paket: val("kol-paket") } : {}) } : {}), ...(kats.length ? { tiers: picks.filter((el) => el.checked).map((el) => el.value) } : {}), wa: val("kol-wa"), brief: val("kol-brief"), note: val("kol-note") };
         const money = price ? { ask: val("kol-askp"), deal: val("kol-deal"), note: val("kol-pnote") } : null;
         if (kol) {
           updateKol(brandId, kol.id, fields);
@@ -502,6 +569,7 @@ function openKolForm(brandId, kol, tier = "") {
           addKol(brandId, { ...fields, status: "belum" }, money || {});
         }
         closeOverlay(overlay);
+        if (kol) after();
         toast(t("kol.saved"));
       });
     },
@@ -553,17 +621,52 @@ function openKategori(brandId, kat, after = () => {}) {
   });
 }
 
-function openBrandBrief(brandId, brand) {
+const closeFoot = (save = "btn-primary") => `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn ${save}" data-save>${t("common.save")}</button>`;
+async function copy(words, done) {
+  try {
+    await navigator.clipboard.writeText(words);
+    toast(t(done));
+  } catch {
+    toast(t("kol.chat.copyFail"), "error");
+  }
+}
+
+// The brand's brief: to read and pass on, and for whoever edits to write.
+// Nobody wrote one yet → straight to writing.
+function openBrandBrief(brandId, brand, write = false) {
+  const now = kolBrandBrief(brandId);
+  const may = kolAccess(brandId);
+  if (!may.open) return;
+  const title = esc(t("kol.brief.title", { brand: brand.name }));
+  if (!write && (now.text || now.link)) {
+    openModal({
+      title,
+      width: "min(600px,94vw)",
+      bodyHTML: `
+        ${now.text ? `<p class="kol-brief-text">${esc(now.text)}</p>` : ""}
+        ${now.link ? `<a class="btn btn-secondary" href="${esc(now.link)}" target="_blank" rel="noopener noreferrer">${icon("link", { size: 16 })}${t("kol.brief.openLink")}</a>` : ""}`,
+      footHTML: `${may.edit ? `<button type="button" class="btn btn-secondary" data-write>${icon("edit", { size: 15 })}${t("kol.brief.change")}</button>` : ""}<button type="button" class="btn btn-primary" data-copy>${t("kol.brief.copy")}</button>`,
+      onMount: (overlay) => {
+        qs("[data-write]", overlay)?.addEventListener("click", () => { closeOverlay(overlay); openBrandBrief(brandId, brand, true); });
+        qs("[data-copy]", overlay).addEventListener("click", () => copy([now.text, now.link].filter(Boolean).join("\n\n"), "kol.brief.copied"));
+      },
+    });
+    return;
+  }
+  if (!may.edit) return;
   openModal({
-    title: esc(t("kol.brief.title", { brand: brand.name })),
-    bodyHTML: field("kol-bb", "kol.brief.label", `<input class="input" id="kol-bb" inputmode="url" autocomplete="off" value="${esc(kolBrandBrief(brandId))}" />`, "kol.brief.hint"),
-    footHTML: `<button type="button" class="btn btn-secondary" data-cancel>${t("common.cancel")}</button><button type="button" class="btn btn-primary" data-save>${t("common.save")}</button>`,
+    title,
+    width: "min(600px,94vw)",
+    bodyHTML: `
+      ${field("kol-bt", "kol.brief.text", `<textarea class="textarea" id="kol-bt" rows="9" maxlength="${KOL_BRIEF_MAX}" placeholder="${esc(t("kol.brief.text.ph"))}">${esc(now.text)}</textarea>`, "kol.brief.hint")}
+      ${field("kol-bb", "kol.brief.label", `<input class="input" id="kol-bb" inputmode="url" autocomplete="off" value="${esc(now.link)}" />`)}`,
+    footHTML: closeFoot(),
     onMount: (overlay) => {
       qs("[data-cancel]", overlay).addEventListener("click", () => closeOverlay(overlay));
       qs("[data-save]", overlay).addEventListener("click", () => {
-        const v = qs("#kol-bb", overlay).value;
-        if (v.trim() && !briefLink(v)) return showError(overlay, "kol-bb", t("kol.brief.bad"));
-        setKolBrandBrief(brandId, v);
+        const link = qs("#kol-bb", overlay).value;
+        if (link.trim() && !briefLink(link)) return showError(overlay, "kol-bb", t("kol.brief.bad"));
+        setKolBrandBrief(brandId, { text: qs("#kol-bt", overlay).value, link });
         closeOverlay(overlay);
         toast(t("kol.saved"));
       });
@@ -571,7 +674,128 @@ function openBrandBrief(brandId, brand) {
   });
 }
 
-// The brand's packages: a name and a value each, as many rows as it has.
+// The message every KOL of the brand starts from.
+const firstWords = (brandId, brand) => kolPesan(brandId) || t("kol.pesan.default", { brand: brand.name });
+function openPesan(brandId, brand) {
+  if (!kolAccess(brandId).edit) return;
+  const standard = t("kol.pesan.default", { brand: brand.name });
+  openModal({
+    title: esc(t("kol.pesan.title", { brand: brand.name })),
+    width: "min(600px,94vw)",
+    bodyHTML: `
+      ${field("kol-pesan", "kol.pesan.label", `<textarea class="textarea" id="kol-pesan" rows="12" maxlength="${KOL_PESAN_MAX}">${esc(firstWords(brandId, brand))}</textarea>`, "kol.pesan.hint")}
+      <button type="button" class="kol-link" data-standard>${t("kol.pesan.reset")}</button>`,
+    footHTML: closeFoot(),
+    onMount: (overlay) => {
+      const box = qs("#kol-pesan", overlay);
+      qs("[data-standard]", overlay).addEventListener("click", () => { box.value = standard; box.focus(); });
+      qs("[data-cancel]", overlay).addEventListener("click", () => closeOverlay(overlay));
+      qs("[data-save]", overlay).addEventListener("click", () => {
+        setKolPesan(brandId, box.value.trim() === standard.trim() ? "" : box.value);
+        closeOverlay(overlay);
+        toast(t("kol.saved"));
+      });
+    },
+  });
+}
+
+// Contacting one KOL: the message, filled in and free to change, and the ways
+// to send it. What was changed and the number are kept with the KOL.
+function openChat(brandId, brand, k) {
+  if (!kolAccess(brandId).edit || !k) return;
+  const asks = KOL_DEMANDS.filter((d) => k.demand[d]).map((d) => t(`kol.say.${d}`));
+  const fill = (words) => fillPesan(words, {
+    nama: callName(k.name),
+    barter: kolPakets(brandId).find((p) => p.id === k.paket)?.name || "",
+    minta: asks.length > 1 ? `${asks.slice(0, -1).join(", ")}${t("kol.say.and")}${asks.at(-1)}` : asks[0] || "",
+  });
+  const start = fill(firstWords(brandId, brand));
+  // Their own link stands instead of the brand's brief.
+  const all = kolBrandBrief(brandId);
+  const parts = k.brief ? [k.brief] : [all.text, all.link].filter(Boolean);
+  const words = { first: k.msg || start, brief: parts.length ? [fill(t("kol.chat.brief.text", { brand: brand.name })), ...parts].join("\n\n") : "" };
+  let which = words.brief && KOL_CONFIRMED.includes(k.status) ? "brief" : "first";
+  const way = (key, href, art) => `<a class="btn btn-secondary" data-way="${key}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${art}${t(`kol.chat.${key}`)}</a>`;
+  const others = [
+    k.username ? way("dm", dmLink(k.username), kolPlatformIcon("instagram", 17)) : "",
+    k.tiktok ? way("tiktok", profileLink("tiktok", k.tiktok), kolPlatformIcon("tiktok", 16)) : "",
+  ].join("");
+  openModal({
+    title: esc(t("kol.chat.name", { name: k.name })),
+    width: "min(600px,94vw)",
+    bodyHTML: `
+      <div class="kol-send">
+        ${words.brief ? `<div class="kol-seg" role="group" aria-label="${esc(t("kol.chat.which"))}">${["first", "brief"].map((x) => `<button type="button" data-which="${x}" aria-pressed="${x === which}">${t(`kol.chat.${x}`)}</button>`).join("")}</div>` : ""}
+        <div class="field"><label for="kol-msg">${t("kol.chat.text")}</label><textarea class="textarea" id="kol-msg" rows="11">${esc(words[which])}</textarea><p class="kol-err" data-err="kol-msg" role="alert" hidden></p>
+          <button type="button" class="kol-link" data-back hidden>${t("kol.chat.reset")}</button></div>
+        <div class="kol-wa">
+          ${field("kol-wa", "kol.f.wa", `<input class="input" id="kol-wa" type="tel" inputmode="tel" autocomplete="off" placeholder="${esc(t("kol.f.wa.ph"))}" value="${k.wa ? `+${esc(k.wa)}` : ""}" />`)}
+          <a class="btn btn-primary" data-way="wa" href="https://wa.me/" target="_blank" rel="noopener noreferrer">${waIcon()}${t("kol.chat.wa")}</a>
+        </div>
+        <div class="kol-ways">${others || `<button type="button" class="btn btn-secondary" data-way="copy">${icon("copy", { size: 16 })}${t("kol.chat.copy")}</button>`}</div>
+        ${others ? `<p class="hint">${t("kol.chat.dm.hint")}</p>` : ""}
+        <div class="kol-sent" role="status" hidden><b>${t("kol.chat.sent")}</b><button type="button" class="btn btn-primary btn-sm" data-mark>${t("kol.chat.mark")}</button></div>
+      </div>`,
+    footHTML: closeFoot("btn-secondary"), // sending is the thing to press here
+    onMount: (overlay) => {
+      const box = qs("#kol-msg", overlay), number = qs("#kol-wa", overlay), back = qs("[data-back]", overlay), sent = qs(".kol-sent", overlay);
+      const look = () => { back.hidden = which !== "first" || box.value.trim() === start.trim(); };
+      const save = () => {
+        words[which] = box.value;
+        const own = words.first.trim() === start.trim() ? "" : words.first.trim().slice(0, KOL_PESAN_MAX);
+        const patch = { ...(own !== k.msg ? { msg: own } : {}), ...(waNumber(number.value) !== k.wa && (waNumber(number.value) || !number.value.trim()) ? { wa: number.value } : {}) };
+        if (!Object.keys(patch).length) return;
+        updateKol(brandId, k.id, patch);
+        Object.assign(k, { msg: own, wa: waNumber(number.value) });
+      };
+      // Nothing goes out with a gap in it: the gap is shown, ready to type over.
+      const unready = () => {
+        const text = box.value, gaps = openSlots(text);
+        if (text.trim() && !gaps.length) return false;
+        showError(overlay, "kol-msg", text.trim() ? t("kol.chat.open", { list: gaps.join(", ") }) : t("kol.chat.empty"));
+        if (gaps.length) box.setSelectionRange(text.indexOf(gaps[0]), text.indexOf(gaps[0]) + gaps[0].length);
+        return true;
+      };
+      look();
+      box.addEventListener("input", () => { look(); qs('[data-err="kol-msg"]', overlay).hidden = true; });
+      number.addEventListener("input", () => { qs('[data-err="kol-wa"]', overlay).hidden = true; });
+      back.addEventListener("click", () => { box.value = start; look(); box.focus(); });
+      qsa("[data-which]", overlay).forEach((el) => el.addEventListener("click", () => {
+        words[which] = box.value;
+        which = el.dataset.which;
+        qsa("[data-which]", overlay).forEach((x) => x.setAttribute("aria-pressed", x === el));
+        box.value = words[which];
+        qs('[data-err="kol-msg"]', overlay).hidden = true;
+        look();
+      }));
+      qsa("[data-way]", overlay).forEach((el) => el.addEventListener("click", (e) => {
+        if (unready()) return e.preventDefault();
+        if (el.dataset.way === "wa") {
+          const wa = waNumber(number.value);
+          if (!wa) { e.preventDefault(); return showError(overlay, "kol-wa", t(number.value.trim() ? "kol.f.wa.bad" : "kol.chat.wa.need")); }
+          el.href = waLink(wa, box.value.trim());
+        } else copy(box.value.trim(), "kol.chat.copied");
+        qsa("[data-err]", overlay).forEach((x) => { x.hidden = true; });
+        save();
+        if (!kolContacted(k.status)) { sent.hidden = false; sent.scrollIntoView({ block: "nearest" }); }
+      }));
+      qs("[data-mark]", overlay).addEventListener("click", () => {
+        setKolStatus(brandId, k.id, "dihubungi");
+        closeOverlay(overlay);
+        toast(t("kol.chat.marked", { name: k.name }));
+      });
+      qs("[data-cancel]", overlay).addEventListener("click", () => closeOverlay(overlay));
+      qs("[data-save]", overlay).addEventListener("click", () => {
+        if (number.value.trim() && !waNumber(number.value)) return showError(overlay, "kol-wa", t("kol.f.wa.bad"));
+        save();
+        closeOverlay(overlay);
+        toast(t("kol.saved"));
+      });
+    },
+  });
+}
+
+// What the brand trades: a name and a value each, as many rows as it has.
 function openPakets(brandId, brand) {
   if (!kolAccess(brandId).manage) return;
   const kols = listKols(brandId);

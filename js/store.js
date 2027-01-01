@@ -12,7 +12,7 @@ import CAMPAIGN_DICT from "./i18n/campaigns.js";
 import { db as fdb, auth, loadFirestore } from "./firebase.js";
 import { BLOB_FIELDS, isDataUrl, isAssetRef, assetIdOf, assetRefsOf, hasInlineBlobs, dehydrateBlobs, hydrateBlobs, blobValues, mapBlobSlots } from "./brand-assets.js";
 import { brandLimitOf, isAdmin, setTimCheck } from "./account.js";
-import { canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
+import { canOpenKol, canSeeKolPrices, canEditKol, canManageKol, cleanKol, cleanKolPrice, cleanPakets, cleanPaketValues, briefLink, sortKols, startKategoris, cleanKategoris, KOL_STATUSES, KOL_DEMANDS, KOL_TEAM_FIELDS, KOL_BRIEF_DOC, KOL_PESAN_DOC, KOL_BRIEF_MAX, KOL_PESAN_MAX, KOL_PAKET_DOC, KOL_KATEGORI_DOC } from "./kol.js";
 import { leafDiff, listEdit, applyListEdit, isPlainObject } from "./collab/diff.js";
 import { preserveEditing } from "./collab/preserve.js";
 import { postingDiff, mergePosting } from "./collab/posting-diff.js";
@@ -1641,7 +1641,7 @@ export function ensureBrandSales(brandId, { strict = false } = {}) {
   return run;
 }
 // ---------- KOL (js/kol.js, js/views/kol.js) ----------
-// Wepeka's own brands only: brands/{id}/kol (+ the brand's brief link in
+// Wepeka's own brands only: brands/{id}/kol (+ the brand's brief in
 // kol/_brief, its packages in kol/_paket, its groups in kol/_kategori) and the money in
 // brands/{id}/kolPrices (+ _paket, the packages' values), loaded when the page is
 // opened, live while the brand is on screen. kolPrices is asked for only by
@@ -1695,12 +1695,12 @@ export function ensureBrandKol(brandId, { retry = false } = {}) {
 export const kolState = (brandId) => (kolFailed.has(brandId) ? "failed" : kolDocs.has(brandId) && (!kolAccess(brandId).prices || kolPriceDocs.has(brandId)) ? "ready" : "loading");
 export function listKols(brandId) {
   if (!kolAccess(brandId).open) return [];
-  // A package or group that isn't on the brand's list any more is none.
+  // Something to trade or a group that isn't on the brand's list any more is none.
   const pakets = new Set(kolPakets(brandId).map((p) => p.id));
   const kats = new Set(kolKategoris(brandId).map((c) => c.id));
   return sortKols([...(kolDocs.get(brandId) || new Map())].filter(([id]) => !id.startsWith("_")).map(([id, d]) => {
     const k = cleanKol(d);
-    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tier: kats.has(k.tier) ? k.tier : "" };
+    return { id, createdAt: d.createdAt, ...k, paket: pakets.has(k.paket) ? k.paket : "", tiers: k.tiers.filter((x) => kats.has(x)) };
   }));
 }
 // The brand's packages: [{ id, name }] for the team, with `value` (null = not
@@ -1720,7 +1720,13 @@ export function kolKategoris(brandId) {
   const own = kolDocs.get(brandId)?.get(KOL_KATEGORI_DOC)?.items;
   return Array.isArray(own) ? cleanKategoris(own) : startKategoris((key) => t(`kol.tier.${key}`));
 }
-export const kolBrandBrief = (brandId) => (kolAccess(brandId).open ? briefLink(kolDocs.get(brandId)?.get(KOL_BRIEF_DOC)?.brief) : "");
+// The brief every KOL of the brand gets, and the first message (js/kol.js
+// fillPesan; "" = nobody wrote one yet, the page has a text to start with).
+export function kolBrandBrief(brandId) {
+  const d = kolAccess(brandId).open ? kolDocs.get(brandId)?.get(KOL_BRIEF_DOC) : null;
+  return { text: String(d?.text || "").slice(0, KOL_BRIEF_MAX), link: briefLink(d?.brief) };
+}
+export const kolPesan = (brandId) => (kolAccess(brandId).open ? String(kolDocs.get(brandId)?.get(KOL_PESAN_DOC)?.text || "").slice(0, KOL_PESAN_MAX) : "");
 // null = may not see prices (never "unknown"; that is a price with nothing in it).
 export const kolPriceOf = (brandId, id) => (kolAccess(brandId).prices ? cleanKolPrice(kolPriceDocs.get(brandId)?.get(id)) : null);
 
@@ -1771,11 +1777,13 @@ export function updateKolPrice(brandId, id, patch) {
   kolLocal(kolPriceDocs, brandId, id, data);
   persist(() => setDoc(kolRef(brandId, "kolPrices", id), data, { merge: true }));
 }
-export function setKolBrandBrief(brandId, url) {
+export const setKolBrandBrief = (brandId, { text = "", link = "" }) => writeKolWords(brandId, KOL_BRIEF_DOC, { text: text.trim().slice(0, KOL_BRIEF_MAX), brief: briefLink(link) });
+export const setKolPesan = (brandId, words) => writeKolWords(brandId, KOL_PESAN_DOC, { text: words.trim().slice(0, KOL_PESAN_MAX) });
+function writeKolWords(brandId, id, words) {
   if (!kolAccess(brandId).edit) return;
-  const data = { brief: briefLink(url), ...kolStamp(brandId) };
-  kolLocal(kolDocs, brandId, KOL_BRIEF_DOC, data);
-  persist(() => setDoc(kolRef(brandId, "kol", KOL_BRIEF_DOC), data, { merge: true }));
+  const data = { ...words, ...kolStamp(brandId) };
+  kolLocal(kolDocs, brandId, id, data);
+  persist(() => setDoc(kolRef(brandId, "kol", id), data, { merge: true }));
 }
 // One group added ({ name, … } without an id) or changed; its id comes back.
 export function saveKolKategori(brandId, kat) {

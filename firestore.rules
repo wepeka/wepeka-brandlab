@@ -467,31 +467,39 @@ service cloud.firestore {
     function kolKeys(d, extra) {
       return d.keys().hasOnly(['ownerId', 'brandId', 'updatedAt', 'updatedBy'].concat(extra));
     }
+    // followers, followersOn and tier: how it was before 2027-01-02. The names
+    // and ids go through one pattern, each in its own place: checked one by
+    // one they cost too much of a request's 1,000 expressions.
     function kolShape(d) {
-      return kolKeys(d, ['name', 'username', 'followers', 'followersOn', 'tier', 'paket', 'status', 'demand', 'brief', 'note', 'links', 'createdAt'])
-        && kolText(d, 'name', 120) && kolText(d, 'note', 1000) && kolBrief(d) && kolNumber(d, 'followers')
-        && d.get('username', '').matches('[a-z0-9._]{0,30}')
+      let reach = d.get('reach', {});
+      let tiers = d.get('tiers', []);
+      return kolKeys(d, ['name', 'username', 'tiktok', 'youtube', 'reach', 'followers', 'followersOn', 'tier', 'tiers', 'paket', 'status', 'demand', 'brief', 'note', 'links', 'wa', 'msg', 'createdAt'])
+        && kolText(d, 'name', 120) && kolText(d, 'note', 1000) && kolText(d, 'msg', 2000) && kolBrief(d) && kolNumber(d, 'followers')
+        && reach.keys().hasOnly(['instagram', 'tiktok', 'youtube'])
+        && reach.get('instagram', 0) >= 0 && reach.get('tiktok', 0) >= 0 && reach.get('youtube', 0) >= 0
+        && tiers.size() <= 20 && tiers.join(',').matches('[A-Za-z0-9_,-]{0,1000}[A-Za-z0-9_,-]{0,300}')
+        && (d.get('username', '') + '/' + d.get('tiktok', '') + '/' + d.get('youtube', '') + '/' + d.get('wa', '') + '/' + d.get('tier', '') + '/' + d.get('paket', ''))
+            .matches('[a-z0-9._]{0,30}/[a-z0-9._]{0,30}/[A-Za-z0-9._-]{0,40}/[0-9]{0,15}/[A-Za-z0-9_-]{0,64}/[A-Za-z0-9_-]{0,64}')
         && d.get('followersOn', '') in ['', 'instagram', 'tiktok', 'youtube', 'threads']
-        && d.get('tier', '').matches('[A-Za-z0-9_-]{0,64}')
-        && d.get('paket', '').matches('[A-Za-z0-9_-]{0,64}')
         && d.get('status', '') in ['', 'belum', 'dihubungi', 'nego', 'confirm', 'syuting', 'tayang', 'batal']
-        && d.get('demand', {}) is map
         && d.get('demand', {}).keys().hasOnly(['reels', 'tiktok', 'threads', 'story', 'collab', 'lokasi', 'iklan'])
         && kolLinks(d.get('links', {}));
     }
-    // _brief: the brief link the whole brand shares. _paket: the names of its
-    // packages (their values: kolPrices). _kategori: its groups.
+    // _brief: the brief the whole brand shares. _pesan: the first message it
+    // sends. _paket: the names of what it trades (their values: kolPrices).
+    // _kategori: its groups.
     function kolWrites(brandId, kolId) {
       let b = brandAt(brandId);
       let level = kolLevel(b);
       let d = request.resource.data;
       return level >= 2 && kolStamped(brandId, b) && (
-        kolId == '_brief' ? kolKeys(d, ['brief']) && kolBrief(d)
+        kolId == '_brief' ? kolKeys(d, ['brief', 'text']) && kolBrief(d) && kolText(d, 'text', 3000)
+        : kolId == '_pesan' ? kolKeys(d, ['text']) && kolText(d, 'text', 2000)
         : kolId == '_kategori' ? kolKeys(d, ['items']) && d.items is list && d.items.size() <= 200
         : kolId == '_paket' ? level == 3 && kolKeys(d, ['items']) && d.items is list && d.items.size() <= 12
         : kolId.matches('[A-Za-z0-9][A-Za-z0-9_-]{0,127}') && kolShape(d)
           && (level == 3 || (resource != null && d.diff(resource.data).affectedKeys()
-                .hasOnly(['status', 'tier', 'demand', 'brief', 'note', 'links', 'updatedAt', 'updatedBy']))));
+                .hasOnly(['status', 'tier', 'tiers', 'demand', 'brief', 'note', 'links', 'wa', 'msg', 'updatedAt', 'updatedBy']))));
     }
     // _paket: what each of the brand's packages is worth.
     function kolPriceWrites(brandId, kolId) {

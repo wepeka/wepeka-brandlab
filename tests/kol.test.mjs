@@ -109,7 +109,7 @@ describe("the price gate in the data", () => {
     await open(uid);
     assert.equal(store.kolState("b1"), "ready");
     assert.equal(store.listKols("b1").length, 2);
-    assert.equal(store.kolBrandBrief("b1"), "https://docs.test/brief");
+    assert.deepEqual(store.kolBrandBrief("b1"), { text: "", link: "https://docs.test/brief" }, "a brief from before it had a text");
     assert.equal(listens("kol").length, 1);
     assert.equal(listens("kolPrices").length, 0);
     assert.equal(store.kolPriceOf("b1", "k1"), null);
@@ -126,10 +126,12 @@ describe("the price gate in the data", () => {
     assert.equal(store.kolAccess("b1").open, false);
     assert.equal(listens("kol").length + listens("kolPrices").length, 0);
     assert.deepEqual(store.listKols("b1"), []);
-    assert.equal(store.kolBrandBrief("b1"), "");
+    assert.deepEqual(store.kolBrandBrief("b1"), { text: "", link: "" });
+    assert.equal(store.kolPesan("b1"), "");
     assert.deepEqual(store.kolPakets("b1"), []);
     store.setKolStatus("b1", "k1", "batal");
-    store.setKolBrandBrief("b1", "https://x.test");
+    store.setKolBrandBrief("b1", { link: "https://x.test" });
+    store.setKolPesan("b1", "Halo");
     await flush();
     assert.equal(ops().filter((o) => o.path.includes("/kol")).length, 0);
   });
@@ -154,7 +156,7 @@ describe("writes", () => {
     store.setKolStatus("b1", "k1", "ngawur");
     store.setKolDemand("b1", "k1", "story", true);
     store.setKolDemand("b1", "k1", "uang", true);
-    store.updateKol("b1", "k1", { note: "Datang jam 10", name: "Diganti", followers: 5, tier: "makro", paket: "y1" });
+    store.updateKol("b1", "k1", { note: "Datang jam 10", name: "Diganti", reach: { tiktok: 5 }, tiktok: "lain", tiers: ["makro", "biasa"], wa: "0812-3456-789", msg: "Halo Siti", paket: "y1" });
     assert.equal(store.addKol("b1", { name: "Baru" }), null);
     store.deleteKol("b1", "k1");
     await flush();
@@ -165,6 +167,8 @@ describe("writes", () => {
     for (const f of fields) assert.ok([...K.KOL_TEAM_FIELDS, "updatedAt", "updatedBy"].includes(f), f);
     const d = __docs.get("brands/b1/kol/k1");
     assert.equal(d.name, "Siti");
+    assert.ok(!("reach" in d) && !("tiktok" in d), "who they are is for whoever manages the list");
+    assert.deepEqual([d.tiers, d.wa, d.msg], [["makro", "biasa"], "628123456789", "Halo Siti"]);
     assert.equal(d.status, "syuting");
     assert.deepEqual(d.demand, { reels: true, story: true }, "one demand at a time; the others stay");
     assert.equal(d.updatedBy, "u-smm");
@@ -175,8 +179,9 @@ describe("writes", () => {
     __writes.length = 0;
     store.setKolStatus("b1", "k1", "batal");
     store.setKolDemand("b1", "k1", "story", true);
-    store.updateKol("b1", "k1", { note: "x" });
-    store.setKolBrandBrief("b1", "https://x.test");
+    store.updateKol("b1", "k1", { note: "x", wa: "08123456789", msg: "x", tiers: ["makro"] });
+    store.setKolBrandBrief("b1", { text: "x" });
+    store.setKolPesan("b1", "x");
     await flush();
     assert.equal(ops().length, 0);
   });
@@ -184,14 +189,14 @@ describe("writes", () => {
   test("adding writes the KOL and its price apart, the money never on the KOL doc", async () => {
     await open("u-admin");
     __writes.length = 0;
-    const id = store.addKol("b1", { name: " Aulia ", username: "https://www.instagram.com/Aulia.N/", followers: "7.800", followersOn: "tiktok", status: "belum" }, { ask: "Rp 400.000", deal: "" });
+    const id = store.addKol("b1", { name: " Aulia ", username: "https://www.instagram.com/Aulia.N/", tiktok: "https://www.tiktok.com/@Aulia.Nadya?lang=id", youtube: "@AuliaN", reach: { instagram: "7.800", tiktok: 330300, myspace: 9 }, wa: "+62 812 3456 789", tiers: ["makro", "biasa", "makro", "a/b"], status: "belum" }, { ask: "Rp 400.000", deal: "" });
     await flush();
     const kol = __docs.get(`brands/b1/kol/${id}`);
     const price = __docs.get(`brands/b1/kolPrices/${id}`);
     assert.equal(kol.username, "aulia.n");
-    assert.equal(kol.followers, 7800);
-    assert.equal(kol.followersOn, "tiktok");
-    for (const x of ["myspace", "youtube", "threads"]) assert.equal(K.cleanKol({ followersOn: x }).followersOn, "", "only Instagram and TikTok");
+    assert.deepEqual([kol.tiktok, kol.youtube, kol.wa], ["aulia.nadya", "AuliaN", "628123456789"]);
+    assert.deepEqual(kol.reach, { instagram: 7800, tiktok: 330300 }, "a number per platform, and no platform we don't know");
+    assert.deepEqual(kol.tiers, ["makro", "biasa"], "several groups, none twice");
     assert.equal(kol.ownerId, W, "stamped with the brand's owner");
     for (const k of ["ask", "deal", "paid"]) assert.ok(!(k in kol), k);
     assert.equal(price.ask, 400000);
@@ -228,19 +233,19 @@ describe("writes", () => {
     store.saveKolKategori("b1", { id: "makro", name: "Artis", desc: "Yang terkenal", pic: "mahkota", color: "ungu" });
     const guru = store.saveKolKategori("b1", { name: " Guru ", desc: "", pic: "buku", color: "biru" });
     assert.equal(store.saveKolKategori("b1", { name: "  " }), null, "a name is needed");
-    store.updateKol("b1", "k1", { tier: guru });
+    store.updateKol("b1", "k1", { tiers: [guru, "makro"] });
     await flush();
     assert.deepEqual(store.kolKategoris("b1").map((c) => c.name).filter((n) => ["Artis", "Guru"].includes(n)), ["Artis", "Guru"]);
     assert.equal(store.kolKategoris("b1").length, 4, "the others stay, the new one comes last");
     const saved = __docs.get("brands/b1/kol/_kategori");
     assert.deepEqual(Object.keys(saved).sort(), ["brandId", "items", "ownerId", "updatedAt", "updatedBy"]);
     assert.equal(saved.items[0].desc, "Yang terkenal");
-    assert.equal(store.listKols("b1").find((k) => k.id === "k1").tier, guru);
+    assert.deepEqual(store.listKols("b1").find((k) => k.id === "k1").tiers, [guru, "makro"]);
     assert.equal(store.listKols("b1").length, 2, "the categories aren't KOLs");
     store.deleteKolKategori("b1", guru);
     await flush();
     const k1 = store.listKols("b1").find((k) => k.id === "k1");
-    assert.deepEqual([k1.name, k1.tier], ["Siti", ""], "the KOL stays, without a category");
+    assert.deepEqual([k1.name, k1.tiers], ["Siti", ["makro"]], "the KOL stays, in the one it has left");
     for (const { id } of store.kolKategoris("b1")) store.deleteKolKategori("b1", id);
     await flush();
     assert.deepEqual(store.kolKategoris("b1"), [], "none at all is a choice too");
@@ -256,6 +261,19 @@ describe("writes", () => {
     assert.equal(store.kolKategoris("b1").length, 3);
     await open("u-klien");
     assert.deepEqual(store.kolKategoris("b1"), []);
+  });
+
+  test("the brief and the first message: whoever edits writes them, the whole team reads them, none is a KOL", async () => {
+    await open("u-smm");
+    __writes.length = 0;
+    store.setKolBrandBrief("b1", { text: " Ceritain yang jujur. ", link: "docs.test/baru" });
+    store.setKolPesan("b1", " Halo Kak [nama] ");
+    await flush();
+    assert.deepEqual(ops().map((o) => o.path).sort(), ["brands/b1/kol/_brief", "brands/b1/kol/_pesan"]);
+    assert.deepEqual(store.kolBrandBrief("b1"), { text: "Ceritain yang jujur.", link: "https://docs.test/baru" });
+    assert.equal(store.listKols("b1").length, 2);
+    await open("u-view");
+    assert.equal(store.kolPesan("b1"), "Halo Kak [nama]");
   });
 
   test("marking as paid leaves the deal alone", async () => {
@@ -274,6 +292,46 @@ describe("what people type", () => {
     for (const v of ["karentedjaa", "@karentedjaa", "https://www.instagram.com/karentedjaa/?hl=id", "instagram.com/KarenTedjaa"]) assert.equal(K.igUsername(v), "karentedjaa");
     for (const v of ["", "Karen Tedja", "https://www.instagram.com/p/Cabc/", "https://www.instagram.com/reel/Cabc/", '"><img>']) assert.equal(K.igUsername(v), "");
   });
+  test("a KOL from before 2 January keeps its group and its number, on the platform it was read", () => {
+    const old = K.cleanKol({ name: "Randy", username: "chinese_server", followers: 330300, followersOn: "tiktok", tier: "makro" });
+    assert.deepEqual([old.tiers, old.reach, old.followers, K.topFollowers(old)], [["makro"], { tiktok: 330300 }, null, 330300]);
+    const unsaid = K.cleanKol({ followers: 1200 });
+    assert.deepEqual([unsaid.reach, unsaid.followers, K.topFollowers(unsaid)], [{}, 1200, 1200], "nobody said where: still shown");
+    const cleared = K.cleanKol({ followers: 330300, followersOn: "tiktok", tier: "makro", reach: {}, tiers: [] });
+    assert.deepEqual([cleared.reach, cleared.followers, cleared.tiers, K.topFollowers(cleared)], [{}, null, [], null], "emptied since: the old ones don't come back");
+  });
+  test("TikTok and YouTube: a name, an @name or a profile link, and the link back", () => {
+    for (const v of ["karen_tedja", "@Karen_Tedja", "https://www.tiktok.com/@karen_tedja?is_from=x", "tiktok.com/@karen_tedja/video/7"]) assert.equal(K.tiktokUsername(v), "karen_tedja", v);
+    for (const v of ["", "Karen Tedja", "https://vt.tiktok.com/ZS1/", "https://www.tiktok.com/", '"><img>']) assert.equal(K.tiktokUsername(v), "", v);
+    for (const v of ["NicoAndrean", "@NicoAndrean", "https://www.youtube.com/@NicoAndrean/videos", "youtube.com/c/NicoAndrean"]) assert.equal(K.youtubeName(v), "NicoAndrean", v);
+    for (const v of ["", "Nico Andrean", "https://youtu.be/abc", "https://www.youtube.com/watch?v=abc"]) assert.equal(K.youtubeName(v), "", v);
+    assert.equal(K.profileLink("tiktok", "karen_tedja"), "https://www.tiktok.com/@karen_tedja");
+    assert.equal(K.profileLink("youtube", "NicoAndrean"), "https://www.youtube.com/@NicoAndrean");
+    assert.equal(K.profileLink("youtube", K.youtubeName("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv")), "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv");
+    assert.match(K.profileLink("instagram", "karentedjaa"), /instagram\.com\/karentedjaa$/);
+    assert.equal(K.profileLink("tiktok", ""), "");
+  });
+  test("followers: typed the way a profile says them, shown short and never more than there are", () => {
+    for (const [v, n] of [["330K", 330000], ["14,5K", 14500], ["14.5k", 14500], ["7,6 jt", 7600000], ["7.6M", 7600000], ["12 rb", 12000], ["14.500", 14500], ["848", 848], ["", null]]) assert.equal(K.followerNumber(v), n, v);
+    for (const [n, want] of [[330300, [330, "k"]], [7600000, [7.6, "jt"]], [14500, [14.5, "k"]], [1638, [1.6, "k"]], [99999, [99.9, "k"]], [999999, [999, "k"]], [848, [848, ""]], [0, [0, ""]], [2000, [2, "k"]], [4100, [4.1, "k"]]]) assert.deepEqual(K.shortCount(n), want, String(n));
+  });
+  test("a WhatsApp number, however it's written", () => {
+    for (const v of ["0812-3456-7890", "+62 812 3456 7890", "81234567890", "+62 0812 3456 7890", "6281234567890", "https://wa.me/6281234567890?text=halo 3", "https://api.whatsapp.com/send?phone=6281234567890&text=x"]) assert.equal(K.waNumber(v), "6281234567890", v);
+    assert.equal(K.waNumber("+86 138 1234 5678"), "8613812345678", "a number in China stays one");
+    assert.equal(K.waNumber("+81 90 1234 5678"), "819012345678");
+    for (const v of ["", "0812", "belum ada", "0".repeat(12), "1".repeat(20)]) assert.equal(K.waNumber(v), "", v);
+  });
+  test("the first message: filled in per KOL, and what's missing stays to be seen", () => {
+    const words = K.fillPesan("Halo Kak [nama], dapat [barter], minta [MINTA]. [kalimat pembuka]", { nama: "Randy", barter: "", minta: "1 video TikTok" });
+    assert.equal(words, "Halo Kak Randy, dapat [barter], minta 1 video TikTok. [kalimat pembuka]");
+    assert.deepEqual(K.openSlots(words), ["[barter]", "[kalimat pembuka]"]);
+    assert.deepEqual(K.openSlots("Halo Kak Randy"), []);
+    for (const [name, call] of [["Randy Chinese_Server", "Randy"], ["Marcellino CW (Cliffton Wijaya)", "Marcellino"], ["Yu Yong Chia", "Yu Yong Chia"], ["Iza", "Iza"], [" Isabelle  C. ", "Isabelle"]]) assert.equal(K.callName(name), call);
+    for (const lang of ["en", "id"]) for (const slot of K.KOL_SLOTS) assert.ok(TEXTS["kol.pesan.default"][lang].includes(`[${slot}]`), `${lang} ${slot}`);
+    const link = K.waLink("628123456789", "Halo Kak & teman\n100%");
+    assert.equal(new URL(link).searchParams.get("text"), "Halo Kak & teman\n100%");
+    assert.equal(K.dmLink("chinese_server"), "https://ig.me/m/chinese_server");
+  });
   test("a brief link opens the web and nothing else", () => {
     assert.equal(K.briefLink("docs.google.com/document/d/1"), "https://docs.google.com/document/d/1");
     for (const v of ["javascript:alert(1)", "data:text/html,x", "belum ada", ""]) assert.equal(K.briefLink(v), "");
@@ -285,27 +343,28 @@ describe("what people type", () => {
   });
   test("a group is the one somebody picked; the followers only propose one", () => {
     for (const [followers, tier] of [[0, "biasa"], [9999, "biasa"], [10000, "mikro"], [99999, "mikro"], [100000, "makro"], [5e6, "makro"], [null, ""], [undefined, ""]]) assert.equal(K.tierFor(followers), tier, String(followers));
-    assert.equal(K.cleanKol({ followers: 250000 }).tier, "");
-    assert.equal(K.cleanKol({ tier: "a/b", paket: "a/b" }).tier, "");
+    assert.deepEqual(K.cleanKol({ reach: { tiktok: 250000 } }).tiers, []);
+    assert.deepEqual(K.cleanKol({ tier: "a/b", paket: "a/b" }).tiers, []);
     assert.equal(K.cleanKol({ paket: "a/b" }).paket, "");
   });
   test("groups in the brand's order, empty ones on request, and the three filters together", () => {
     const kats = K.cleanKategoris([{ id: "guru", name: "Guru" }, { id: "makro", name: "Artis" }, { id: "kosong", name: "Kosong" }]);
     const list = [
-      { id: "a", tier: "guru", status: "belum", paket: "life" },
-      { id: "b", tier: "makro", status: "nego", paket: "" },
-      { id: "c", tier: "", status: "belum", paket: "life" },
-      { id: "d", tier: "guru", status: "belum", paket: "y1" },
+      { id: "a", tiers: ["guru", "makro"], status: "belum", paket: "life" },
+      { id: "b", tiers: ["makro"], status: "nego", paket: "" },
+      { id: "c", tiers: [], status: "belum", paket: "life" },
+      { id: "d", tiers: ["guru"], status: "belum", paket: "y1" },
     ];
     const cut = (l, o) => K.groupKols(l, kats, o).map((g) => [g.kat?.name ?? g.kat?.id ?? null, g.kols.map((k) => k.id).join()]);
-    assert.deepEqual(cut(list), [["Guru", "a,d"], ["Artis", "b"], ["none", "c"]]);
-    assert.deepEqual(cut(list, { empty: true }), [["Guru", "a,d"], ["Artis", "b"], ["Kosong", ""], ["none", "c"]]);
+    assert.deepEqual(cut(list), [["Guru", "a,d"], ["Artis", "a,b"], ["none", "c"]], "a is in both of its groups");
+    assert.deepEqual(cut(list, { empty: true }), [["Guru", "a,d"], ["Artis", "a,b"], ["Kosong", ""], ["none", "c"]]);
     assert.deepEqual(cut([list[2]]), [[null, "c"]], "nobody has a group yet: just the list");
     assert.deepEqual(cut([list[2]], { empty: true }).map(([name]) => name), [null, "Guru", "Artis", "Kosong"], "the people come first");
     const ids = (f) => K.filterKols(list, f).map((k) => k.id);
     assert.deepEqual(ids({}), ["a", "b", "c", "d"]);
     assert.deepEqual(ids({ status: "belum", paket: "life" }), ["a", "c"]);
     assert.deepEqual(ids({ status: "belum", paket: "life", tier: "guru" }), ["a"]);
+    assert.deepEqual(ids({ tier: "makro" }), ["a", "b"]);
     assert.deepEqual(ids({ tier: "none" }), ["c"]);
     assert.deepEqual(ids({ paket: "none" }), ["b"]);
   });
@@ -357,8 +416,8 @@ describe("what people type", () => {
   test("the line on top: confirmed counts shooting and live; a cancelled deal isn't spent; no prices, no money", () => {
     const list = ["belum", "nego", "confirm", "syuting", "tayang", "batal"].map((status, i) => ({ id: `k${i}`, status }));
     const prices = { k2: { deal: 100, paid: true }, k3: { deal: 200, paid: false }, k4: { deal: null, paid: false }, k5: { deal: 999, paid: true } };
-    assert.deepEqual(K.kolSummary(list, (id) => prices[id]), { total: 6, contacted: 5, confirmed: 3, deal: 300, dealCount: 2, paid: 100 });
-    assert.deepEqual(K.kolSummary(list), { total: 6, contacted: 5, confirmed: 3 });
+    assert.deepEqual(K.kolSummary(list, (id) => prices[id]), { total: 6, contacted: 5, confirmed: 3, live: 1, deal: 300, dealCount: 2, paid: 100 });
+    assert.deepEqual(K.kolSummary(list), { total: 6, contacted: 5, confirmed: 3, live: 1 });
     assert.deepEqual(["", "belum", "dihubungi", "batal"].map(K.kolContacted), [false, false, true, true]);
   });
 });
@@ -407,7 +466,7 @@ describe("where it shows", () => {
   test("every text in both languages, and a word for every status and demand", () => {
     for (const [key, v] of Object.entries(TEXTS)) assert.ok(v.en && v.id, key);
     for (const s of K.KOL_STATUSES) assert.ok(TEXTS[`kol.status.${s}`], s);
-    for (const d of K.KOL_DEMANDS) assert.ok(TEXTS[`kol.demand.${d}`], d);
+    for (const d of K.KOL_DEMANDS) assert.ok(TEXTS[`kol.demand.${d}`] && TEXTS[`kol.say.${d}`], d);
     for (const x of [...K.KOL_TIERS, "none"]) assert.ok(TEXTS[`kol.tier.${x}`] && TEXTS[`kol.tier.${x}.sub`], x);
     for (const x of K.KOL_PICS) assert.ok(TEXTS[`kol.pic.${x}`], x);
     for (const x of K.KOL_COLORS) assert.ok(TEXTS[`kol.color.${x}`], x);
@@ -428,7 +487,7 @@ describe("where it shows", () => {
     assert.match(kol, /@media \(prefers-reduced-motion: reduce\)\{\s*\.kol \*\{ animation:none !important; \}/);
     assert.ok(!/animation-timeline|infinite/.test(kol));
     const view = readFileSync(new URL("../js/views/kol.js", import.meta.url), "utf8");
-    assert.equal(view.match(/class="kol-pic"/g).length, 4, "the icon row (everybody, a group, no group) and the icons to choose from");
+    assert.equal(view.match(/class="kol-pic"/g).length, 5, "the icon row (everybody, a group, no group), the icons to choose from and the groups in the form");
   });
   test("the store's brand purge takes KOL along on Wepeka's account only", () => {
     const src = readFileSync(new URL("../js/store.js", import.meta.url), "utf8");
@@ -465,12 +524,13 @@ describe("firestore.rules", () => {
     for (const f of Object.keys(K.cleanKol())) assert.ok(shape.includes(`'${f}'`), `the rules let the app's own field through: ${f}`);
     for (const money of ["'ask'", "'deal'", "'paid'", "'values'"]) assert.ok(!(shape + writes).includes(money), `${money} can't be stored where the team reads`);
     for (const b of [writes, prices]) assert.ok(b.includes(`kolId == '${K.KOL_PAKET_DOC}' ?`) && b.includes(`size() <= ${K.KOL_PAKET_MAX}`));
-    assert.ok(writes.includes(`kolId == '${K.KOL_KATEGORI_DOC}' ?`) && writes.includes(`size() <= ${K.KOL_KATEGORI_MAX}`) && writes.includes(`kolId == '${K.KOL_BRIEF_DOC}' ?`));
+    assert.ok(writes.includes(`kolId == '${K.KOL_KATEGORI_DOC}' ?`) && writes.includes(`size() <= ${K.KOL_KATEGORI_MAX}`) && writes.includes(`kolId == '${K.KOL_BRIEF_DOC}' ?`) && writes.includes(`kolId == '${K.KOL_PESAN_DOC}' ?`));
+    assert.ok(writes.includes(`kolText(d, 'text', ${K.KOL_BRIEF_MAX})`) && writes.includes(`kolText(d, 'text', ${K.KOL_PESAN_MAX})`) && shape.includes(`kolText(d, 'msg', ${K.KOL_PESAN_MAX})`) && shape.includes(`size() <= ${K.KOL_TIERS_MAX}`));
     // Editing content starts at 2; the packages, a new KOL and who they are at 3.
     assert.match(writes, /return level >= 2 && kolStamped\(brandId, b\)/);
     assert.match(writes, /'_paket' \? level == 3 &&/);
     const team = writes.slice(writes.indexOf("(level == 3 || (resource != null && d.diff(resource.data).affectedKeys()"));
-    assert.deepEqual([...team.match(/hasOnly\(\[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [...K.KOL_TEAM_FIELDS, "updatedAt", "updatedBy"].sort());
+    assert.deepEqual([...team.match(/hasOnly\(\[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [...K.KOL_TEAM_FIELDS, "tier", "updatedAt", "updatedBy"].sort(), "tier: a page opened before 2 January still saves");
   });
   test("a client's presets are still the ones without Tim Wepeka", () => {
     assert.ok(PRESETS.admin && PRESETS.klien, "preset names the rules rely on");

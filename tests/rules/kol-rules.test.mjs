@@ -97,6 +97,14 @@ describe("writing", () => {
     await assertSucceeds(updateDoc(doc(db, "brands/w1/kol/k1"), { "demand.reels": true, ...mine }));
     await assertSucceeds(updateDoc(doc(db, "brands/w1/kol/k1"), { brief: "https://docs.test/b", note: "jam 10", ...mine }));
     await assertSucceeds(setDoc(doc(db, "brands/w1/kol/_brief"), { brief: "https://docs.test/c", ownerId: W, brandId: "w1", ...mine }, { merge: true }));
+    await assertSucceeds(updateDoc(doc(db, "brands/w1/kol/k1"), { tiers: ["guru", "makro"], wa: "628123456789", msg: "Halo", ...mine }));
+    await assertSucceeds(setDoc(doc(db, "brands/w1/kol/_brief"), { brief: "", text: "Ceritain yang jujur.", ownerId: W, brandId: "w1", ...mine }, { merge: true }));
+    await assertSucceeds(setDoc(doc(db, "brands/w1/kol/_pesan"), { text: "Halo Kak [nama]", ownerId: W, brandId: "w1", ...mine }, { merge: true }));
+    await assertSucceeds(getDoc(doc(as("rara"), "brands/w1/kol/_pesan")));
+    await assertFails(getDoc(doc(as("klien"), "brands/w1/kol/_pesan")));
+    for (const [id, bad] of [["_pesan", { text: "x".repeat(2001) }], ["_pesan", { text: 5 }], ["_pesan", { text: "x", brief: "https://x.test" }], ["_brief", { brief: "", text: "x".repeat(3001) }]]) await assertFails(setDoc(doc(db, `brands/w1/kol/${id}`), { ...bad, ownerId: W, brandId: "w1", ...mine }));
+    await assertFails(updateDoc(doc(db, "brands/w1/kol/k1"), { reach: { tiktok: 5 }, ...mine }));
+    await assertFails(updateDoc(doc(db, "brands/w1/kol/k1"), { tiktok: "lain", ...mine }));
     await assertFails(updateDoc(doc(db, "brands/w1/kol/k1"), { name: "Lain", ...mine }));
     await assertFails(setDoc(doc(db, "brands/w1/kol/k9"), kol("steffi")));
     await assertFails(deleteDoc(doc(db, "brands/w1/kol/k1")));
@@ -145,14 +153,16 @@ describe("writing", () => {
     for (const uid of ["rara", "klien", "staff", "paused", "zed"]) {
       await assertFails(updateDoc(doc(as(uid), "brands/w1/kol/k1"), { status: "batal", updatedAt: 2, updatedBy: uid }));
       await assertFails(setDoc(doc(as(uid), "brands/w1/kol/_brief"), { brief: "", ownerId: W, brandId: "w1", updatedAt: 2, updatedBy: uid }));
+      await assertFails(setDoc(doc(as(uid), "brands/w1/kol/_pesan"), { text: "x", ownerId: W, brandId: "w1", updatedAt: 2, updatedBy: uid }));
+      await assertFails(updateDoc(doc(as(uid), "brands/w1/kol/k1"), { wa: "628123456789", updatedAt: 2, updatedBy: uid }));
       await assertFails(setDoc(doc(as(uid), "brands/w1/kolPrices/k1"), price(uid)));
     }
   });
   test("only the fields and words the app knows; no money on the KOL doc; no one else's name on a write", async () => {
     const db = as(W);
     const at = doc(db, "brands/w1/kol/k2");
-    for (const bad of [{ deal: 1 }, { status: "ngawur" }, { brief: "javascript:alert(1)" }, { username: "a/b" }, { demand: { uang: true } }, { tier: "a/b" }, { paket: "a/b" }, { followers: -1 }, { followersOn: "myspace" }, { name: "x".repeat(121) }, { brandId: "c1" }, { ownerId: "owen" }, { updatedBy: "nave" }]) {
-      await assertFails(setDoc(at, kol(W, bad)));
+    for (const bad of [{ deal: 1 }, { status: "ngawur" }, { brief: "javascript:alert(1)" }, { username: "a/b" }, { tiktok: "a/b" }, { youtube: "a b" }, { reach: { tiktok: -1 } }, { reach: { tiktok: "5" } }, { reach: { myspace: 5 } }, { reach: 5 }, { tiers: "guru" }, { tiers: ["a/b"] }, { tiers: [{ a: 1 }] }, { demand: "reels" }, { tiers: Array(21).fill("x") }, { wa: "0812-3" }, { wa: 62812 }, { msg: "x".repeat(2001) }, { msg: 5 }, { demand: { uang: true } }, { tier: "a/b" }, { paket: "a/b" }, { followers: -1 }, { followersOn: "myspace" }, { name: "x".repeat(121) }, { brandId: "c1" }, { ownerId: "owen" }, { updatedBy: "nave" }]) {
+      await assertFails(setDoc(at, kol(W, bad))).catch(() => { throw new Error(`let through: ${JSON.stringify(bad).slice(0, 80)}`); });
     }
     await assertSucceeds(setDoc(at, kol(W)));
     await assertFails(setDoc(doc(db, "brands/w1/kolPrices/k2"), price(W, { deal: "350000" })));
@@ -161,7 +171,7 @@ describe("writing", () => {
   // be, written by every kind of member, an older one without p included.
   test("a KOL with every field filled still saves, for the whole team", async () => {
     const demand = { reels: true, tiktok: true, threads: true, story: true, collab: true, lokasi: true, iklan: true };
-    const full = { followers: 475400, followersOn: "threads", tier: "k".repeat(64), paket: "p".repeat(64), status: "batal", demand, brief: `https://docs.test/${"a".repeat(900)}`, note: "n".repeat(1000), name: "x".repeat(120), username: "a".repeat(30), links: { tiktok: `https://vt.tiktok.com/${"a".repeat(470)}`, instagram: `https://www.instagram.com/reel/${"b".repeat(460)}`, threads: `https://www.threads.net/@m/post/${"c".repeat(460)}` } };
+    const full = { followers: 475400, followersOn: "threads", tier: "k".repeat(64), paket: "p".repeat(64), status: "batal", demand, brief: `https://docs.test/${"a".repeat(900)}`, note: "n".repeat(1000), name: "x".repeat(120), username: "a".repeat(30), tiktok: "b".repeat(30), youtube: "C".repeat(40), reach: { instagram: 1, tiktok: 2, youtube: 3 }, tiers: Array.from({ length: 20 }, (_, i) => `${"k".repeat(60)}${i}`), wa: "628123456789012", msg: "m".repeat(2000), links: { tiktok: `https://vt.tiktok.com/${"a".repeat(470)}`, instagram: `https://www.instagram.com/reel/${"b".repeat(460)}`, threads: `https://www.threads.net/@m/post/${"c".repeat(460)}` } };
     await env.withSecurityRulesDisabled(async (ctx) => {
       const { p, ...old } = members.steffi;
       await updateDoc(doc(ctx.firestore(), "brands/w1"), { "members.lama": old, memberIds: [...Object.keys(members), "lama"] });
@@ -169,7 +179,7 @@ describe("writing", () => {
     });
     for (const uid of [W, "nave", "steffi", "custom", "lama"]) {
       const at = doc(as(uid), "brands/w1/kol/full");
-      await assertSucceeds(updateDoc(at, { status: "tayang", tier: "guru", brief: "https://docs.test/z", note: "m".repeat(1000), "demand.iklan": false, updatedAt: 3, updatedBy: uid }));
+      await assertSucceeds(updateDoc(at, { status: "tayang", tier: "guru", tiers: full.tiers.slice(1), wa: "628123456789", msg: "h".repeat(2000), brief: "https://docs.test/z", note: "m".repeat(1000), "demand.iklan": false, updatedAt: 3, updatedBy: uid }));
       await assertSucceeds(updateDoc(at, { "demand.iklan": true, updatedAt: 4, updatedBy: uid }));
       await assertSucceeds(updateDoc(at, { status: "tayang", links: full.links, updatedAt: 5, updatedBy: uid }));
       for (const links of [{ tiktok: "javascript:alert(1)" }, { tiktok: 7 }, { youtube: "https://youtube.com/a/b" }, "https://vt.tiktok.com/a", { tiktok: `https://vt.tiktok.com/${"a".repeat(500)}` }]) await assertFails(updateDoc(at, { links, updatedAt: 6, updatedBy: uid }));

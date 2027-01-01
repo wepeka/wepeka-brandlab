@@ -1118,9 +1118,16 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-hero-main{ position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; min-width:min(360px,100%); }
 .kol-hero h1{ margin:0; font-size:46px; line-height:.95; letter-spacing:-.02em; color: var(--ink); }
 .kol-hero-brand{ margin:8px 0 0; font-size:15px; font-weight:700; color: var(--ink); }
-.kol-sum{ position:relative; z-index:1; display:flex; flex-direction:column; gap:4px; max-width:22ch; margin:8px 0 0; font-size:15px; font-weight:600; color: color-mix(in srgb, var(--ink) 80%, transparent); }
+.kol-sum{ position:relative; z-index:1; align-self:center; width:min(360px,100%); font-size:15px; font-weight:600; color: var(--ink); }
+.kol-sum p{ margin:0; }
 .kol-sum b{ color: var(--ink); }
-.kol-sum > b{ margin-bottom:4px; font-size:22px; line-height:1.2; letter-spacing:-.01em; }
+.kol-sum-main b{ margin-right:3px; font-size:30px; line-height:1.05; letter-spacing:-.02em; }
+.kol-sum-bar{ display:block; height:10px; margin:12px 0 14px; border-radius:99px; background: color-mix(in srgb, var(--ink) 20%, transparent); overflow:hidden; }
+.kol-sum-bar i{ display:block; height:100%; min-width:10px; border-radius:inherit; background: var(--ink); transition: width .5s cubic-bezier(.16,1,.3,1); }
+.kol-sum ul{ list-style:none; display:flex; flex-wrap:wrap; gap:4px 20px; margin:0; padding:0; font-size:14px; }
+.kol-sum ul b{ font-size:17px; }
+.kol-sum-money{ margin-top:10px; font-size:14px; line-height:1.5; }
+.kol-sum p.kol-sum-money{ margin-top:12px; }
 .kol-hero-acts{ position:relative; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; margin-top:auto; padding-top:22px; }
 .kol .lh-cta{ color: var(--dark); background: var(--cream); }
 .kol .lh-cta-dot{ color: var(--dark); background: var(--app); }
@@ -1201,7 +1208,7 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-cards{ list-style:none; margin:0; padding:0; display:grid; gap:6px; align-content:start; container: kol-list / inline-size; }
 .kol-card{ --ink: var(--cream); --soft: color-mix(in srgb, var(--cream) 78%, transparent); --paper: color-mix(in oklab, var(--deep2) 20%, #15120f); --text: var(--ink); --text-muted: var(--soft); --border: color-mix(in srgb, var(--ink) 16%, transparent); --surface: color-mix(in srgb, var(--cream) 9%, transparent); --surface-hover: color-mix(in srgb, var(--cream) 16%, transparent); --surface-2: color-mix(in srgb, var(--cream) 14%, transparent); --s: color-mix(in srgb, var(--cream) 11%, transparent); --s-ink: var(--cream);
   min-width:0; border-radius:18px; color: var(--ink); background: var(--paper); }
-.kol-row{ position:relative; display:grid; grid-template-columns: 36px minmax(0,1.35fr) minmax(0,1fr) 104px 168px 70px; align-items:center; gap:0 12px; min-height:52px; padding:7px 14px 7px 8px; border-radius:inherit; transition: background .2s; }
+.kol-row{ position:relative; display:grid; grid-template-columns: 36px minmax(0,1fr) 208px 104px 172px 62px; align-items:center; gap:0 12px; min-height:52px; padding:7px 14px 7px 8px; border-radius:inherit; transition: background .2s; }
 .kol-face{ display:grid; place-items:center; width:36px; height:36px; border-radius:12px; font-family: var(--font-display); font-size:14px; color: var(--on); background: linear-gradient(135deg, var(--deep), var(--deep2)); }
 .kol-row h3{ min-width:0; margin:0; font-size:16px; line-height:1.2; letter-spacing:-.005em; }
 /* The name is the button; it covers the row, so a press anywhere opens it. */
@@ -1210,40 +1217,59 @@ button.gd-row:hover .gd-row-go{ transform: translateX(3px); color: var(--text); 
 .kol-row:has(.kol-open:hover){ background: color-mix(in srgb, var(--cream) 8%, transparent); }
 .kol-row > *{ position:relative; }
 .kol-row > h3{ position:static; }
-.kol-user, .kol-many, .kol-about > *{ display:inline-flex; align-items:center; gap:6px; min-width:0; font-size:13.5px; font-weight:600; color: var(--soft); }
-.kol-many{ white-space:nowrap; }
+/* Every platform they're on, in short; a press opens the profile. */
+.kol-reach{ display:flex; flex-wrap:wrap; gap:0 12px; min-width:0; font-size:14px; font-weight:700; }
+.kol-reach > *{ display:inline-flex; align-items:center; gap:5px; min-height:32px; white-space:nowrap; color: var(--ink); }
+.kol-reach a{ position:relative; z-index:1; text-decoration:none; }
+.kol-reach a span{ text-decoration:underline; text-decoration-thickness:1.5px; text-underline-offset:3px; }
+.kol-reach a:hover span{ text-decoration-thickness:2.5px; }
+.kol-reach svg{ flex:none; }
+.kol-reach .kol-blank{ font-weight:600; font-size:13.5px; color: color-mix(in srgb, var(--ink) 64%, transparent); }
+/* Talk to them: on the row, and wide in the opened part where a row is narrow. */
+.kol-chat{ position:relative; z-index:1; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 12px; border:0; border-radius:12px; font:inherit; font-size:13.5px; font-weight:800; color: var(--dark); background: var(--cream); cursor:pointer; transition: transform .3s cubic-bezier(.16,1,.3,1); }
+.kol-chat:hover{ transform: translateY(-2px); }
+.kol-chat:active{ transform: scale(.96); }
+.kol .kol-chat-wide{ display:none; }
 .kol-facts > *{ display:inline-flex; align-items:center; gap:6px; }
-.kol-user svg, .kol-many svg{ flex:none; }
-.kol-user > *{ display:inline-flex; align-items:center; gap:6px; min-width:0; padding:6px 0; }
-.kol-user a{ position:relative; z-index:1; }
-.kol-user > * > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.kol-user a, .kol-about a{ color: var(--ink); font-weight:700; text-decoration:underline; text-decoration-thickness:1.5px; text-underline-offset:3px; }
 .kol-turn{ display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:13.5px; font-weight:800; color: var(--ink); pointer-events:none; }
 .kol-turn svg{ flex:none; transition: transform .3s cubic-bezier(.16,1,.3,1); }
 .is-open > .kol-row .kol-turn svg{ transform: rotate(180deg); }
 .kol-detail{ display:grid; gap:16px; margin:2px 14px 0; padding:14px 0 16px; border-top:1.5px solid color-mix(in srgb, var(--ink) 13%, transparent); }
-.kol-about{ display:none; flex-wrap:wrap; gap:4px 18px; margin:0; }
-.kol-about a{ gap:6px; }
-.kol-card.st-batal .kol-face, .kol-card.st-batal .kol-open, .kol-card.st-batal .kol-user, .kol-card.st-batal .kol-many, .kol-card.st-batal .kol-note, .kol-card.st-batal .kol-ask{ opacity:.55; }
+.kol-about{ list-style:none; display:flex; flex-wrap:wrap; gap:6px 24px; margin:0; padding:0; font-size:14px; font-weight:600; color: var(--soft); }
+.kol-about li{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:0 6px; }
+.kol-about a{ color: var(--ink); font-weight:700; text-decoration:underline; text-decoration-thickness:1.5px; text-underline-offset:3px; }
+.kol-card.st-batal .kol-face, .kol-card.st-batal .kol-open, .kol-card.st-batal .kol-reach, .kol-card.st-batal .kol-note, .kol-card.st-batal .kol-ask{ opacity:.55; }
 .kol-blank{ color: color-mix(in srgb, var(--ink) 64%, transparent); }
-@container kol-list (max-width: 700px){
-  .kol-row{ grid-template-columns: 36px minmax(0,1fr) 104px 168px 70px; }
-  .kol-user{ display:none; }
-  .kol-about{ display:flex; }
+/* Less room: the platforms go under the name. */
+@container kol-list (max-width: 800px){
+  .kol-row{ grid-template-columns: 36px minmax(0,1fr) 104px 172px 62px; gap:0 12px; min-height:60px; }
+  .kol-face{ grid-row: 1 / 3; }
+  .kol-row h3{ grid-area: 1 / 2; align-self:end; }
+  .kol-reach{ grid-area: 2 / 2; align-self:start; font-size:13px; }
+  .kol-reach > *{ min-height:26px; }
+  .kol-chat, .kol-row > h3 + .kol-reach + span{ grid-area: 1 / 3 / 3 / 4; }
+  .kol-status{ grid-area: 1 / 4 / 3 / 5; }
+  .kol-turn{ grid-area: 1 / 5 / 3 / 6; }
 }
-/* A phone: the followers go under the name, the turn is its arrow alone. */
+/* A phone: the row opens wherever it's pressed, so the links and Hubungi are
+   in the opened part; the turn is its arrow alone. */
 @container kol-list (max-width: 540px){
-  .kol-row{ grid-template-columns: 34px minmax(0,1fr) 150px 18px; gap:1px 8px; min-height:58px; padding:8px 10px 8px 8px; }
-  .kol-face{ grid-row: 1 / 3; width:34px; height:34px; font-size:13px; }
-  .kol-row h3{ align-self:end; font-size:15px; }
-  .kol-row:has(.kol-many:empty) h3{ grid-row: 1 / 3; align-self:center; }
-  .kol-many{ grid-area: 2 / 2; align-self:start; gap:5px; font-size:12.5px; }
-  .kol-many svg{ width:13px; height:13px; }
-  .kol-many:empty{ display:none; }
+  .kol-row{ grid-template-columns: 34px minmax(0,1fr) 148px 18px; gap:1px 8px; min-height:62px; padding:8px 10px 8px 8px; }
+  .kol-face{ width:34px; height:34px; font-size:13px; }
+  .kol-row h3{ font-size:15px; }
+  .kol-reach{ gap:0 10px; font-size:12.5px; }
+  .kol-reach > *{ min-height:20px; gap:4px; }
+  .kol-reach a{ pointer-events:none; }
+  .kol-reach a span{ text-decoration:none; }
+  .kol-reach svg{ width:13px; height:13px; }
+  .kol-row > .kol-chat, .kol-row > h3 + .kol-reach + span{ display:none; }
+  .kol .kol-chat-wide{ display:flex; justify-content:center; width:100%; min-height:46px; border:0; color: var(--dark); background: var(--cream); }
   .kol-status{ grid-area: 1 / 3 / 3 / 4; }
   .kol-turn{ grid-area: 1 / 4 / 3 / 5; }
   .kol-turn span{ display:none; }
   .kol-detail{ margin:2px 12px 0; }
+  .kol-about{ flex-direction:column; gap:10px; }
+  .kol-about a{ padding:4px 0; }
 }
 @container kol-list (max-width: 330px){
   .kol-row{ grid-template-columns: 0 minmax(0,1fr) 146px 16px; gap:1px 7px; padding-left:5px; }
@@ -1353,6 +1379,45 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
 .kol-empty{ display:grid; justify-items:center; gap:14px; padding:44px 20px; text-align:center; }
 .kol-empty p{ margin:0; color: var(--text-muted); }
 .kol-two{ display:grid; grid-template-columns: 1fr 1fr; gap:0 14px; }
+/* The form: who they are on each platform, and the groups as buttons that
+   stay pressed, as many as fit them. */
+.kol-accounts, .kol-in{ min-width:0; margin:0 0 16px; padding:0; border:0; }
+.kol-accounts legend, .kol-in legend{ margin-bottom:8px; padding:0; font-size:13px; font-weight:700; color: var(--text-muted); }
+.kol-accounts .hint, .kol-in .hint{ margin:6px 0 0; font-size:12.5px; color: var(--text-muted); }
+.kol-account{ display:grid; grid-template-columns: 108px minmax(0,1.5fr) minmax(0,1fr); align-items:center; gap:4px 10px; margin-bottom:8px; }
+.kol-account > span{ display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:800; }
+.kol-account .kol-err{ grid-column: 2 / -1; }
+.kol-in > div{ display:flex; flex-wrap:wrap; gap:8px; }
+.kol-in label{ --fill: color-mix(in oklab, var(--app) 62%, #fff); --line: color-mix(in oklab, var(--deep2) 52%, #000); position:relative; display:inline-flex; align-items:center; gap:8px; min-height:42px; padding:0 16px 0 10px; border-radius:14px; font-size:14px; font-weight:800; color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--border); cursor:pointer; }
+.kol-in .kol-pic{ width:24px; height:24px; opacity:.55; filter: grayscale(1); }
+.kol-in .kol-pic svg{ width:100%; height:100%; display:block; overflow:visible; }
+.kol-in input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.kol-in label:has(:checked){ color: var(--on); background: linear-gradient(135deg, var(--deep), var(--deep2)); box-shadow:none; }
+.kol-in label:has(:checked) .kol-pic{ opacity:1; filter:none; }
+.kol-in label:has(:focus-visible){ outline:3px solid var(--accent); outline-offset:2px; }
+/* Contacting somebody, and the brief to read. */
+.kol-send .field{ margin-bottom:14px; }
+.kol-send .kol-link{ align-self:flex-start; padding:2px 0; font-size:13px; }
+.kol-send textarea, .kol-brief-text{ line-height:1.55; }
+.kol-send .kol-link[hidden], .kol-sent[hidden]{ display:none; }
+.kol-seg{ display:inline-flex; gap:4px; margin-bottom:14px; padding:4px; border-radius:14px; background: var(--surface-2); }
+.kol-seg button{ min-height:38px; padding:0 18px; border:0; border-radius:11px; font:inherit; font-size:14px; font-weight:800; color: var(--text-muted); background:none; cursor:pointer; }
+.kol-seg button[aria-pressed="true"]{ color: var(--bg); background: var(--text); }
+.kol-wa{ display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:start; gap:0 10px; }
+.kol-wa .btn{ min-height:44px; margin-top:25px; }
+.kol-ways{ display:grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap:8px; }
+.kol-ways .btn{ min-height:44px; justify-content:center; }
+.kol-send > .hint{ margin:10px 0 0; font-size:12.5px; color: var(--text-muted); }
+.kol-sent{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin-top:16px; padding:12px 14px 12px 16px; border-radius:16px; background: var(--surface-2); }
+.kol-brief-text{ margin:0 0 16px; font-size:15px; white-space:pre-line; overflow-wrap:anywhere; }
+@media (max-width: 560px){
+  .kol-account{ grid-template-columns: 22px minmax(0,1.5fr) minmax(0,1fr); gap:4px 8px; }
+  .kol-account > span{ font-size:0; gap:0; }
+  .kol-wa{ grid-template-columns: minmax(0,1fr); }
+  .kol-wa .field{ margin-bottom:10px; }
+  .kol-wa .btn{ margin:0 0 8px; min-height:48px; }
+  .kol-sent .btn{ width:100%; min-height:46px; }
+}
 .kol-later{ margin:2px 0 4px; }
 .kol-later summary{ display:flex; align-items:center; gap:8px; padding:10px 0; font-size:14px; font-weight:800; color: var(--text); cursor:pointer; list-style:none; }
 .kol-later summary::-webkit-details-marker{ display:none; }
@@ -1396,8 +1461,8 @@ button.kol-want:active{ transform: scale(.95); transition-duration:.08s; }
   .kol-hero{ flex-direction:column; gap:0; min-height:0; margin:8px -6px 18px; padding:22px 20px 20px; }
   .kol-hero-main{ display:contents; }
   .kol-hero h1{ font-size:42px; }
-  .kol-sum{ order:1; max-width:none; margin-top:16px; font-size:14px; }
-  .kol-sum > b{ font-size:19px; }
+  .kol-sum{ order:1; align-self:stretch; width:100%; margin-top:18px; }
+  .kol-sum-main b{ font-size:27px; }
   .kol-hero-acts{ order:2; width:100%; gap:4px 20px; padding-top:24px; }
   .kol-hero-acts .lh-cta{ width:100%; justify-content:space-between; margin-bottom:4px; }
   .kol-hero-acts .kol-link{ min-height:40px; }
